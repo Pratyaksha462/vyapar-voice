@@ -1,0 +1,14 @@
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# Local databases (the app creates its SQLite file inside the Docker volume)
+*.db
+
+# OS
+.DS_Store

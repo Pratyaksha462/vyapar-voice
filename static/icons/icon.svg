@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Full-bleed background so the same artwork works as a maskable icon.
+       All artwork stays inside the central 80% "safe zone". -->
+  <rect width="512" height="512" fill="#0f172a"/>
+  <circle cx="256" cy="256" r="186" fill="#16a34a"/>
+  <!-- microphone capsule -->
+  <rect x="216" y="132" width="80" height="148" rx="40" fill="#ffffff"/>
+  <!-- microphone cradle + stand -->
+  <path d="M176 248 a80 80 0 0 0 160 0" fill="none" stroke="#ffffff" stroke-width="22" stroke-linecap="round"/>
+  <line x1="256" y1="328" x2="256" y2="372" stroke="#ffffff" stroke-width="22" stroke-linecap="round"/>
+  <line x1="214" y1="376" x2="298" y2="376" stroke="#ffffff" stroke-width="22" stroke-linecap="round"/>
+</svg>

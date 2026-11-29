@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="description" content="Voice-first B2B English reply assistant for Indian artisans." />
+  <title>Vyapar-Voice — Voice-First B2B Assistant</title>
+
+  <!-- PWA -->
+  <link rel="manifest" href="/static/manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="VyaparVoice" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <main class="container">
+    <header class="header">
+      <div>
+        <h1>Vyapar-Voice</h1>
+        <p class="subtitle">Bolkar B2B English reply banayein • Voice-in, Voice-out</p>
+      </div>
+      <span id="engineBadge" class="badge">Checking engine...</span>
+    </header>
+
+    <!-- Main Jarvis Voice Control -->
+    <section class="voice-hub">
+      <button id="micBtn" class="mic-btn state-idle" aria-label="Tap to Speak">
+        <span class="mic-icon">🎙️</span>
+        <span id="micLabel" class="mic-label">Tap to Speak (Bolein)</span>
+      </button>
+
+      <div class="noise-wrap">
+        <div class="noise-header">
+          <span>Ambient Room Noise</span>
+          <span id="noiseStatus">Calm</span>
+        </div>
+        <div class="noise-bar-bg">
+          <div id="noiseBar" class="noise-bar"></div>
+        </div>
+      </div>
+
+      <p id="statusText" class="status-text">
+        Ready. Speak in Hindi, Hinglish, or regional English.
+      </p>
+
+      <!-- One-Tap Judge / Demo Scenarios -->
+      <div class="demo-bar">
+        <span class="demo-title">Quick Test (No Mic Needed):</span>
+        <button class="chip" data-sample="Buyer ko bol do ki silk weave mein two weeks lagega, minimum order 50 pieces hai, aur price 10 dollars each">
+          Silk Weave Quote
+        </button>
+        <button class="chip" data-sample="US buyer ko bolo Banarasi saree 100 pieces minimum order, 1500 rupees per piece, delivery 10 days">
+          Banarasi Saree (₹)
+        </button>
+        <button id="noiseTestBtn" class="chip chip-warn">
+          Simulate Loud Loom
+        </button>
+      </div>
+    </section>
+
+    <!-- Spoken Transcript -->
+    <section id="transcriptCard" class="card hidden">
+      <div class="card-label">Aapne Kaha (Heard Input)</div>
+      <p id="heardText" class="heard-text"></p>
+    </section>
+
+    <!-- Generated Draft + Mandatory Verification -->
+    <section id="draftCard" class="card hidden">
+      <div class="card-header">
+        <span class="card-label">B2B English Reply</span>
+        <div class="audio-row">
+          <button id="replayAudioBtn" class="btn-small">🔊 हिंदी में सुनें</button>
+          <button id="playEnglishBtn" class="btn-small">🔊 Listen in English (IN)</button>
+        </div>
+      </div>
+
+      <div id="warningBanner" class="warning-banner hidden"></div>
+      <div id="englishDraft" class="draft-box" contenteditable="true" spellcheck="false"></div>
+      <p class="edit-hint">✏️ You can tap the English text above to tweak it, then press "Listen in English".</p>
+
+      <div class="readback-box">
+        <strong>Audio Read-Back (Hindi Verification):</strong>
+        <p id="hindiReadback"></p>
+      </div>
+
+      <!-- Verification Gate -->
+      <div id="verifyGate" class="verify-gate">
+        <p class="gate-hint">
+          ⚠️ Numbers highlighted in yellow must be verified before sending.
+          Say <strong>"Haan, theek hai"</strong> or tap Confirm.
+        </p>
+        <div class="action-row">
+          <button id="confirmBtn" class="btn btn-confirm">✅ Haan, Theek Hai (Confirm)</button>
+          <button id="voiceEditBtn" class="btn btn-secondary">✏️ Edit by Voice</button>
+        </div>
+      </div>
+
+      <!-- Unlocked Actions -->
+      <div id="sendActions" class="action-row hidden">
+        <button id="copyBtn" class="btn btn-primary">📋 Copy Reply</button>
+        <a id="whatsappBtn" class="btn btn-whatsapp" target="_blank" rel="noopener">
+          💬 Send on WhatsApp
+        </a>
+        <button id="newOrderBtn" class="btn btn-secondary">🔄 New Quote</button>
+      </div>
+    </section>
+
+    <!-- Manual Fallback Input (for browsers without Web Speech API) -->
+    <section class="card manual-card">
+      <div class="card-label">Manual Fallback Input (If browser mic is unavailable)</div>
+      <div class="manual-row">
+        <input id="manualInput" type="text" placeholder="Type Hinglish e.g. 'silk saree 50 pieces 12 dollars 2 weeks'" />
+        <button id="manualSubmit" class="btn btn-secondary">Draft</button>
+      </div>
+    </section>
+
+    <!-- Recent History -->
+    <section class="card">
+      <div class="card-label">Recent Quotes (SQLite Saved)</div>
+      <ul id="historyList" class="history-list"></ul>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

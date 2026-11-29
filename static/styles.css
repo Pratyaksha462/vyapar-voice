@@ -1,0 +1,270 @@
+:root {
+  --bg: #0f172a;
+  --card: #1e293b;
+  --border: #334155;
+  --text: #f8fafc;
+  --muted: #94a3b8;
+  --green: #16a34a;
+  --red: #dc2626;
+  --yellow: #eab308;
+  --blue: #2563eb;
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
+button, a, input, .chip {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+button { font-family: inherit; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  overflow-x: hidden; /* safety net only; nothing should actually overflow */
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+}
+
+.container {
+  max-width: 640px;
+  margin: 0 auto;
+  /* Respect notches / home indicator when installed as a standalone app */
+  padding:
+    calc(20px + env(safe-area-inset-top))
+    calc(16px + env(safe-area-inset-right))
+    calc(48px + env(safe-area-inset-bottom))
+    calc(16px + env(safe-area-inset-left));
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px 12px;
+  margin-bottom: 20px;
+}
+
+.header > div { flex: 1 1 220px; min-width: 0; }
+
+h1 { margin: 0; font-size: 1.6rem; }
+.subtitle { margin: 4px 0 0; color: var(--muted); font-size: 0.9rem; }
+
+.badge {
+  background: #334155;
+  color: #fde047;
+  padding: 8px 12px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  max-width: 100%;
+  line-height: 1.3;
+}
+
+.voice-hub {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 24px 16px;
+  text-align: center;
+  margin-bottom: 16px;
+}
+
+.mic-btn {
+  width: 100%;
+  min-height: 128px;
+  border: none;
+  border-radius: 16px;
+  color: #fff;
+  font-size: 1.25rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: transform 0.15s ease, background 0.2s ease;
+}
+
+.mic-btn:active { transform: scale(0.98); }
+.mic-icon { font-size: 2.4rem; }
+
+.state-idle { background: var(--green); }
+.state-listening { background: var(--red); animation: pulse 1.2s infinite; }
+.state-processing { background: var(--blue); }
+.state-warning { background: #ca8a04; }
+
+@keyframes pulse {
+  0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.7); }
+  70% { box-shadow: 0 0 0 18px rgba(220, 38, 38, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
+}
+
+.noise-wrap { margin-top: 16px; text-align: left; }
+.noise-header { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+.noise-bar-bg { height: 8px; background: #0f172a; border-radius: 999px; overflow: hidden; }
+.noise-bar { height: 100%; width: 10%; background: var(--green); transition: width 0.1s linear; }
+
+.status-text { margin: 14px 0 0; font-size: 0.95rem; color: #cbd5e1; }
+
+.demo-bar {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  align-items: center;
+}
+
+.demo-title { font-size: 0.8rem; color: var(--muted); width: 100%; }
+
+.chip {
+  background: #0f172a;
+  color: #e2e8f0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  min-height: 44px;
+  padding: 10px 16px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.chip:hover { border-color: #60a5fa; }
+.chip-warn { border-color: #ca8a04; color: #fde047; }
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+
+.card-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+.card-header .card-label { margin-bottom: 0; }
+.audio-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.card-label { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 700; margin-bottom: 6px; }
+.heard-text { margin: 0; font-style: italic; color: #e2e8f0; }
+
+.draft-box {
+  background: #0f172a;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 1rem;
+}
+
+.draft-box:focus { outline: 2px solid #60a5fa; outline-offset: 2px; }
+.edit-hint { margin: 6px 0 0; font-size: 0.75rem; color: var(--muted); }
+
+.highlight {
+  background: #fef08a;
+  color: #0f172a;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-weight: 700;
+}
+
+.readback-box {
+  margin-top: 12px;
+  background: #172554;
+  border: 1px solid #1d4ed8;
+  border-radius: 10px;
+  padding: 12px;
+  font-size: 0.9rem;
+}
+.readback-box p { margin: 4px 0 0; }
+
+.warning-banner {
+  background: #422006;
+  border: 1px solid #ca8a04;
+  color: #fde047;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  margin-bottom: 10px;
+}
+
+.verify-gate { margin-top: 14px; }
+.gate-hint { font-size: 0.85rem; color: #fde047; margin: 0 0 10px; }
+
+.action-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+
+.btn {
+  flex: 1;
+  min-width: 140px;
+  min-height: 52px;
+  padding: 12px 14px;
+  border: none;
+  border-radius: 12px;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: center;
+  text-decoration: none;
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn-confirm { background: var(--green); }
+.btn-primary { background: var(--blue); }
+.btn-whatsapp { background: #15803d; }
+.btn-secondary { background: #334155; }
+.btn-small {
+  background: #334155;
+  color: #fff;
+  border: none;
+  border-radius: 10px;
+  min-height: 44px;
+  padding: 8px 14px;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.manual-row { display: flex; gap: 8px; }
+.manual-row input {
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #0f172a;
+  color: #fff;
+  font-size: 16px; /* >=16px stops iOS Safari from zooming on focus */
+}
+.manual-row .btn { flex: 0 0 auto; min-width: 96px; }
+
+.history-list { list-style: none; padding: 0; margin: 8px 0 0; }
+.history-list li {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.85rem;
+  color: #cbd5e1;
+  overflow-wrap: anywhere;
+}
+.history-list li:last-child { border-bottom: none; }
+.hidden { display: none !important; }
+
+/* Phones: stack primary actions full-width for big, easy tap targets */
+@media (max-width: 480px) {
+  .voice-hub { padding: 20px 12px; }
+  .action-row .btn { flex: 1 1 100%; }
+  .card-header .audio-row { width: 100%; }
+  .audio-row .btn-small { flex: 1 1 140px; }
+  .demo-bar .chip { flex: 1 1 auto; }
+}

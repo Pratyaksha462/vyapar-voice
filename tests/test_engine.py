@@ -248,6 +248,24 @@ class TestVoiceEditsAndBuyerNegotiation(unittest.TestCase):
         self.assertEqual(reply["entities"]["quantity"], "50 pieces")
         self.assertEqual(reply["entities"]["price"], "₹1200")
 
+        # Artisan counters with standalone scale words ("हजार रुपए सौ पीस" -> ₹1000, 100 pieces)
+        counter_reply = _run(
+            generate_b2b_draft(
+                "हजार रुपए सौ पीस",
+                "hi",
+                buyer_context={"product": "banarasi silk", "quantity": "100 pieces", "price": "₹1200"},
+            )
+        )
+        self.assertEqual(counter_reply["entities"]["price"], "₹1000")
+        self.assertEqual(counter_reply["entities"]["quantity"], "100 pieces")
+
+        # Voice edit with standalone "हजार रुपए" also overrides the previous ₹1200 price
+        edited_counter = _run(
+            apply_voice_edit("हजार रुपए सौ पीस", reply["entities"], reply["english_draft"], "hi")
+        )
+        self.assertEqual(edited_counter["entities"]["price"], "₹1000")
+        self.assertEqual(edited_counter["entities"]["quantity"], "100 pieces")
+
 
 class TestHeadlineRiskReadback(unittest.TestCase):
     def test_fifty_vs_fifteen_survives_readback_in_all_languages(self):

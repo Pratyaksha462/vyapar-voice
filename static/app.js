@@ -1024,6 +1024,12 @@ async function translateBuyerMessage(rawMessage, { speak = true, isRerender = fa
     els.buyerTranslationBox.classList.remove("hidden");
 
     setBuyerContext(data.buyer_entities || null);
+    if (!isRerender) {
+      state.editMode = false;
+      if (state.phase === "VERIFYING") {
+        setPhase("IDLE", "Buyer message translated. Tap the mic to reply.");
+      }
+    }
     if (!isRerender || state.conversationThread.some((t) => t.role === "buyer" && t.primary === message)) {
       recordBuyerTurn(message, data.translated_text || "");
     }
@@ -1143,10 +1149,11 @@ document.querySelectorAll(".buyer-chip[data-buyer-sample]").forEach((btn) => {
   btn.addEventListener("click", () => {
     const sample = btn.dataset.buyerSample || "";
     stopSpeaking();
+    state.editMode = false;
     if (els.buyerMsgInput) els.buyerMsgInput.value = sample;
     if (els.buyerTranslationBox) els.buyerTranslationBox.classList.add("hidden");
     setBuyerContext(null);
-    els.statusText.textContent = "Buyer message loaded. Tap 'Listen in My Language' to translate and hear it.";
+    setPhase("IDLE", "Buyer message loaded. Tap 'Listen in My Language' to translate and hear it.");
   });
 });
 

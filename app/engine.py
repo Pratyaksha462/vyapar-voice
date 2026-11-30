@@ -35,7 +35,12 @@ WORD_NUMBERS = {
     "nabbe": "90", "ninety": "90",
 }
 
-_STANDALONE_HUNDRED = {"sau", "hundred", "सौ", "शंभर", "સો"}
+_STANDALONE_SCALES = {
+    "sau": "100", "hundred": "100", "सौ": "100", "शंभर": "100", "સો": "100",
+    "hajar": "1000", "hazar": "1000", "thousand": "1000",
+    "हजार": "1000", "हज़ार": "1000", "હજાર": "1000",
+    "lakh": "100000", "लाख": "100000", "લાખ": "100000",
+}
 _TENS_NUMBERS = {"20", "30", "40", "50", "60", "70", "80", "90"}
 _UNIT_NUMBERS = {"1", "2", "3", "4", "5", "6", "7", "8", "9"}
 
@@ -433,9 +438,9 @@ def _normalize_spoken_numbers(text: str) -> str:
         prev_stripped = stripped.lower()
 
     scaled = _apply_scale_words(" ".join(converted))
-    # Any leftover standalone hundred word (not preceded by a digit) becomes "100".
+    # Any leftover standalone scale word (e.g. "हजार रुपए सौ पीस" -> "1000 ... 100 ...") becomes its unit value.
     final_tokens = [
-        "100" if t.strip(".,!?;:।\"'()[]").lower() in _STANDALONE_HUNDRED else t
+        _STANDALONE_SCALES.get(t.strip(".,!?;:।\"'()[]").lower(), t)
         for t in scaled.split()
     ]
     return " ".join(final_tokens)

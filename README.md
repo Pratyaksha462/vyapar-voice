@@ -1,8 +1,8 @@
 # 🎙️ Vyapar-Voice
 
-**A voice-in, voice-out B2B assistant that lets low-literacy Indian artisans speak in Hindi, Tamil or Gujarati and send a polished English quote to global buyers, after hearing every price and deadline read back in their own language.**
+**A voice-in, voice-out B2B assistant that lets low-literacy Indian artisans speak in Hindi, Marathi, Haryanvi, or Gujarati and send a polished English quote to global buyers, after hearing every price and deadline read back in their own language.**
 
-Built for the **Scaler x Wispr Flow** hackathon. Installable PWA · Mobile-first · **Works with zero API keys.**
+Built for the **Scaler x Wispr Flow** hackathon (with specs, prompts, and workflows dictated using **Wispr Flow**). Installable PWA · Mobile-first · **Works with zero API keys.**
 
 ---
 
@@ -25,7 +25,7 @@ Use **Chrome** (the mic uses the browser's Web Speech API). No microphone? Steps
 
 | # | Do this | You should see / hear |
 |---|---------|------------------------|
-| 0 | Pick your language with the 3 pills at the top: **हिंदी (HI) · தமிழ் (TA) · ગુજરાતી (GU)** | Mic language, read-back text, replay button and spoken voice all switch. If a draft is already on screen, its read-back is re-written and spoken in the new language. Your choice is remembered |
+| 0 | Pick your language with the 4 pills at the top: **हिंदी (HI) · मराठी (MR) · हरियाणवी (HR) · ગુજરાતી (GU)** | Mic language, read-back text, replay button and spoken voice all switch. If a draft or buyer summary is already on screen, it is re-written and spoken in the new language. Your choice is remembered |
 | 0b | In **1. Buyer's English Message**, tap **US Boutique Inquiry**, **Urgent Sample Request**, or **Counter-Offer** (or paste any buyer reply), then reply with only a price like *"12 dollars, 2 weeks"* or *"हाँ मंज़ूर है"* | Summarizes the buyer's inquiry, counter-offer, or confirmation aloud in your language, shows an active **Replying to buyer** context pill (carrying over product & MOQ), and logs every turn in the **Negotiation Conversation** thread |
 | 1 | Tap **Silk Weave Quote** (Quick Test, no mic needed) | A B2B English quote with **MOQ 50 pieces, $10, 2 weeks** highlighted in yellow, and a Hindi read-back spoken by a natural Indian neural voice |
 | 2 | Tap **Banarasi Saree (₹)** | Same flow in rupees: **100 pieces, ₹1500, 10 days**, read back as "1500 रुपये" |
@@ -37,8 +37,8 @@ Use **Chrome** (the mic uses the browser's Web Speech API). No microphone? Steps
 | 8 | 🎤 *(mic needed)* Tap the big mic and speak Hindi/Hinglish (even with pauses, e.g. *"सिल्क साड़ी 25 है और उसका रेट 25000 है"*) | Live interim + final transcript streams on screen; auto-submits after a 3.5s pause (or tap the mic to send immediately) → draft → Hindi read-back; say *"haan, theek hai"* to confirm |
 | 9 | Tap **Trade Jargon (2 Kodi Zari)** (or type `Banarasi saree zari tana bana 2 kodi 20 dollars three weeks`) | Trade jargon is converted and a green badge above the English draft shows e.g. **Trade Glossary: 2 kodi → 40 pieces • zari → metallic zari thread**. Also understood: `darjan` (×12), `peti`, `gaj`, `thaan`, `tana bana` |
 | 10 | Tap **Unclear Slang Test** (or type gibberish like `arre bhai woh wala maal chahiye`) | **No made-up quote.** The app asks, spoken in the selected language (Hindi: *"मुझे आपका पूरा संदेश समझ नहीं आया…"*), for product, quantity and price again. An existing draft is kept untouched |
-| 11 | Switch to **TA** or **GU**, then tap **Trade Jargon** | Same quote, read back in Tamil (*"உங்கள் வாடிக்கையாளருக்கான செய்தி தயார்…"*) or Gujarati (*"તમારા ગ્રાહક માટે સંદેશ તૈયાર છે…"*). The written quote stays in English |
-| 12 | Scroll to **Recent Quotes** and tap any past quote | It reloads into the draft card (in the language it was made in) and scrolls into view. Tap **🔊 Replay**, or **✏️ Edit by Voice** and say *"Change quantity to 100 pieces"* for a repeat buyer. Re-confirm before sending |
+| 11 | Switch to **MR**, **HR**, or **GU**, then tap **Trade Jargon** | Same quote, read back in Marathi (*"मी तुमच्या ग्राहकासाठी हा संदेश तयार केला आहे…"*), Haryanvi (*"मैंनैं थारे ग्राहक खातर यो संदेश बणाया सै…"*), or Gujarati (*"તમારા ગ્રાહક માટે સંદેશ તૈયાર છે…"*). The written quote stays in English |
+| 12 | Scroll to **Recent Quotes** and tap any past quote | Shows only quotes created on **your device** (`X-Device-Id` scoped). Tapping one reloads it into the draft card to replay or **✏️ Edit by Voice** |
 
 Also try a draft with no price (e.g. type `silk saree 2 weeks` in the manual box). A **"Double-check needed"** warning appears instead of guessing.
 
@@ -52,17 +52,17 @@ Artisans negotiating with overseas buyers risk a costly misquote: a wrong price,
 
 ```mermaid
 flowchart LR
-    A["🎙️ Artisan & Buyer<br/>Hindi / Tamil / Gujarati / English"] -->|"Web Speech API / Buyer Input"| B["PWA frontend<br/>static/ vanilla JS"]
-    B -->|"/api/translate-buyer · /api/draft · /api/edit · /api/readback (hi, ta, gu)"| C["FastAPI backend"]
+    A["🎙️ Artisan & Buyer<br/>Hindi / Marathi / Haryanvi / Gujarati / English"] -->|"Web Speech API / Buyer Input"| B["PWA frontend<br/>static/ vanilla JS"]
+    B -->|"/api/translate-buyer · /api/draft · /api/edit · /api/readback (hi, mr, hr, gu)"| C["FastAPI backend"]
     C --> D{"OPENAI_API_KEY set?"}
     D -- "No (default)" --> E["Zero-Key Local Engine<br/>entities, glossary, negotiation"]
     D -- "Yes (optional)" --> F["OpenAI Live Mode<br/>gpt-4o-mini"]
     F -. "error / timeout" .-> E
     E --> G["English quote +<br/>native-script summary & read-back"]
     F --> G
-    C <--> H[("SQLite<br/>draft history")]
+    C <--> H[("SQLite<br/>per-device history")]
     G --> B
-    B -->|"/api/tts"| I["edge-tts<br/>Swara · Pallavi · Dhwani · Neerja"]
+    B -->|"/api/tts"| I["edge-tts<br/>Swara · Aarohi · Dhwani · Neerja"]
     I -->|"audio/mpeg"| B
     I -. "offline" .-> J["Browser speechSynthesis<br/>fallback"]
     B --> K{"Verification gate<br/>numbers highlighted"}
@@ -71,17 +71,18 @@ flowchart LR
 
 | Layer | Tech | Notes |
 |-------|------|-------|
-| API | **FastAPI** | `/api/translate-buyer`, `/api/draft`, `/api/edit`, `/api/readback`, `/api/confirm`, `/api/history` (last 8 quotes, with entities so they can be reloaded), `/api/tts`, `/api/status` (optional `lang`: `hi` default, `ta`, `gu`) |
-| Storage | **SQLite** | Every draft/edit/confirmation is logged in a Docker volume (`vyapar_data`) |
-| Understanding | **Zero-Key Local Parser** | Handles spoken numbers (*do, das, pachas…*), native digits & Indian commas (`25,000`), implicit rate/quantity phrasing (`रेट`, `कीमत`, `दाम`, `भाव`), ₹/$ pricing, MOQ, lead times and trade jargon, with no network or key needed. Devanagari/Tamil/Gujarati script input is parsed via native-script vocabulary maps alongside Hinglish/Tanglish |
-| Voice out | **edge-tts** Indian neural voices | Hindi `hi-IN-SwaraNeural`, Tamil `ta-IN-PallaviNeural`, Gujarati `gu-IN-DhwaniNeural`, English `en-IN-NeerjaNeural`; auto-falls back to the browser's voice if offline |
-| Voice in | Browser **Web Speech API** (`hi-IN` / `ta-IN` / `gu-IN`, follows the language pills) | Continuous listening with live interim transcript, 3.5s silence auto-submit timer, zero keys, plus live ambient-noise meter (Web Audio) |
+| API | **FastAPI** | `/api/translate-buyer`, `/api/draft`, `/api/edit`, `/api/readback`, `/api/confirm`, `/api/history` (last 8 quotes, **scoped per device** via `X-Device-Id`), `/api/tts`, `/api/status` (optional `lang`: `hi` default, `mr`, `hr`, `gu`), plus per-IP sliding-window rate limiting (`30/min` TTS, `20/min` draft/translate) |
+| Storage | **SQLite** | Draft/edit/confirmation history logged in a Docker volume (`vyapar_data`) and isolated per `X-Device-Id` |
+| Understanding | **Zero-Key Local Parser** | Handles spoken numbers (*do, das, pachas…*), native digits & Indian commas (`25,000`), implicit rate/quantity phrasing (`रेट`, `कीमत`, `दाम`, `भाव`, `दर`, `10000 की 5 साड़ियां`), ₹/$ pricing, MOQ, lead times and trade jargon, with no network or key needed across Hindi, Marathi, Haryanvi, and Gujarati |
+| Voice out | **edge-tts** Indian neural voices | Hindi & Haryanvi `hi-IN-SwaraNeural`, Marathi `mr-IN-AarohiNeural`, Gujarati `gu-IN-DhwaniNeural`, English `en-IN-NeerjaNeural`; auto-falls back to the browser's voice if offline |
+| Voice in | Browser **Web Speech API** (`hi-IN` / `mr-IN` / `gu-IN`, follows the language pills) | Continuous listening with live interim transcript, 3.5s silence auto-submit timer, zero keys, plus live ambient-noise meter (Web Audio) |
 | Optional LLM | **OpenAI Live Mode** | Set `OPENAI_API_KEY` (see `.env.example`); silently falls back to the local engine on any error |
 | Client | Mobile-first **PWA** | Manifest + service worker, 44px+ tap targets, no build step |
 
-### 🛣️ Production roadmap (not wired into this prototype)
+### 🎙️ How Wispr Flow was used & Production roadmap
 
-For real-world rollout, speech recognition, translation and speech output would move from browser/cloud services to India's open language stack: **BHASHINI** (ASR / translation / TTS for Indian languages) with **VoicERA** as the production fallback layer. The goal is broader regional-language coverage, devices whose browsers lack the Web Speech API, and keeping artisan voice data in India. The `engine.py` functions (`generate_b2b_draft`, `apply_voice_edit`) and the `/api/tts` endpoint are the seams where these providers would plug in.
+- **During this hackathon**: We used **Wispr Flow** by voice to dictate product specs, parser edge cases, native read-back phrasing, and coding prompts while building Vyapar-Voice. For the live prototype itself, voice capture uses the browser's Web Speech API so judges can run `docker compose up` with **zero API keys**.
+- **Production roadmap (not wired into this prototype)**: For real-world rollout, speech recognition, translation and speech output would upgrade to **BHASHINI** (India's open ASR / translation / TTS stack for regional languages) alongside **Wispr Flow / Whisper** for multilingual dictation/ASR and **VoicERA** as the fallback layer—covering devices whose browsers lack the Web Speech API and keeping artisan voice data resilient. The `engine.py` functions (`generate_b2b_draft`, `apply_voice_edit`, `translate_buyer_message`) and `/api/tts` are the seams where these providers plug in.
 
 ## 🔑 Optional: OpenAI Live Mode
 
@@ -92,6 +93,14 @@ docker compose up --build
 
 The header badge switches from *"Running Local Zero-Key Engine"* to *"Live LLM Mode (OpenAI)"*. `.env` is git-ignored.
 
+## 🧪 Automated Tests
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+`tests/test_engine.py` verifies trade glossary conversions (`2 kodi → 40 pieces`, `zari`, `tana bana`), slang & `[inaudible]` refusal, missing-price double-check warnings, ₹ vs. $ distinction, Devanagari/Marathi/Haryanvi/Gujarati parsing, voice edits, and multi-turn buyer negotiation. `tests/test_api.py` (when `fastapi` is installed, e.g. inside Docker) verifies per-device history isolation and `429` rate limiting.
+
 ## 🗂️ Project layout
 
 ```
@@ -99,13 +108,15 @@ vyapar-voice/
 ├── docker-compose.yml     # one service + SQLite volume
 ├── Dockerfile
 ├── requirements.txt
+├── LICENSE                # MIT License
 ├── app/
-│   ├── engine.py          # Zero-Key parser + optional OpenAI client
-│   └── main.py            # FastAPI routes, SQLite, /api/tts
-└── static/                # PWA: index.html, styles.css, app.js, manifest.json, sw.js, icons/
+│   ├── engine.py          # Zero-Key parser, buyer reader & optional OpenAI client
+│   └── main.py            # FastAPI routes, per-device SQLite, rate limiting, /api/tts
+├── static/                # PWA: index.html, styles.css, app.js, manifest.json, sw.js, icons/
+└── tests/                 # Unit & API tests (unittest)
 ```
 
-> 🗣️ **Language note:** the Hindi, Tamil and Gujarati read-back templates were written for this prototype and should be reviewed by native speakers before real-world use.
+> 🗣️ **Language review note:** Hindi, Marathi, and Haryanvi read-back templates were authored and reviewed by the team; Gujarati templates are included for prototype coverage and should be reviewed by a native speaker before production use.
 
 ## 🩺 Troubleshooting
 

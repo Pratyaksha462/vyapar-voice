@@ -16,7 +16,7 @@
   <meta name="apple-mobile-web-app-title" content="VyaparVoice" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=2" />
 </head>
 <body>
   <main class="container">
@@ -81,9 +81,10 @@
     <!-- Main Jarvis Voice Control -->
     <section class="voice-hub">
       <!-- Language switcher: sets mic language, read-back language and TTS voice -->
-      <div class="lang-switch" role="radiogroup" aria-label="Language / भाषा / மொழி / ભાષા">
+      <div class="lang-switch" role="radiogroup" aria-label="Language / भाषा / ભાષા">
         <button type="button" class="lang-pill active" data-lang="hi" role="radio" aria-checked="true">हिंदी (HI)</button>
-        <button type="button" class="lang-pill" data-lang="ta" role="radio" aria-checked="false">தமிழ் (TA)</button>
+        <button type="button" class="lang-pill" data-lang="mr" role="radio" aria-checked="false">मराठी (MR)</button>
+        <button type="button" class="lang-pill" data-lang="hr" role="radio" aria-checked="false">हरियाणवी (HR)</button>
         <button type="button" class="lang-pill" data-lang="gu" role="radio" aria-checked="false">ગુજરાતી (GU)</button>
       </div>
 
@@ -206,6 +207,6 @@
     </section>
   </main>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=2"></script>
 </body>
 </html>

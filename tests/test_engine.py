@@ -1,0 +1,219 @@
+import asyncio
+import re
+import sys
+import types
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+# Allow running engine unit tests in minimal Python environments without httpx installed.
+try:
+    import httpx  # noqa: F401
+except ImportError:
+    sys.modules["httpx"] = types.ModuleType("httpx")
+
+from app.engine import (  # noqa: E402
+    SUPPORTED_LANGS,
+    apply_voice_edit,
+    generate_b2b_draft,
+    render_readback,
+    translate_buyer_message,
+)
+
+
+def _run(coro):
+    return asyncio.run(coro)
+
+
+class TestTradeGlossaryAndCurrencies(unittest.TestCase):
+    def test_two_kodi_and_zari_conversion(self):
+        res = _run(
+            generate_b2b_draft(
+                "Buyer ko bolo 2 kodi zari silk saree hai, 1500 rupees per piece, 2 weeks lagega",
+                "hi",
+            )
+        )
+        self.assertFalse(res["needs_clarification"])
+        self.assertEqual(res["entities"]["product"], "silk saree")
+        self.assertEqual(res["entities"]["quantity"], "40 pieces")
+        self.assertEqual(res["entities"]["price"], "₹1500")
+        self.assertEqual(res["entities"]["timeline"], "2 weeks")
+        self.assertIn("2 kodi → 40 pieces", res["glossary_applied"])
+        self.assertIn("zari → metallic zari thread", res["glossary_applied"])
+
+    def test_other_trade_glossary_terms(self):
+        res = _run(
+            generate_b2b_draft(
+                "Banarasi saree zari tana bana 3 darjan 20 dollars three weeks",
+                "hi",
+            )
+        )
+        self.assertEqual(res["entities"]["quantity"], "36 pieces")
+        self.assertEqual(res["entities"]["price"], "$20")
+        self.assertEqual(res["entities"]["timeline"], "3 weeks")
+        self.assertIn("Metallic zari thread", res["entities"]["specs"])
+        self.assertIn("Warp and weft construction", res["entities"]["specs"])
+
+    def test_rupees_vs_dollars_distinction(self):
+        usd = _run(
+            generate_b2b_draft(
+                "Buyer ko bol do ki silk weave mein two weeks lagega, minimum order 50 pieces hai, aur price 10 dollars each",
+                "hi",
+            )
+        )
+        inr = _run(
+            generate_b2b_draft(
+                "US buyer ko bolo Banarasi saree 100 pieces minimum order, 1500 rupees per piece, delivery 10 days",
+                "hi",
+            )
+        )
+        self.assertEqual(usd["entities"]["price"], "$10")
+        self.assertIn("10 डॉलर", usd["local_readback"])
+        self.assertEqual(inr["entities"]["price"], "₹1500")
+        self.assertIn("1500 रुपये", inr["local_readback"])
+
+
+class TestNeverGuessesSafetyGate(unittest.TestCase):
+    def test_slang_refusal(self):
+        res = _run(generate_b2b_draft("bhaiya woh jhakas wala patti bhej dena", "hi"))
+        self.assertTrue(res["needs_clarification"])
+        self.assertEqual(res["english_draft"], "")
+        self.assertEqual(res["highlights"], [])
+
+    def test_inaudible_marker_refusal(self):
+        res = _run(generate_b2b_draft("silk saree [inaudible]", "hi"))
+        self.assertTrue(res["needs_clarification"])
+        self.assertEqual(res["english_draft"], "")
+
+    def test_missing_price_warns_instead_of_guessing(self):
+        res = _run(generate_b2b_draft("silk saree 2 weeks", "hi"))
+        self.assertFalse(res["needs_clarification"])
+        self.assertIsNone(res["entities"]["price"])
+        self.assertIsNone(res["entities"]["quantity"])
+        self.assertIsNotNone(res["confidence_warning"])
+        self.assertIn("Double-check needed", res["confidence_warning"])
+
+
+class TestDevanagariAndImplicitPhrasing(unittest.TestCase):
+    def test_devanagari_implicit_rate_and_quantity(self):
+        res = _run(generate_b2b_draft("सिल्क साड़ी 25 है और उसका रेट 25000 है", "hi"))
+        self.assertFalse(res["needs_clarification"])
+        self.assertEqual(res["entities"]["product"], "silk saree")
+        self.assertEqual(res["entities"]["quantity"], "25 pieces")
+        self.assertEqual(res["entities"]["price"], "₹25000")
+
+    def test_hindi_connector_price(self):
+        res = _run(generate_b2b_draft("10000 की पांच साड़ियां है", "hi"))
+        self.assertFalse(res["needs_clarification"])
+        self.assertEqual(res["entities"]["product"], "saree")
+        self.assertEqual(res["entities"]["quantity"], "5 sarees")
+        self.assertEqual(res["entities"]["price"], "₹10000")
+
+    def test_devanagari_digits_and_indian_commas(self):
+        res = _run(generate_b2b_draft("रेशम साड़ी २५,००० रुपये है और ५० पीस, २ हफ्ते में", "hi"))
+        self.assertEqual(res["entities"]["product"], "silk saree")
+        self.assertEqual(res["entities"]["quantity"], "50 pieces")
+        self.assertEqual(res["entities"]["price"], "₹25000")
+        self.assertEqual(res["entities"]["timeline"], "2 weeks")
+
+    def test_marathi_and_haryanvi_inputs(self):
+        mr = _run(generate_b2b_draft("बनारसी साडी 20 नग किंमत 1,500 रुपये 2 आठवडे", "mr"))
+        self.assertEqual(mr["entities"]["product"], "banarasi saree")
+        self.assertEqual(mr["entities"]["quantity"], "20 pieces")
+        self.assertEqual(mr["entities"]["price"], "₹1500")
+        self.assertEqual(mr["entities"]["timeline"], "2 weeks")
+        self.assertIn("1500 रुपये", mr["local_readback"])
+        self.assertFalse(re.search(r"[A-Za-z]", mr["local_readback"]))
+
+        hr = _run(generate_b2b_draft("सिल्क साड़ी 30 पीस दाम 1200 रुपये 2 हफ्ते", "hr"))
+        self.assertEqual(hr["entities"]["product"], "silk saree")
+        self.assertEqual(hr["entities"]["quantity"], "30 pieces")
+        self.assertEqual(hr["entities"]["price"], "₹1200")
+        self.assertIn("सै", hr["local_readback"])
+        self.assertFalse(re.search(r"[A-Za-z]", hr["local_readback"]))
+
+    def test_all_supported_readbacks_have_no_latin_letters(self):
+        sample_entities = {
+            "product": "banarasi saree",
+            "quantity": "50 pieces",
+            "price": "₹1500",
+            "timeline": "2 weeks",
+            "specs": ["Metallic zari thread"],
+        }
+        for lang in SUPPORTED_LANGS:
+            rb = render_readback(sample_entities, lang)
+            self.assertTrue(rb)
+            self.assertFalse(re.search(r"[A-Za-z]", rb), f"Unexpected Latin in {lang}: {rb}")
+
+
+class TestVoiceEditsAndBuyerNegotiation(unittest.TestCase):
+    def test_voice_edit_preserves_existing_fields(self):
+        base = _run(generate_b2b_draft("सिल्क साड़ी 25 है और उसका रेट 25000 है", "hi"))
+        edited = _run(apply_voice_edit("रेट 30000 कर दो", base["entities"], base["english_draft"], "hi"))
+        self.assertEqual(edited["entities"]["quantity"], "25 pieces")
+        self.assertEqual(edited["entities"]["price"], "₹30000")
+
+        unclear_edit = _run(apply_voice_edit("arre woh patti", edited["entities"], edited["english_draft"], "hi"))
+        self.assertTrue(unclear_edit["needs_clarification"])
+        self.assertEqual(unclear_edit["entities"]["price"], "₹30000")
+
+    def test_buyer_translation_inquiry_counter_and_acceptance(self):
+        inq = _run(
+            translate_buyer_message(
+                "Hi, we love your Banarasi silk sarees. What is your MOQ, price per piece in USD, and delivery time for 50 pieces?",
+                "mr",
+            )
+        )
+        self.assertEqual(inq["buyer_intent"], "inquiry")
+        self.assertEqual(inq["buyer_entities"]["product"], "banarasi silk")
+        self.assertEqual(inq["buyer_entities"]["quantity"], "50 pieces")
+        self.assertFalse(re.search(r"[A-Za-z]", inq["translated_text"]))
+
+        counter = _run(
+            translate_buyer_message(
+                "Price is a bit high. Can you do $8 per piece if we order 100 pieces with delivery in 10 days?",
+                "hr",
+            )
+        )
+        self.assertEqual(counter["buyer_intent"], "counter_offer")
+        self.assertEqual(counter["buyer_entities"]["price"], "$8")
+        self.assertFalse(re.search(r"[A-Za-z]", counter["translated_text"]))
+
+        acc = _run(
+            translate_buyer_message(
+                "I am ready to buy 2000 pieces at a price of 100000 dollars",
+                "hi",
+            )
+        )
+        self.assertEqual(acc["buyer_intent"], "acceptance")
+        self.assertIn("100000 डॉलर", acc["translated_text"])
+        self.assertIn("2000 पीस", acc["translated_text"])
+
+        pay = _run(
+            translate_buyer_message(
+                "Yes I am ready to pay 2000 for all the pieces, this is the address, kindly share your details",
+                "hi",
+            )
+        )
+        self.assertEqual(pay["buyer_intent"], "acceptance")
+        self.assertNotIn("2000 पीस", pay["translated_text"])
+
+    def test_context_carry_over_for_negotiation_reply(self):
+        inq = _run(
+            translate_buyer_message(
+                "Hi, we love your Banarasi silk sarees. What is your MOQ, price per piece in USD, and delivery time for 50 pieces?",
+                "hi",
+            )
+        )
+        reply = _run(generate_b2b_draft("12 dollars per piece, 2 weeks", "hi", buyer_context=inq["buyer_entities"]))
+        self.assertFalse(reply["needs_clarification"])
+        self.assertEqual(reply["entities"]["product"], "banarasi silk")
+        self.assertEqual(reply["entities"]["quantity"], "50 pieces")
+        self.assertEqual(reply["entities"]["price"], "$12")
+
+
+if __name__ == "__main__":
+    unittest.main()

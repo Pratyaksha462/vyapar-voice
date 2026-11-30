@@ -13,16 +13,27 @@ const LANGS = {
     thanks: "धन्यवाद। संदेश व्हाट्सऐप पर भेजने के लिए तैयार है।",
     copied: "संदेश कॉपी हो गया है।",
   },
-  ta: {
-    rec: "ta-IN",
-    tts: "ta-IN",
-    ready: "Ready. Speak in Tamil (or Tanglish / English).",
-    replay: "🔊 தமிழில் கேளுங்கள்",
-    readbackTitle: "Audio Read-Back (Tamil Verification):",
-    sayConfirm: "Say 'சரி' or Tap Confirm",
-    noise: "அதிக சத்தம் உள்ளது, தயவுசெய்து மைக்கிற்கு அருகில் வந்து மீண்டும் பேசுங்கள்.",
-    thanks: "நன்றி. செய்தி வாட்ஸ்அப்பில் அனுப்பத் தயாராக உள்ளது.",
-    copied: "செய்தி நகலெடுக்கப்பட்டது.",
+  mr: {
+    rec: "mr-IN",
+    tts: "mr-IN",
+    ready: "Ready. Speak in Marathi (or Hinglish / English).",
+    replay: "🔊 मराठीत ऐका",
+    readbackTitle: "Audio Read-Back (Marathi Verification):",
+    sayConfirm: "Say 'हो, बरोबर आहे' or Tap Confirm",
+    noise: "खूप गोंगाट आहे, कृपया माइकच्या जवळ येऊन पुन्हा बोला.",
+    thanks: "धन्यवाद. संदेश व्हॉट्सॲपवर पाठवण्यासाठी तयार आहे.",
+    copied: "संदेश कॉपी झाला आहे.",
+  },
+  hr: {
+    rec: "hi-IN",
+    tts: "hi-IN",
+    ready: "Ready. Speak in Haryanvi, Hindi, or Hinglish.",
+    replay: "🔊 हरियाणवी म सुणो",
+    readbackTitle: "Audio Read-Back (Haryanvi Verification):",
+    sayConfirm: "Say 'हाँ, ठीक सै' or Tap Confirm",
+    noise: "घणा शोर हो रह्या सै, माइक के धोरै आकै दोबारा बोलो।",
+    thanks: "धन्यवाद। संदेश व्हाट्सऐप पै भेजण खातर तैयार सै।",
+    copied: "संदेश कॉपी हो गया सै।",
   },
   gu: {
     rec: "gu-IN",
@@ -36,15 +47,31 @@ const LANGS = {
     copied: "સંદેશ કૉપિ થઈ ગયો છે.",
   },
 };
-const TTS_LOCALES = { hi: "hi-IN", ta: "ta-IN", gu: "gu-IN", en: "en-IN" };
+const TTS_LOCALES = { hi: "hi-IN", mr: "mr-IN", hr: "hi-IN", gu: "gu-IN", en: "en-IN" };
 
 // Words that mean "yes, send it" in each language, in Latin and native script.
 const CONFIRM_WORDS = [
   "haan", "han", "theek", "thik", "yes", "ok", "confirm", "send", "bhej",
-  "हाँ", "हां", "ठीक", "सही", "भेज",
-  "சரி", "ஆம்", "அனுப்பு",
+  "हाँ", "हां", "ठीक", "सही", "भेज", "सै",
+  "हो", "होय", "बरोबर", "पाठवा",
   "હા", "બરાબર", "ઠીક", "મોકલ",
 ];
+
+function getOrCreateDeviceId() {
+  try {
+    let id = localStorage.getItem("vyaparDeviceId");
+    if (!id) {
+      id =
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `vv-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+      localStorage.setItem("vyaparDeviceId", id);
+    }
+    return id;
+  } catch {
+    return "ephemeral-device";
+  }
+}
 
 function loadSavedLang() {
   try {
@@ -56,7 +83,8 @@ function loadSavedLang() {
 }
 
 const state = {
-  lang: loadSavedLang(), // "hi" | "ta" | "gu"
+  lang: loadSavedLang(), // "hi" | "mr" | "hr" | "gu"
+  deviceId: getOrCreateDeviceId(),
   phase: "IDLE", // IDLE | LISTENING | PROCESSING | VERIFYING | CONFIRMED
   editMode: false,
   currentDraftId: null,
@@ -129,7 +157,7 @@ async function loadStatus() {
   }
 }
 
-const LANG_TAGS = { hi: "HI", ta: "TA", gu: "GU" };
+const LANG_TAGS = { hi: "HI", mr: "MR", hr: "HR", gu: "GU" };
 const SNIPPET_MAX = 70;
 
 function historySnippet(item) {
@@ -176,7 +204,9 @@ function renderHistory() {
 
 async function loadHistory() {
   try {
-    const res = await fetch("/api/history");
+    const res = await fetch("/api/history", {
+      headers: { "X-Device-Id": state.deviceId },
+    });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     state.historyItems = data.items || [];
@@ -554,9 +584,16 @@ async function processTranscript(transcript) {
 
     const res = await fetch(endpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-Device-Id": state.deviceId,
+      },
       body: JSON.stringify(payload),
     });
+    if (res.status === 429) {
+      setPhase("IDLE", "Too many requests in a short time. Please wait a few seconds and try again.");
+      return;
+    }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
 
@@ -643,7 +680,10 @@ async function confirmDraft() {
   if (state.currentDraftId) {
     await fetch("/api/confirm", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-Device-Id": state.deviceId,
+      },
       body: JSON.stringify({ draft_id: state.currentDraftId }),
     });
   }
@@ -832,6 +872,10 @@ async function translateBuyerMessage(rawMessage, { speak = true, isRerender = fa
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ message, lang: state.lang }),
     });
+    if (res.status === 429) {
+      els.statusText.textContent = "Too many requests in a short time. Please wait a few seconds and try again.";
+      return;
+    }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
 

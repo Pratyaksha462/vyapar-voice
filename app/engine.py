@@ -72,34 +72,42 @@ DEVANAGARI_TOKENS = {
     "किलो": "kg", "मीटर": "meters", "सेट": "sets",
 }
 
-# Multi-word Devanagari product phrases replaced before token-by-token mapping
+# Multi-word Devanagari (Hindi / Marathi / Haryanvi) product phrases replaced before token-by-token mapping
 DEVANAGARI_PHRASES = [
     ("ब्लॉक प्रिंट कपड़ा", "block print fabric"),
+    ("ब्लॉक प्रिंट कापड", "block print fabric"),
     ("हथकरघा कपड़ा", "handloom fabric"),
+    ("हातमाग कापड", "handloom fabric"),
     ("हथकरघा साड़ी", "handloom saree"),
+    ("हातमाग साडी", "handloom saree"),
     ("पश्मीना शॉल", "pashmina shawl"),
     ("बनारसी सिल्क", "banarasi silk"),
     ("बनारसी साड़ी", "banarasi saree"),
+    ("बनारसी साडी", "banarasi saree"),
     ("सिल्क साड़ी", "silk saree"),
+    ("सिल्क साडी", "silk saree"),
     ("रेशम साड़ी", "silk saree"),
+    ("रेशीम साडी", "silk saree"),
     ("सिल्क वीव", "silk weave"),
     ("कॉटन कुर्ता", "cotton kurta"),
 ]
 
-TAMIL_TOKENS = {
-    "ஒன்று": "1", "இரண்டு": "2", "மூன்று": "3", "நான்கு": "4", "ஐந்து": "5",
-    "ஆறு": "6", "ஏழு": "7", "எட்டு": "8", "ஒன்பது": "9", "பத்து": "10",
-    "இருபது": "20", "ஐம்பது": "50", "நூறு": "100",
-    "பீஸ்": "pieces", "பீஸ்கள்": "pieces", "டாலர்": "dollars", "டாலர்கள்": "dollars",
-    "ரூபாய்": "rupees", "ரூபாய்கள்": "rupees",
-    "வாரம்": "weeks", "வாரங்கள்": "weeks", "நாள்": "days", "நாட்கள்": "days",
-    "மாதம்": "months", "மாதங்கள்": "months",
-    "ஜரிகை": "zari", "கஜம்": "gaj",
-    "சேலை": "saree", "சேலைகள்": "saree", "பட்டு": "silk", "பட்டுச்": "silk",
-    "சில்க்": "silk", "பனாரசி": "banarasi", "நெசவு": "weave", "பருத்தி": "cotton",
-    "காட்டன்": "cotton", "துணி": "fabric", "பித்தளை": "brass", "கம்பளம்": "carpet",
-    "குர்தா": "kurta", "துப்பட்டா": "dupatta", "சால்வை": "shawl",
-    "கைத்தறி": "handloom", "கிலோ": "kg", "மீட்டர்": "meters", "செட்": "sets",
+MARATHI_TOKENS = {
+    "दोन": "2", "पाच": "5", "सहा": "6", "नऊ": "9", "दहा": "10",
+    "पंधरा": "15", "वीस": "20", "पन्नास": "50", "शंभर": "100",
+    "आठवडा": "weeks", "आठवडे": "weeks", "आठवड्यात": "weeks",
+    "महिना": "months", "महिन्यात": "months", "महिन्यांत": "months",
+    "रुपया": "rupees", "रुपयात": "rupees", "रुपयांत": "rupees", "रुपयांची": "rupees",
+    "साडी": "saree", "साड्या": "saree", "कापड": "handloom fabric",
+    "पितळ": "brassware", "रेशीम": "silk", "हातमाग": "handloom",
+    "कोडी": "kodi", "डझन": "darjan", "पेटी": "peti", "थान": "thaan",
+}
+
+HARYANVI_TOKENS = {
+    "इक": "1", "तिन": "3", "सौ": "100",
+    "रुपिया": "rupees", "रुपिये": "rupees", "टका": "rupees",
+    "साल": "months", "महीना": "months", "महीने": "months",
+    "लुगड़ी": "saree", "लत्ता": "handloom fabric",
 }
 
 GUJARATI_TOKENS = {
@@ -117,8 +125,8 @@ GUJARATI_TOKENS = {
     "હાથશાળ": "handloom", "કિલો": "kg", "મીટર": "meters", "સેટ": "sets",
 }
 
-NATIVE_TOKENS = {**DEVANAGARI_TOKENS, **TAMIL_TOKENS, **GUJARATI_TOKENS}
-_NATIVE_DIGITS = str.maketrans("०१२३४५६७८९௦௧௨௩௪௫௬௭௮௯૦૧૨૩૪૫૬૭૮૯", "0123456789" * 3)
+NATIVE_TOKENS = {**DEVANAGARI_TOKENS, **MARATHI_TOKENS, **HARYANVI_TOKENS, **GUJARATI_TOKENS}
+_NATIVE_DIGITS = str.maketrans("०१२३४५६७८९૦૧૨૩૪૫૬૭૮૯", "0123456789" * 2)
 
 # Explicit "I could not hear / understand this" markers from the speech layer.
 _UNCLEAR_MARKER = re.compile(r"\[(?:inaudible|unclear)\]|\binaudible\b|\bunclear\b|\?{3,}", re.I)
@@ -128,7 +136,7 @@ _UNCLEAR_MARKER = re.compile(r"\[(?:inaudible|unclear)\]|\binaudible\b|\bunclear
 # Everything an artisan HEARS is in their own script (no Latin words), so the
 # regional neural voices can pronounce it.
 # ---------------------------------------------------------------------------
-SUPPORTED_LANGS = ("hi", "ta", "gu")
+SUPPORTED_LANGS = ("hi", "mr", "hr", "gu")
 DEFAULT_LANG = "hi"
 
 LANG_PACKS: Dict[str, Dict[str, Any]] = {
@@ -171,44 +179,83 @@ LANG_PACKS: Dict[str, Dict[str, Any]] = {
         },
         "specs": {"Metallic zari thread": "ज़री का धागा", "Warp and weft construction": "ताना-बाना बुनाई"},
     },
-    "ta": {
-        "name": "Tamil",
-        "script": "Tamil",
-        "intro": "உங்கள் வாடிக்கையாளருக்கான செய்தி தயார்: {joined}. ",
+    "mr": {
+        "name": "Marathi",
+        "script": "Devanagari",
+        "intro": "मी तुमच्या ग्राहकासाठी हा संदेश तयार केला आहे: {joined}. ",
         "sep": ". ",
-        "product": "பொருள் {}",
-        "spec": "சிறப்பு அம்சம் {}",
-        "qty": "குறைந்தபட்ச ஆர்டர் {}",
-        "price": "ஒரு பீஸ் விலை {}",
-        "time": "தயாராக {} ஆகும்",
-        "confirm": "இது சரியா? அனுப்ப 'சரி' என்று சொல்லுங்கள், அல்லது மாற்றங்களைச் சொல்லுங்கள்.",
+        "product": "उत्पादन {} आहे",
+        "spec": "वैशिष्ट्य {} आहे",
+        "qty": "किमान ऑर्डर {} आहे",
+        "price": "किंमत प्रति पीस {} आहे",
+        "time": "तयार होण्यासाठी {} लागतील",
+        "confirm": "हे बरोबर आहे का? पाठवण्यासाठी 'हो, बरोबर आहे' बोला, किंवा बदल सांगा.",
         "no_parts": (
-            "உங்கள் செய்தியை ஆங்கிலத்தில் தயார் செய்துவிட்டேன். "
-            "கவனமாகக் கேட்டு, சரியென்றால் 'சரி' என்று சொல்லுங்கள்."
+            "मी तुमचा संदेश इंग्रजीत तयार केला आहे. "
+            "कृपया ऐकून तपासा आणि बरोबर असल्यास 'हो, बरोबर आहे' बोला."
         ),
         "clarify": (
-            "உங்கள் முழு செய்தியும் எனக்குப் புரியவில்லை. "
-            "தயவுசெய்து பொருள், அளவு மற்றும் விலையை எளிய வார்த்தைகளில் மீண்டும் சொல்லுங்கள்."
+            "मला तुमचा पूर्ण संदेश समजला नाही. "
+            "कृपया उत्पादन, संख्या आणि किंमत सोप्या शब्दांत पुन्हा सांगा."
         ),
-        "dollars": "டாலர்",
-        "rupees": "ரூபாய்",
+        "dollars": "डॉलर",
+        "rupees": "रुपये",
         "units": {
-            "piece": "பீஸ்", "unit": "யூனிட்", "saree": "சேலை", "meter": "மீட்டர்", "set": "செட்",
-            "kg": "கிலோ", "export carton": "ஏற்றுமதி அட்டைப்பெட்டி", "yard": "கெஜம்", "fabric bolt": "துணிச் சுருள்",
+            "piece": "पीस", "unit": "युनिट", "saree": "साडी", "meter": "मीटर", "set": "सेट",
+            "kg": "किलो", "export carton": "एक्सपोर्ट कार्टन", "yard": "यार्ड", "fabric bolt": "कापडाचा तागा",
         },
         "time_units": {
-            "week": ("வாரம்", "வாரங்கள்"), "day": ("நாள்", "நாட்கள்"), "month": ("மாதம்", "மாதங்கள்"),
+            "week": ("आठवडा", "आठवडे"), "day": ("दिवस", "दिवस"), "month": ("महिना", "महिने"),
         },
         "products": {
-            "silk weave": "பட்டு நெசவு", "banarasi silk": "பனாரசி பட்டு", "banarasi saree": "பனாரசி சேலை",
-            "silk saree": "பட்டுச் சேலை", "handloom saree": "கைத்தறி சேலை", "cotton kurta": "காட்டன் குர்தா",
-            "brass lamp": "பித்தளை விளக்கு", "brassware": "பித்தளைப் பாத்திரங்கள்", "pashmina shawl": "பாஷ்மினா சால்வை",
-            "block print fabric": "பிளாக் பிரிண்ட் துணி", "handloom fabric": "கைத்தறி துணி", "carpet": "கம்பளம்",
-            "rug": "விரிப்பு", "dupatta": "துப்பட்டா", "kurta": "குர்தா", "saree": "சேலை", "silk": "பட்டு",
-            "cotton": "பருத்தி", "fabric": "துணி", "brass": "பித்தளை", "shawl": "சால்வை", "scarf": "ஸ்கார்ஃப்",
-            "cushion cover": "குஷன் கவர்", "metallic zari thread": "ஜரிகை நூல்",
+            "silk weave": "सिल्क वीव", "banarasi silk": "बनारसी सिल्क", "banarasi saree": "बनारसी साडी",
+            "silk saree": "सिल्क साडी", "handloom saree": "हातमाग साडी", "cotton kurta": "कॉटन कुर्ता",
+            "brass lamp": "पितळेचा दिवा", "brassware": "पितळेची भांडी", "pashmina shawl": "पश्मीना शाल",
+            "block print fabric": "ब्लॉक प्रिंट कापड", "handloom fabric": "हातमाग कापड", "carpet": "गालिचा",
+            "rug": "सतरंजी", "dupatta": "दुपट्टा", "kurta": "कुर्ता", "saree": "साडी", "silk": "सिल्क",
+            "cotton": "कॉटन", "fabric": "कापड", "brass": "पितळ", "shawl": "शाल", "scarf": "स्कार्फ",
+            "cushion cover": "कुशन कव्हर", "metallic zari thread": "जरीचा धागा",
         },
-        "specs": {"Metallic zari thread": "ஜரிகை நூல்", "Warp and weft construction": "பாவு-ஊடை நெசவு"},
+        "specs": {"Metallic zari thread": "जरीचा धागा", "Warp and weft construction": "ताना-बाना विणकाम"},
+    },
+    "hr": {
+        "name": "Haryanvi",
+        "script": "Devanagari",
+        "intro": "मैंनैं थारे ग्राहक खातर यो संदेश बणाया सै: {joined}। ",
+        "sep": "। ",
+        "product": "सामान {} सै",
+        "spec": "खासियत {} सै",
+        "qty": "कम तै कम ऑर्डर {} सै",
+        "price": "एक पीस का भाव {} सै",
+        "time": "तैयार होण म {} लागैंगे",
+        "confirm": "यो बिल्कुल ठीक सै के? भेजण खातर 'हाँ, ठीक सै' बोलो, या बदलाव बताओ।",
+        "no_parts": (
+            "मैंनैं थारा संदेश इंग्लिश म तैयार कर दिया सै। "
+            "सुणकै देख ल्यो अर ठीक होवै तो 'हाँ, ठीक सै' बोलो।"
+        ),
+        "clarify": (
+            "मनैं थारी पूरी बात समझ कोनी आई। "
+            "कृपा करकै सामान, गिनती अर भाव सादा बातां म दोबारा बताओ।"
+        ),
+        "dollars": "डॉलर",
+        "rupees": "रुपये",
+        "units": {
+            "piece": "पीस", "unit": "यूनिट", "saree": "साड़ी", "meter": "मीटर", "set": "सेट",
+            "kg": "किलो", "export carton": "एक्सपोर्ट कार्टन", "yard": "गज", "fabric bolt": "कपड़े का थान",
+        },
+        "time_units": {
+            "week": ("हफ्ता", "हफ्ते"), "day": ("दिन", "दिन"), "month": ("महीना", "महीने"),
+        },
+        "products": {
+            "silk weave": "सिल्क वीव", "banarasi silk": "बनारसी सिल्क", "banarasi saree": "बनारसी साड़ी",
+            "silk saree": "सिल्क साड़ी", "handloom saree": "हथकरघा साड़ी", "cotton kurta": "कॉटन कुर्ता",
+            "brass lamp": "पीतल का दीया", "brassware": "पीतल के बर्तन", "pashmina shawl": "पश्मीना शॉल",
+            "block print fabric": "ब्लॉक प्रिंट कपड़ा", "handloom fabric": "हथकरघा कपड़ा", "carpet": "कालीन",
+            "rug": "दरी", "dupatta": "दुपट्टा", "kurta": "कुर्ता", "saree": "साड़ी", "silk": "सिल्क",
+            "cotton": "कॉटन", "fabric": "कपड़ा", "brass": "पीतल", "shawl": "शॉल", "scarf": "स्कार्फ",
+            "cushion cover": "कुशन कवर", "metallic zari thread": "जरी का धागा",
+        },
+        "specs": {"Metallic zari thread": "जरी का धागा", "Warp and weft construction": "ताना-बाना बुनाई"},
     },
     "gu": {
         "name": "Gujarati",
@@ -355,21 +402,17 @@ _CANONICAL_QTY_UNITS = {
     "पीस": ("piece", "pieces"),
     "पीसेस": ("piece", "pieces"),
     "नग": ("piece", "pieces"),
-    "பீஸ்": ("piece", "pieces"),
-    "பீஸ்கள்": ("piece", "pieces"),
     "પીસ": ("piece", "pieces"),
     "સાડી": ("saree", "sarees"),
     "સાડીઓ": ("saree", "sarees"),
     "साड़ी": ("saree", "sarees"),
     "साड़ियाँ": ("saree", "sarees"),
     "साड़ियां": ("saree", "sarees"),
-    "சேலை": ("saree", "sarees"),
-    "சேலைகள்": ("saree", "sarees"),
+    "साडी": ("saree", "sarees"),
+    "साड्या": ("saree", "sarees"),
     "मीटर": ("meter", "meters"),
-    "மீட்டர்": ("meter", "meters"),
     "મીટર": ("meter", "meters"),
     "सेट": ("set", "sets"),
-    "செட்": ("set", "sets"),
     "સેટ": ("set", "sets"),
 }
 
@@ -402,11 +445,11 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
 
     excluded_spans: List[Tuple[int, int]] = []
 
-    # Lead time / delivery timeline detection (English, Hinglish, Devanagari, Tamil, Gujarati)
+    # Lead time / delivery timeline detection (English, Hinglish, Devanagari/Marathi/Haryanvi, Gujarati)
     time_match = re.search(
         rf"(\d+)\s*(weeks?|days?|months?|hafte|hafta|din|mahine|"
         rf"हफ्ते|हफ़्ते|हफ्ता|हफ़्ता|दिन|महीने|महीना|"
-        rf"வாரம்|வாரங்கள்|நாள்|நாட்கள்|மாதம்|மாதங்கள்|"
+        rf"आठवडा|आठवडे|आठवड्यात|दिवस|महिना|महिने|महिन्यात|महिन्यांत|"
         rf"અઠવાડિયા|અઠવાડિયું|દિવસ|દિવસો|મહિના|મહિનો){_LETTER_AFTER}",
         lower,
     )
@@ -416,10 +459,10 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
         excluded_spans.append(time_match.span())
         num = time_match.group(1)
         unit = time_match.group(2)
-        if unit in ("hafte", "hafta", "week", "weeks", "हफ्ते", "हफ़्ते", "हफ्ता", "हफ़्ता", "வாரம்", "வாரங்கள்", "અઠવાડિયા", "અઠવાડિયું"):
+        if unit in ("hafte", "hafta", "week", "weeks", "हफ्ते", "हफ़्ते", "हफ्ता", "हफ़्ता", "आठवडा", "आठवडे", "आठवड्यात", "અઠવાડિયા", "અઠવાડિયું"):
             timeline = f"{num} {'week' if num == '1' else 'weeks'}"
             timeline_hindi = f"{num} hafte"
-        elif unit in ("din", "day", "days", "दिन", "நாள்", "நாட்கள்", "દિવસ", "દિવસો"):
+        elif unit in ("din", "day", "days", "दिन", "दिवस", "દિવસ", "દિવસો"):
             timeline = f"{num} {'day' if num == '1' else 'days'}"
             timeline_hindi = f"{num} din"
         else:
@@ -432,23 +475,23 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
     currency_spoken = "dollars"
 
     dollar_match = re.search(
-        rf"(?:\$\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:डॉलर|டாலர்|டாலர்கள்|ડૉલર|ડોલર|dollars?|usd){_LETTER_AFTER})",
+        rf"(?:\$\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:डॉलर|ડૉલર|ડોલર|dollars?|usd){_LETTER_AFTER})",
         lower,
     )
     rupee_match = re.search(
         rf"(?:₹\s*(\d+(?:\.\d+)?)|{_LETTER_BEFORE}rs\.?\s*(\d+(?:\.\d+)?)|"
-        rf"(\d+(?:\.\d+)?)\s*(?:रुपये|रुपए|रुपया|रु\.?|ரூபாய்|ரூபாய்கள்|રૂપિયા|રૂપિયે|rupees?|rupaye|rs\.?|inr){_LETTER_AFTER})",
+        rf"(\d+(?:\.\d+)?)\s*(?:रुपये|रुपए|रुपया|रुपिया|रुपयांत|रुपयात|रुपयांची|रु\.?|રૂપિયા|રૂપિયે|rupees?|rupaye|rs\.?|inr){_LETTER_AFTER})",
         lower,
     )
     price_kw_before = re.search(
-        rf"{_LETTER_BEFORE}(?:रेट|rate|कीमत|किमत|दाम|price|cost|भाव|प्राइस|விலை|ரேட்|કિંમત|રેટ)"
-        rf"\s*(?:है|is|of|:|₹|rs\.?)?\s*(\d+(?:\.\d+)?)"
-        rf"(?!\.\d|\s*(?:पीस|पीसेस|नग|साड़ी|साड़ियाँ|साड़ियां|मीटर|सेट|हफ्ते|हफ़्ते|हफ्ता|दिन|महीने|महीना|"
+        rf"{_LETTER_BEFORE}(?:रेट|rate|कीमत|किमत|किंमत|दाम|दर|price|cost|भाव|प्राइस|કિંમત|રેટ)"
+        rf"\s*(?:है|सै|आहे|is|of|:|₹|rs\.?)?\s*(\d+(?:\.\d+)?)"
+        rf"(?!\.\d|\s*(?:पीस|पीसेस|नग|साड़ी|साड़ियाँ|साड़ियां|साडी|साड्या|मीटर|सेट|हफ्ते|हफ़्ते|हफ्ता|आठवडा|आठवडे|दिन|दिवस|महीने|महीना|"
         rf"pieces?|pcs?|units?|sarees?|meters?|metres?|sets?|kg|weeks?|days?|months?){_LETTER_AFTER})",
         lower,
     )
     price_kw_after = re.search(
-        rf"(\d+(?:\.\d+)?)\s*(?:रेट|rate|कीमत|किमत|दाम|price|cost|भाव|प्राइस|விலை|ரேட்|કિંમત|રેટ){_LETTER_AFTER}",
+        rf"(\d+(?:\.\d+)?)\s*(?:रेट|rate|कीमत|किमत|किंमत|दाम|दर|price|cost|भाव|प्राइस|કિંમત|રેટ){_LETTER_AFTER}",
         lower,
     )
 
@@ -480,8 +523,7 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
     # Quantity / MOQ detection (explicit units first)
     qty_match = re.search(
         rf"(?:minimum\s+order|moq|min\s+order|quantity|order)?\s*(\d+)\s*"
-        rf"(पीस|पीसेस|नग|साड़ी|साड़ियाँ|साड़ियां|मीटर|सेट|"
-        rf"பீஸ்|பீஸ்கள்|சேலை|சேலைகள்|மீட்டர்|செட்|"
+        rf"(पीस|पीसेस|नग|साड़ी|साड़ियाँ|साड़ियां|साडी|साड्या|मीटर|सेट|"
         rf"પીસ|સાડી|સાડીઓ|મીટર|સેટ|"
         rf"pieces?|pcs?|units?|sarees?|meters?|metres?|sets?|kg|export\s+cartons?|yards?|fabric\s+bolts?)"
         rf"{_LETTER_AFTER}",
@@ -499,11 +541,11 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
         quantity = f"{q_num} {q_unit}"
         excluded_spans.append(qty_match.span())
 
-    # Implicit connector-based INR price (e.g. "10000 की पांच साड़ियां है", "5 साड़ी 10000 की", "10000 में")
+    # Implicit connector-based INR price (e.g. "10000 की पांच साड़ियां है", "10000 चा 5 साड्या", "10000 म 5 साड़ी")
     if price is None:
         price_connector = re.search(
-            rf"(\d+(?:\.\d+)?)\s*(?:का|की|के|में|वाला|वाली|वाले|ના|ની|નું|માં|ka|ki|ke|mein|me|wala|wali|wale){_LETTER_AFTER}"
-            rf"(?!\s*(?:रेट|rate|कीमत|किमत|दाम|price|cost|भाव|प्राइस|விலை|ரேட்|કિંમત|રેટ){_LETTER_AFTER})",
+            rf"(\d+(?:\.\d+)?)\s*(?:का|की|के|में|म|चा|ची|चे|वाला|वाली|वाले|ના|ની|નું|માં|ka|ki|ke|mein|me|wala|wali|wale){_LETTER_AFTER}"
+            rf"(?!\s*(?:रेट|rate|कीमत|किमत|किंमत|दाम|दर|price|cost|भाव|प्राइस|કિંમત|રેટ){_LETTER_AFTER})",
             lower,
         )
         if price_connector and not _overlaps(price_connector.span(1), excluded_spans):
@@ -528,14 +570,14 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
     if "warp and weft" in lower:
         specs.append("Warp and weft construction")
 
-    # Tone & negotiation stance detection
+    # Tone & negotiation stance detection (Hindi / Hinglish / Marathi / Haryanvi)
     polite = any(w in lower for w in ["polite", "formal", "respect", "warm", "namaste", "please"])
     stance: Optional[str] = None
     if any(k in lower for k in ("bank", "बैंक", "upi", "यूपीआई", "account", "खाता", "gpay", "phonepe", "payment details")):
         stance = "payment_details"
-    elif any(k in lower for k in ("kam se kam", "कम से कम", "is se kam", "इससे कम", "final price", "फाइनल", "last price", "discount", "डिस्काउंट", "nahi hoga", "नहीं होगा", "nahi chalega", "नहीं चलेगा", "best price")):
+    elif any(k in lower for k in ("kam se kam", "कम से कम", "कम तै कम", "कमीत कमी", "is se kam", "इससे कम", "या तै कम", "यापेक्षा कमी", "final price", "फाइनल", "last price", "discount", "डिस्काउंट", "nahi hoga", "नहीं होगा", "nahi chalega", "नहीं चलेगा", "कोनी होवै", "नाही जमणार", "best price")):
         stance = "counter"
-    elif any(k in lower for k in ("manzoor", "मंजूर", "मंज़ूर", "ok deal", "order confirm", "ऑर्डर पक्का", "हम तैयार हैं", "तैयार हैं", "पक्का है", "सही है", "deal ok", "accept")):
+    elif any(k in lower for k in ("manzoor", "मंजूर", "मंज़ूर", "मंजूर आहे", "मंज़ूर सै", "ok deal", "order confirm", "ऑर्डर पक्का", "हम तैयार हैं", "तैयार हैं", "तयार आहे", "तैयार सूं", "पक्का है", "सही है", "बरोबर आहे", "ठीक सै", "deal ok", "accept")):
         stance = "accept"
 
     return {
@@ -833,7 +875,7 @@ def _system_prompt(lang: str) -> str:
     pack = LANG_PACKS[lang]
     return (
         "You are Vyapar-Voice, an AI assistant for Indian artisans negotiating with global B2B buyers. "
-        "Convert spoken Hindi/Tamil/Gujarati/Hinglish/regional English into a polished, concise B2B English reply. "
+        "Convert spoken Hindi/Marathi/Haryanvi/Gujarati/Hinglish/regional English into a polished, concise B2B English reply. "
         "The input has already been normalised with an Indian craft-trade glossary "
         "(kodi = 20 pieces, darjan = 12 pieces, peti = export carton, gaj = yard, thaan = fabric bolt, "
         "zari = metallic zari thread, tana bana = warp and weft); keep those converted terms as given. "
@@ -1049,50 +1091,95 @@ _BUYER_PACKS: Dict[str, Dict[str, Any]] = {
         "pt_urgent": "प्राथमिकता: अर्जेंट डिलीवरी",
         "pt_asks": "जानना चाहते हैं: {asks}",
     },
-    "ta": {
-        "prefix": "வாடிக்கையாளர் ஆங்கிலத்தில் கேட்டுள்ளார்: ",
-        "prefix_agreed": "வாடிக்கையாளர் ஆர்டருக்குத் தயாராக உள்ளார்: ",
-        "prefix_counter": "வாடிக்கையாளர் விலை பேசுகிறார்: ",
-        "agreed_only": "அவர்கள் ஆர்டரை உறுதி செய்துள்ளார்கள்",
-        "price_too_high": "அவர்களுக்கு விலை அதிகமாகத் தெரிகிறது",
-        "propose_price": "அவர்கள் {amount} விலைக்குக் கேட்கிறார்கள்",
-        "faster_delivery": "அவர்கள் விரைவான டெலிவரி கேட்கிறார்கள்",
-        "pt_counter": "நிலை: வாடிக்கையாளர் விலை பேசுகிறார்",
-        "pay_total": "அனைத்து பீஸ்களுக்கும் சேர்த்து {amount} செலுத்தத் தயாராக உள்ளார்கள்",
-        "pay_order": "அவர்கள் {amount} செலுத்தத் தயாராக உள்ளார்கள்",
-        "at_price_agreed": "அவர்கள் {amount} விலையில் வாங்கத் தயாராக உள்ளார்கள்",
-        "at_price_quoted": "அவர்கள் {amount} விலை கூறியுள்ளார்கள்",
-        "address_shared": "அவர்கள் தங்கள் முகவரியை அனுப்பியுள்ளார்கள்",
-        "product": "அவர்களுக்கு {product} தேவை",
-        "qty": "அளவு {qty}",
-        "sample_qty": "அவர்கள் {n} மாதிரிகள் அனுப்பக் கேட்கிறார்கள்",
-        "sample": "அவர்கள் மாதிரி அனுப்பக் கேட்கிறார்கள்",
-        "timeline": "டெலிவரி நேரம் {timeline}",
-        "urgent": "அவர்களுக்கு அவசர டெலிவரி தேவை",
-        "discount": "அவர்கள் குறைந்த விலை அல்லது தள்ளுபடி கேட்கிறார்கள்",
-        "asks_prefix": "அவர்கள் ",
-        "asks_suffix": " அறிய விரும்புகிறார்கள்",
-        "ask_moq": "குறைந்தபட்ச ஆர்டர்",
-        "ask_price_usd": "டாலரில் விலை",
-        "ask_price": "விலை",
-        "ask_delivery": "டெலிவரி நேரம்",
-        "ask_details": "உங்கள் பணம் செலுத்தும் மற்றும் தொடர்பு விவரங்கள்",
-        "and_word": " மற்றும் ",
-        "fallback_body": "வாடிக்கையாளர் உங்கள் பொருளைப் பற்றி விசாரித்துள்ளார்",
-        "reply_cta": ". பதில் சொல்ல கீழே உள்ள மைக்கை அழுத்துங்கள்.",
+    "mr": {
+        "prefix": "ग्राहकाने इंग्रजीत विचारले आहे: ",
+        "prefix_agreed": "ग्राहक ऑर्डरसाठी तयार आहे: ",
+        "prefix_counter": "ग्राहक भाव कमी करण्याची चर्चा करत आहे: ",
+        "agreed_only": "त्यांनी ऑर्डर निश्चित केली आहे",
+        "price_too_high": "त्यांना किंमत जास्त वाटत आहे",
+        "propose_price": "ते {amount} चा प्रस्ताव देत आहेत",
+        "faster_delivery": "त्यांना लवकर डिलिव्हरी हवी आहे",
+        "pt_counter": "स्थिती: ग्राहक दराबाबत चर्चा करत आहे",
+        "pay_total": "ते सर्व पीससाठी एकूण {amount} द्यायला तयार आहेत",
+        "pay_order": "ते {amount} द्यायला तयार आहेत",
+        "at_price_agreed": "ते {amount} किमतीत खरेदी करायला तयार आहेत",
+        "at_price_quoted": "त्यांनी किंमत {amount} सांगितली आहे",
+        "address_shared": "त्यांनी त्यांचा पत्ता पाठवला आहे",
+        "product": "त्यांना {product} हवे आहे",
+        "qty": "संख्या {qty} आहे",
+        "sample_qty": "त्यांना {n} सॅम्पल हवे आहेत",
+        "sample": "त्यांना सॅम्पल हवे आहेत",
+        "timeline": "डिलिव्हरी वेळ {timeline} सांगितली आहे",
+        "urgent": "त्यांना तातडीने डिलिव्हरी हवी आहे",
+        "discount": "त्यांना कमी किंमत किंवा सूट हवी आहे",
+        "asks_prefix": "त्यांना ",
+        "asks_suffix": " जाणून घ्यायचे आहे",
+        "ask_moq": "किमान ऑर्डर",
+        "ask_price_usd": "डॉलरमधील किंमत",
+        "ask_price": "किंमत",
+        "ask_delivery": "डिलिव्हरी वेळ",
+        "ask_details": "तुमचे पेमेंट आणि संपर्क तपशील",
+        "and_word": " आणि ",
+        "fallback_body": "ग्राहकाने तुमच्या उत्पादनाबाबत विचारपूस केली आहे",
+        "reply_cta": ". उत्तर देण्यासाठी खालील माइक दाबा.",
         "sep": ", ",
-        "pt_agreed": "நிலை: வாடிக்கையாளர் ஆர்டருக்குத் தயார்",
-        "pt_pay_total": "கட்டணம்: அனைத்து பீஸ்களுக்கும் {amount} செலுத்தத் தயார்",
-        "pt_pay_order": "கட்டணம்: {amount} செலுத்தத் தயார்",
-        "pt_price": "விலை: {amount}",
-        "pt_address": "முகவரி: வாடிக்கையாளர் முகவரி அனுப்பியுள்ளார்",
-        "pt_product": "பொருள்: {product}",
-        "pt_qty": "அளவு: {qty}",
-        "pt_timeline": "நேரம்: {timeline}",
-        "pt_sample": "கோரிக்கை: மாதிரி தேவை",
-        "pt_discount": "கோரிக்கை: தள்ளுபடி / குறைந்த விலை",
-        "pt_urgent": "முன்னுரிமை: அவசர டெலிவரி",
-        "pt_asks": "கேள்வி: {asks}",
+        "pt_agreed": "स्थिती: ग्राहक ऑर्डरसाठी तयार आहे",
+        "pt_pay_total": "पेमेंट: सर्व पीससाठी {amount} द्यायला तयार",
+        "pt_pay_order": "पेमेंट: {amount} द्यायला तयार",
+        "pt_price": "किंमत: {amount}",
+        "pt_address": "पत्ता: ग्राहकाने डिलिव्हरीचा पत्ता पाठवला आहे",
+        "pt_product": "उत्पादन: {product}",
+        "pt_qty": "संख्या: {qty}",
+        "pt_timeline": "वेळ: {timeline}",
+        "pt_sample": "विनंती: सॅम्पल हवे आहेत",
+        "pt_discount": "विनंती: सूट / कमी किंमत",
+        "pt_urgent": "प्राधान्य: तातडीची डिलिव्हरी",
+        "pt_asks": "जाणून घ्यायचे आहे: {asks}",
+    },
+    "hr": {
+        "prefix": "ग्राहक नैं इंग्लिश म बूझ्या सै: ",
+        "prefix_agreed": "ग्राहक ऑर्डर खातर तैयार सै: ",
+        "prefix_counter": "ग्राहक मोलभाव करै सै: ",
+        "agreed_only": "उन्नैं ऑर्डर पक्का कर दिया सै",
+        "price_too_high": "उननै भाव घणा लागै सै",
+        "propose_price": "वे {amount} का भाव बतावै सैं",
+        "faster_delivery": "वे जल्दी डिलीवरी चाहवै सैं",
+        "pt_counter": "हाल: ग्राहक मोलभाव / नया भाव बतावै सै",
+        "pay_total": "वे सारे पीसां खातर कुल {amount} देण नै तैयार सैं",
+        "pay_order": "वे {amount} देण नै तैयार सैं",
+        "at_price_agreed": "वे {amount} के भाव पै खरीदण नै तैयार सैं",
+        "at_price_quoted": "उन्नैं भाव {amount} बताया सै",
+        "address_shared": "उन्नैं अपणा पता भेज्या सै",
+        "product": "उननै {product} चाहिए सै",
+        "qty": "गिनती {qty} सै",
+        "sample_qty": "वे {n} सैंपल मंगवाणा चाहवै सैं",
+        "sample": "वे सैंपल मंगवाणा चाहवै सैं",
+        "timeline": "डिलीवरी टेम {timeline} बताया सै",
+        "urgent": "उननै जल्दी डिलीवरी चाहिए सै",
+        "discount": "वे थोड़ा कम भाव या छूट चाहवै सैं",
+        "asks_prefix": "वे ",
+        "asks_suffix": " पूछणा चाहवै सैं",
+        "ask_moq": "कम तै कम ऑर्डर",
+        "ask_price_usd": "डॉलर म भाव",
+        "ask_price": "भाव",
+        "ask_delivery": "डिलीवरी टेम",
+        "ask_details": "थारी पेमेंट अर बैंक की जानकारी",
+        "and_word": " अर ",
+        "fallback_body": "ग्राहक नैं थारे सामान के बारे म बूझ्या सै",
+        "reply_cta": "। जवाब देण खातर नीचे माइक दबाओ।",
+        "sep": ", ",
+        "pt_agreed": "हाल: ग्राहक ऑर्डर खातर तैयार सै",
+        "pt_pay_total": "पेमेंट: सारे पीसां खातर {amount} देण नै तैयार",
+        "pt_pay_order": "पेमेंट: {amount} देण नै तैयार",
+        "pt_price": "भाव: {amount}",
+        "pt_address": "पता: ग्राहक नैं डिलीवरी का पता भेज्या सै",
+        "pt_product": "सामान: {product}",
+        "pt_qty": "गिनती: {qty}",
+        "pt_timeline": "टेम: {timeline}",
+        "pt_sample": "माँग: सैंपल चाहिए",
+        "pt_discount": "माँग: छूट / कम भाव",
+        "pt_urgent": "खास: अर्जेंट डिलीवरी",
+        "pt_asks": "पूछणा चाहवै सैं: {asks}",
     },
     "gu": {
         "prefix": "ગ્રાહકે અંગ્રેજીમાં પૂછ્યું છે: ",

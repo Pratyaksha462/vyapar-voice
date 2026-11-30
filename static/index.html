@@ -28,6 +28,49 @@
       <span id="engineBadge" class="badge">Checking engine...</span>
     </header>
 
+    <!-- 1. Incoming Buyer Message Reader (English Buyer -> Local Audio) -->
+    <details class="card buyer-card" open>
+      <summary class="buyer-summary">
+        <span class="card-label">1. Buyer's English Message (ग्राहक का संदेश)</span>
+        <span class="buyer-toggle-hint">Tap to fold</span>
+      </summary>
+      <div class="buyer-body">
+        <textarea
+          id="buyerMsgInput"
+          class="buyer-textarea"
+          rows="2"
+          placeholder="Paste buyer's English WhatsApp/email message here..."
+        ></textarea>
+        <div class="buyer-actions">
+          <button id="listenBuyerBtn" type="button" class="btn btn-primary btn-buyer">
+            🔊 Listen in My Language
+          </button>
+        </div>
+        <div class="buyer-samples">
+          <span class="demo-title">Sample Buyer Inquiries:</span>
+          <button
+            type="button"
+            class="chip buyer-chip"
+            data-buyer-sample="Hi, we love your Banarasi silk sarees. What is your MOQ, price per piece in USD, and delivery time for 50 pieces?"
+          >
+            US Boutique Inquiry
+          </button>
+          <button
+            type="button"
+            class="chip buyer-chip"
+            data-buyer-sample="Hello, can you send 5 samples of zari fabric to London? Need urgent delivery in 1 week. Please share cost."
+          >
+            Urgent Sample Request
+          </button>
+        </div>
+        <div id="buyerTranslationBox" class="readback-box buyer-result hidden">
+          <strong id="buyerTranslationTitle">Buyer Message Summary:</strong>
+          <p id="buyerTranslatedText"></p>
+          <ul id="buyerSummaryPoints" class="buyer-points hidden"></ul>
+        </div>
+      </div>
+    </details>
+
     <!-- Main Jarvis Voice Control -->
     <section class="voice-hub">
       <!-- Language switcher: sets mic language, read-back language and TTS voice -->

@@ -17,6 +17,7 @@ from app.engine import (
     highlights_for,
     recover_history_context,
     render_readback,
+    translate_buyer_message,
 )
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -75,6 +76,11 @@ class EditRequest(BaseModel):
 
 class ReadbackRequest(BaseModel):
     entities: Dict[str, Any]
+    lang: str = "hi"
+
+
+class TranslateBuyerRequest(BaseModel):
+    message: str = Field(..., min_length=2)
     lang: str = "hi"
 
 
@@ -207,6 +213,15 @@ def readback(req: ReadbackRequest) -> Dict[str, Any]:
     text = render_readback(req.entities, req.lang)
     lang = req.lang if req.lang in ("hi", "ta", "gu") else "hi"
     return {"local_readback": text, "hindi_readback": text, "lang": lang}
+
+
+@app.post("/api/translate-buyer")
+async def translate_buyer(req: TranslateBuyerRequest) -> Dict[str, Any]:
+    """Translate/summarize an incoming English buyer message into the artisan's language."""
+    message = req.message.strip()
+    if not message:
+        raise HTTPException(status_code=400, detail="Empty buyer message")
+    return await translate_buyer_message(message, req.lang)
 
 
 @app.post("/api/confirm")

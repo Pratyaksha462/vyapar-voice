@@ -347,6 +347,46 @@ h1 { margin: 0; font-size: 1.6rem; }
 }
 .card.flash { animation: cardFlash 1.2s ease-out; }
 @media (prefers-reduced-motion: reduce) { .card.flash { animation: none; } }
+.buyer-card { padding: 14px 16px; }
+.buyer-summary {
+  list-style: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.buyer-summary::-webkit-details-marker { display: none; }
+.buyer-summary .card-label { margin-bottom: 0; }
+.buyer-toggle-hint { font-size: 0.75rem; color: var(--muted); }
+.buyer-body { margin-top: 10px; display: flex; flex-direction: column; gap: 10px; }
+.buyer-textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #0f172a;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 16px; /* >=16px stops iOS Safari zoom on focus */
+  line-height: 1.4;
+  resize: vertical;
+}
+.buyer-textarea:focus { outline: 2px solid #60a5fa; outline-offset: 1px; }
+.buyer-actions { display: flex; gap: 8px; }
+.btn-buyer { min-height: 46px; font-size: 0.95rem; }
+.buyer-samples { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.buyer-samples .demo-title { width: auto; margin-right: 4px; }
+.buyer-result { margin-top: 2px; }
+.buyer-points {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: 0.85rem;
+  color: #cbd5e1;
+  display: grid;
+  gap: 2px;
+}
+
 .hidden { display: none !important; }
 
 /* Phones: stack primary actions full-width for big, easy tap targets */

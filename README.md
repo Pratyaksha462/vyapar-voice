@@ -26,6 +26,7 @@ Use **Chrome** (the mic uses the browser's Web Speech API). No microphone? Steps
 | # | Do this | You should see / hear |
 |---|---------|------------------------|
 | 0 | Pick your language with the 3 pills at the top: **हिंदी (HI) · தமிழ் (TA) · ગુજરાતી (GU)** | Mic language, read-back text, replay button and spoken voice all switch. If a draft is already on screen, its read-back is re-written and spoken in the new language. Your choice is remembered |
+| 0b | In **1. Buyer's English Message**, tap **US Boutique Inquiry** or **Urgent Sample Request** (or paste an English buyer reply like *"Yes I am ready to pay 2000 for all the pieces, this is the address, kindly share your details"*) | Summarizes the buyer's inquiry/agreement/address/payment details in your selected language and reads it aloud via neural TTS |
 | 1 | Tap **Silk Weave Quote** (Quick Test, no mic needed) | A B2B English quote with **MOQ 50 pieces, $10, 2 weeks** highlighted in yellow, and a Hindi read-back spoken by a natural Indian neural voice |
 | 2 | Tap **Banarasi Saree (₹)** | Same flow in rupees: **100 pieces, ₹1500, 10 days**, read back as "1500 रुपये" |
 | 3 | Tap **🔊 हिंदी में सुनें** and **🔊 Listen in English (IN)** | Hindi summary (Swara) and the written English quote (Neerja) |
@@ -70,7 +71,7 @@ flowchart LR
 
 | Layer | Tech | Notes |
 |-------|------|-------|
-| API | **FastAPI** | `/api/draft`, `/api/edit`, `/api/readback`, `/api/confirm`, `/api/history` (last 8 quotes, with entities so they can be reloaded), `/api/tts`, `/api/status` (draft/edit/tts take an optional `lang`: `hi` default, `ta`, `gu`) |
+| API | **FastAPI** | `/api/translate-buyer`, `/api/draft`, `/api/edit`, `/api/readback`, `/api/confirm`, `/api/history` (last 8 quotes, with entities so they can be reloaded), `/api/tts`, `/api/status` (optional `lang`: `hi` default, `ta`, `gu`) |
 | Storage | **SQLite** | Every draft/edit/confirmation is logged in a Docker volume (`vyapar_data`) |
 | Understanding | **Zero-Key Local Parser** | Handles spoken numbers (*do, das, pachas…*), native digits & Indian commas (`25,000`), implicit rate/quantity phrasing (`रेट`, `कीमत`, `दाम`, `भाव`), ₹/$ pricing, MOQ, lead times and trade jargon, with no network or key needed. Devanagari/Tamil/Gujarati script input is parsed via native-script vocabulary maps alongside Hinglish/Tanglish |
 | Voice out | **edge-tts** Indian neural voices | Hindi `hi-IN-SwaraNeural`, Tamil `ta-IN-PallaviNeural`, Gujarati `gu-IN-DhwaniNeural`, English `en-IN-NeerjaNeural`; auto-falls back to the browser's voice if offline |

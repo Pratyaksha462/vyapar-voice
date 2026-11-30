@@ -101,6 +101,12 @@ const els = {
   noiseTestBtn: document.getElementById("noiseTestBtn"),
   manualInput: document.getElementById("manualInput"),
   manualSubmit: document.getElementById("manualSubmit"),
+  buyerMsgInput: document.getElementById("buyerMsgInput"),
+  listenBuyerBtn: document.getElementById("listenBuyerBtn"),
+  buyerTranslationBox: document.getElementById("buyerTranslationBox"),
+  buyerTranslationTitle: document.getElementById("buyerTranslationTitle"),
+  buyerTranslatedText: document.getElementById("buyerTranslatedText"),
+  buyerSummaryPoints: document.getElementById("buyerSummaryPoints"),
   historyList: document.getElementById("historyList"),
 };
 
@@ -686,6 +692,64 @@ async function setLang(lang, { rerender = true } = {}) {
       /* keep the previous read-back; replay still uses the language it was written in */
     }
   }
+  // If a buyer translation is visible, re-render it in the new language too.
+  const buyerVisible = els.buyerTranslationBox && !els.buyerTranslationBox.classList.contains("hidden");
+  const buyerMsg = els.buyerMsgInput ? els.buyerMsgInput.value.trim() : "";
+  if (buyerVisible && buyerMsg) {
+    const speakBuyer = !(draftVisible && !els.verifyGate.classList.contains("hidden"));
+    translateBuyerMessage(buyerMsg, { speak: speakBuyer });
+  }
+}
+
+// 6b. Incoming Buyer Message Reader (English Buyer -> Local Audio)
+async function translateBuyerMessage(rawMessage, { speak = true } = {}) {
+  const message = (rawMessage || "").trim();
+  if (!message) {
+    els.statusText.textContent = "Paste a buyer's English message or tap a sample inquiry first.";
+    return;
+  }
+
+  const prevLabel = els.listenBuyerBtn ? els.listenBuyerBtn.textContent : "";
+  if (els.listenBuyerBtn) {
+    els.listenBuyerBtn.disabled = true;
+    els.listenBuyerBtn.textContent = "⏳ Translating...";
+  }
+
+  try {
+    const res = await fetch("/api/translate-buyer", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message, lang: state.lang }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+
+    els.buyerTranslatedText.textContent = data.translated_text || "";
+    els.buyerSummaryPoints.innerHTML = "";
+    const points = Array.isArray(data.buyer_summary_points) ? data.buyer_summary_points : [];
+    if (points.length) {
+      points.forEach((pt) => {
+        const li = document.createElement("li");
+        li.textContent = pt;
+        els.buyerSummaryPoints.appendChild(li);
+      });
+      els.buyerSummaryPoints.classList.remove("hidden");
+    } else {
+      els.buyerSummaryPoints.classList.add("hidden");
+    }
+    els.buyerTranslationBox.classList.remove("hidden");
+
+    if (speak && data.translated_text) {
+      speakText(data.translated_text, state.lang);
+    }
+  } catch {
+    els.statusText.textContent = "Could not translate buyer message. Check that the backend is running.";
+  } finally {
+    if (els.listenBuyerBtn) {
+      els.listenBuyerBtn.disabled = false;
+      els.listenBuyerBtn.textContent = prevLabel || "🔊 Listen in My Language";
+    }
+  }
 }
 
 // 7. Event Listeners
@@ -757,6 +821,20 @@ els.manualSubmit.addEventListener("click", () => {
   if (!val) return;
   els.manualInput.value = "";
   processTranscript(val);
+});
+
+if (els.listenBuyerBtn) {
+  els.listenBuyerBtn.addEventListener("click", () => {
+    translateBuyerMessage(els.buyerMsgInput.value);
+  });
+}
+
+document.querySelectorAll(".buyer-chip[data-buyer-sample]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const sample = btn.dataset.buyerSample || "";
+    if (els.buyerMsgInput) els.buyerMsgInput.value = sample;
+    translateBuyerMessage(sample);
+  });
 });
 
 // 8. PWA: register the service worker (only available on https:// or localhost)

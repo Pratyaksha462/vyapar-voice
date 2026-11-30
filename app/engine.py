@@ -940,6 +940,344 @@ async def apply_voice_edit(
 
 
 # ---------------------------------------------------------------------------
+# Incoming Buyer Message reader (English Buyer -> Local Audio)
+# ---------------------------------------------------------------------------
+_BUYER_PACKS: Dict[str, Dict[str, Any]] = {
+    "hi": {
+        "prefix": "ग्राहक ने इंग्लिश में पूछा है: ",
+        "prefix_agreed": "ग्राहक ऑर्डर के लिए तैयार हैं: ",
+        "agreed_only": "उन्होंने ऑर्डर पक्का कर दिया है",
+        "pay_total": "वे सभी पीस के लिए कुल {amount} देने को तैयार हैं",
+        "pay_order": "वे {amount} का भुगतान करने को तैयार हैं",
+        "address_shared": "उन्होंने अपना पता भेजा है",
+        "product": "उन्हें {product} चाहिए",
+        "qty": "मात्रा {qty} है",
+        "sample_qty": "वे {n} सैंपल मँगवाना चाहते हैं",
+        "sample": "वे सैंपल मँगवाना चाहते हैं",
+        "timeline": "डिलीवरी समय {timeline} बताया है",
+        "urgent": "उन्हें अर्जेंट डिलीवरी चाहिए",
+        "discount": "वे कम कीमत या डिस्काउंट चाहते हैं",
+        "asks_prefix": "वे ",
+        "asks_suffix": " जानना चाहते हैं",
+        "ask_moq": "न्यूनतम ऑर्डर",
+        "ask_price_usd": "डॉलर में कीमत",
+        "ask_price": "कीमत",
+        "ask_delivery": "डिलीवरी टाइम",
+        "ask_details": "आपकी पेमेंट व संपर्क जानकारी",
+        "and_word": " और ",
+        "fallback_body": "ग्राहक ने आपके उत्पाद के बारे में पूछताछ की है",
+        "reply_cta": "। जवाब देने के लिए नीचे माइक दबाएँ।",
+        "sep": ", ",
+        "pt_agreed": "स्थिति: ग्राहक ऑर्डर के लिए तैयार हैं",
+        "pt_pay_total": "भुगतान: सभी पीस के लिए {amount} देने को तैयार",
+        "pt_pay_order": "भुगतान: {amount} देने को तैयार",
+        "pt_address": "पता: ग्राहक ने डिलीवरी का पता भेजा है",
+        "pt_product": "उत्पाद: {product}",
+        "pt_qty": "मात्रा: {qty}",
+        "pt_timeline": "समय: {timeline}",
+        "pt_sample": "अनुरोध: सैंपल चाहिए",
+        "pt_discount": "अनुरोध: डिस्काउंट / बेहतर कीमत",
+        "pt_urgent": "प्राथमिकता: अर्जेंट डिलीवरी",
+        "pt_asks": "जानना चाहते हैं: {asks}",
+    },
+    "ta": {
+        "prefix": "வாடிக்கையாளர் ஆங்கிலத்தில் கேட்டுள்ளார்: ",
+        "prefix_agreed": "வாடிக்கையாளர் ஆர்டருக்குத் தயாராக உள்ளார்: ",
+        "agreed_only": "அவர்கள் ஆர்டரை உறுதி செய்துள்ளார்கள்",
+        "pay_total": "அனைத்து பீஸ்களுக்கும் சேர்த்து {amount} செலுத்தத் தயாராக உள்ளார்கள்",
+        "pay_order": "அவர்கள் {amount} செலுத்தத் தயாராக உள்ளார்கள்",
+        "address_shared": "அவர்கள் தங்கள் முகவரியை அனுப்பியுள்ளார்கள்",
+        "product": "அவர்களுக்கு {product} தேவை",
+        "qty": "அளவு {qty}",
+        "sample_qty": "அவர்கள் {n} மாதிரிகள் அனுப்பக் கேட்கிறார்கள்",
+        "sample": "அவர்கள் மாதிரி அனுப்பக் கேட்கிறார்கள்",
+        "timeline": "டெலிவரி நேரம் {timeline}",
+        "urgent": "அவர்களுக்கு அவசர டெலிவரி தேவை",
+        "discount": "அவர்கள் குறைந்த விலை அல்லது தள்ளுபடி கேட்கிறார்கள்",
+        "asks_prefix": "அவர்கள் ",
+        "asks_suffix": " அறிய விரும்புகிறார்கள்",
+        "ask_moq": "குறைந்தபட்ச ஆர்டர்",
+        "ask_price_usd": "டாலரில் விலை",
+        "ask_price": "விலை",
+        "ask_delivery": "டெலிவரி நேரம்",
+        "ask_details": "உங்கள் பணம் செலுத்தும் மற்றும் தொடர்பு விவரங்கள்",
+        "and_word": " மற்றும் ",
+        "fallback_body": "வாடிக்கையாளர் உங்கள் பொருளைப் பற்றி விசாரித்துள்ளார்",
+        "reply_cta": ". பதில் சொல்ல கீழே உள்ள மைக்கை அழுத்துங்கள்.",
+        "sep": ", ",
+        "pt_agreed": "நிலை: வாடிக்கையாளர் ஆர்டருக்குத் தயார்",
+        "pt_pay_total": "கட்டணம்: அனைத்து பீஸ்களுக்கும் {amount} செலுத்தத் தயார்",
+        "pt_pay_order": "கட்டணம்: {amount} செலுத்தத் தயார்",
+        "pt_address": "முகவரி: வாடிக்கையாளர் முகவரி அனுப்பியுள்ளார்",
+        "pt_product": "பொருள்: {product}",
+        "pt_qty": "அளவு: {qty}",
+        "pt_timeline": "நேரம்: {timeline}",
+        "pt_sample": "கோரிக்கை: மாதிரி தேவை",
+        "pt_discount": "கோரிக்கை: தள்ளுபடி / குறைந்த விலை",
+        "pt_urgent": "முன்னுரிமை: அவசர டெலிவரி",
+        "pt_asks": "கேள்வி: {asks}",
+    },
+    "gu": {
+        "prefix": "ગ્રાહકે અંગ્રેજીમાં પૂછ્યું છે: ",
+        "prefix_agreed": "ગ્રાહક ઓર્ડર માટે તૈયાર છે: ",
+        "agreed_only": "તેમણે ઓર્ડર પાક્કો કરી દીધો છે",
+        "pay_total": "તેઓ બધા પીસ માટે કુલ {amount} ચૂકવવા તૈયાર છે",
+        "pay_order": "તેઓ {amount} ચૂકવવા તૈયાર છે",
+        "address_shared": "તેમણે પોતાનું સરનામું મોકલ્યું છે",
+        "product": "તેમને {product} જોઈએ છે",
+        "qty": "જથ્થો {qty} છે",
+        "sample_qty": "તેઓ {n} સેમ્પલ મંગાવવા માંગે છે",
+        "sample": "તેઓ સેમ્પલ મંગાવવા માંગે છે",
+        "timeline": "ડિલિવરી સમય {timeline} છે",
+        "urgent": "તેમને તાત્કાલિક ડિલિવરી જોઈએ છે",
+        "discount": "તેઓ ઓછી કિંમત અથવા ડિસ્કાઉન્ટ માંગે છે",
+        "asks_prefix": "તેઓ ",
+        "asks_suffix": " જાણવા માંગે છે",
+        "ask_moq": "ઓછામાં ઓછો ઓર્ડર",
+        "ask_price_usd": "ડૉલરમાં કિંમત",
+        "ask_price": "કિંમત",
+        "ask_delivery": "ડિલિવરી સમય",
+        "ask_details": "તમારી પેમેન્ટ અને સંપર્ક વિગતો",
+        "and_word": " અને ",
+        "fallback_body": "ગ્રાહકે તમારા ઉત્પાદન વિશે પૂછપરછ કરી છે",
+        "reply_cta": ". જવાબ આપવા માટે નીચેનું માઇક દબાવો.",
+        "sep": ", ",
+        "pt_agreed": "સ્થિતિ: ગ્રાહક ઓર્ડર માટે તૈયાર છે",
+        "pt_pay_total": "ચુકવણી: બધા પીસ માટે {amount} આપવા તૈયાર",
+        "pt_pay_order": "ચુકવણી: {amount} આપવા તૈયાર",
+        "pt_address": "સરનામું: ગ્રાહકે ડિલિવરી સરનામું મોકલ્યું છે",
+        "pt_product": "ઉત્પાદન: {product}",
+        "pt_qty": "જથ્થો: {qty}",
+        "pt_timeline": "સમય: {timeline}",
+        "pt_sample": "વિનંતી: સેમ્પલ જોઈએ છે",
+        "pt_discount": "વિનંતી: ડિસ્કાઉન્ટ / ઓછી કિંમત",
+        "pt_urgent": "પ્રાથમિકતા: તાત્કાલિક ડિલિવરી",
+        "pt_asks": "જાણવા માંગે છે: {asks}",
+    },
+}
+
+
+def _join_natural(items: List[str], sep: str, and_word: str) -> str:
+    if len(items) <= 1:
+        return items[0] if items else ""
+    if len(items) == 2:
+        return f"{items[0]}{and_word}{items[1]}"
+    return f"{sep.join(items[:-1])}{and_word}{items[-1]}"
+
+
+def _local_translate_buyer_message(message: str, lang: str) -> Dict[str, Any]:
+    lang = _normalize_lang(lang)
+    pack = LANG_PACKS[lang]
+    bp = _BUYER_PACKS[lang]
+
+    processed, _ = _preprocess_transcript(message)
+    entities = _extract_entities(processed)
+    lower = re.sub(r"(?<=\d),(?=\d)", "", message.lower().translate(_NATIVE_DIGITS))
+
+    # Payment / agreement / fulfillment intents (e.g. "Yes I am ready to pay 2000 for all the pieces, this is the address, kindly share your details")
+    pay_match = re.search(
+        r"\b(?:pay|paying|paid|offer|offering|budget)\s*(?:is|of|:|around|about)?\s*"
+        r"(?:(\$|₹|rs\.?)\s*)?(\d+(?:\.\d+)?)(?:\s*(dollars?|usd|rupees?|rupaye|inr))?\b",
+        lower,
+    )
+    is_total_order = bool(re.search(r"\b(?:for\s+all(?:\s+the)?\s*(?:pieces?|items?|sarees?|units?)?|in\s+total|total\s+amount)\b", lower))
+    is_agreed = bool(
+        re.search(
+            r"\b(?:yes|agreed?|ready\s+to\s+(?:pay|buy|order|proceed|confirm)|"
+            r"we\s+(?:accept|agree|confirm)|confirm(?:ing|ed)?\s+(?:the\s+)?order|go\s+ahead|deal)\b",
+            lower,
+        )
+    )
+    shared_address = bool(
+        re.search(
+            r"\b(?:this\s+is\s+(?:the|my|our)\s+address|address\s*(?:is|:)|"
+            r"(?:shipping|delivery)\s+address|(?:ship|deliver)\s+to\s+this)\b",
+            lower,
+        )
+    )
+    asks_details = bool(
+        re.search(
+            r"\b(?:(?:share|send)\s+(?:your\s+)?(?:details|account|bank|upi|payment|info|information|invoice|bill)|"
+            r"(?:bank|payment)\s+details|upi)\b",
+            lower,
+        )
+    )
+
+    wants_sample = bool(re.search(r"\bsamples?\b", lower))
+    sample_match = re.search(r"\b(\d+)\s*samples?\b", lower)
+    wants_discount = any(k in lower for k in ("discount", "lower price", "cheaper", "best price", "reduce"))
+    is_urgent = any(k in lower for k in ("urgent", "asap", "immediately", "rush"))
+    asks_delivery = any(k in lower for k in ("delivery", "deliver", "ship", "shipping", "lead time"))
+    asks_moq = any(k in lower for k in ("minimum order", "moq"))
+    asks_price = any(k in lower for k in ("quote", "price", "cost", "rate"))
+    wants_usd = any(k in lower for k in ("usd", "dollar", "dollars", "$"))
+
+    # If a number came from "pay 2000 ..." without an explicit unit after it, don't mislabel 2000 as piece quantity.
+    has_explicit_qty = bool(
+        re.search(
+            r"\b\d+\s*(?:pieces?|pcs?|units?|sarees?|meters?|metres?|sets?|kg|export\s+cartons?|yards?|fabric\s+bolts?)\b",
+            processed.lower(),
+        )
+    )
+    if pay_match and not has_explicit_qty:
+        entities["quantity"] = None
+
+    # Localize product + any trade spec (e.g. zari fabric -> कपड़ा (ज़री का धागा))
+    product_local = ""
+    if entities["product"] != DEFAULT_PRODUCT:
+        product_local = pack["products"].get(entities["product"], entities["product"])
+    if entities["specs"]:
+        spec_local = ", ".join(pack["specs"].get(s, s) for s in entities["specs"])
+        product_local = f"{product_local} ({spec_local})" if product_local else spec_local
+
+    clauses: List[str] = []
+    points: List[str] = []
+
+    if is_agreed:
+        points.append(bp["pt_agreed"])
+
+    if product_local:
+        clauses.append(bp["product"].format(product=product_local))
+        points.append(bp["pt_product"].format(product=product_local))
+
+    if pay_match:
+        sym = pay_match.group(1) or ""
+        num = pay_match.group(2)
+        cur = (pay_match.group(3) or "").lower()
+        if sym == "$" or cur in ("dollar", "dollars", "usd"):
+            amount_local = f"{num} {pack['dollars']}"
+        elif sym in ("₹", "rs", "rs.") or cur in ("rupee", "rupees", "rupaye", "inr"):
+            amount_local = f"{num} {pack['rupees']}"
+        else:
+            amount_local = num
+        clauses.append((bp["pay_total"] if is_total_order else bp["pay_order"]).format(amount=amount_local))
+        points.append((bp["pt_pay_total"] if is_total_order else bp["pt_pay_order"]).format(amount=amount_local))
+
+    if wants_sample:
+        if sample_match:
+            clauses.append(bp["sample_qty"].format(n=sample_match.group(1)))
+        else:
+            clauses.append(bp["sample"])
+        points.append(bp["pt_sample"])
+    elif entities["quantity"]:
+        qty_local = _localize_quantity(entities["quantity"], pack)
+        clauses.append(bp["qty"].format(qty=qty_local))
+        points.append(bp["pt_qty"].format(qty=qty_local))
+
+    if shared_address:
+        clauses.append(bp["address_shared"])
+        points.append(bp["pt_address"])
+
+    if entities["timeline"]:
+        time_local = _localize_timeline(entities["timeline"], pack)
+        clauses.append(bp["timeline"].format(timeline=time_local))
+        points.append(bp["pt_timeline"].format(timeline=time_local))
+
+    if is_urgent:
+        clauses.append(bp["urgent"])
+        points.append(bp["pt_urgent"])
+
+    if wants_discount:
+        clauses.append(bp["discount"])
+        points.append(bp["pt_discount"])
+
+    asks: List[str] = []
+    if asks_moq:
+        asks.append(bp["ask_moq"])
+    if asks_price:
+        asks.append(bp["ask_price_usd"] if wants_usd else bp["ask_price"])
+    if asks_delivery and not entities["timeline"] and not shared_address:
+        asks.append(bp["ask_delivery"])
+    if asks_details:
+        asks.append(bp["ask_details"])
+
+    if asks:
+        joined_asks = _join_natural(asks, bp["sep"], bp["and_word"])
+        clauses.append(f"{bp['asks_prefix']}{joined_asks}{bp['asks_suffix']}")
+        points.append(bp["pt_asks"].format(asks=", ".join(asks)))
+
+    if not clauses and is_agreed:
+        clauses.append(bp["agreed_only"])
+
+    prefix = bp["prefix_agreed"] if is_agreed else bp["prefix"]
+    body = _join_natural(clauses, bp["sep"], bp["and_word"]) if clauses else bp["fallback_body"]
+    translated_text = f"{prefix}{body}{bp['reply_cta']}"
+
+    return {
+        "translated_text": translated_text,
+        "buyer_summary_points": points,
+        "mode": "local_fallback",
+    }
+
+
+async def _call_openai_buyer_translator(message: str, lang: str) -> Optional[Dict[str, Any]]:
+    api_key = os.getenv("OPENAI_API_KEY", "").strip()
+    if not api_key:
+        return None
+
+    pack = LANG_PACKS[_normalize_lang(lang)]
+    bp = _BUYER_PACKS[_normalize_lang(lang)]
+    system_prompt = (
+        "You are Vyapar-Voice, helping an Indian craftsperson understand an incoming English B2B buyer message. "
+        f"Translate and summarize the buyer's message into simple, warm, natural {pack['script']}-script "
+        f"{pack['name']} (never romanized and with no Latin letters) so a regional neural voice can read it aloud. "
+        "Accurately capture whether the buyer is asking a question, negotiating a price, or confirming/ready to pay "
+        "(do not confuse a payment amount like 'pay 2000' with piece quantity), and mention if they shared an address "
+        "or asked for bank/payment details. "
+        f"End 'translated_text' with a friendly instruction like \"{bp['reply_cta'].lstrip('।. ')}\". "
+        "Return ONLY valid JSON with keys: "
+        "'translated_text' (string in native script) and "
+        "'buyer_summary_points' (array of 2-5 concise strings in the same native script)."
+    )
+
+    try:
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            resp = await client.post(
+                "https://api.openai.com/v1/chat/completions",
+                headers={"Authorization": f"Bearer {api_key}"},
+                json={
+                    "model": "gpt-4o-mini",
+                    "response_format": {"type": "json_object"},
+                    "messages": [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": f"Buyer's English message:\n{message}"},
+                    ],
+                    "temperature": 0.2,
+                },
+            )
+            resp.raise_for_status()
+            data = json.loads(resp.json()["choices"][0]["message"]["content"])
+            if not isinstance(data, dict):
+                return None
+            translated = data.get("translated_text")
+            if not (isinstance(translated, str) and translated.strip()):
+                return None
+            points = data.get("buyer_summary_points")
+            clean_points = (
+                [str(p).strip() for p in points if isinstance(p, (str, int, float)) and str(p).strip()]
+                if isinstance(points, list)
+                else []
+            )
+            return {
+                "translated_text": translated.strip(),
+                "buyer_summary_points": clean_points,
+                "mode": "openai_live",
+            }
+    except Exception:
+        return None
+
+
+async def translate_buyer_message(message: str, lang: str = DEFAULT_LANG) -> Dict[str, Any]:
+    """Translate/summarize an incoming English buyer message into the artisan's language."""
+    lang = _normalize_lang(lang)
+    cleaned = message.strip()
+    llm_result = await _call_openai_buyer_translator(cleaned, lang)
+    if llm_result is not None:
+        return llm_result
+    return _local_translate_buyer_message(cleaned, lang)
+
+
+# ---------------------------------------------------------------------------
 # History helpers (reload a saved quote so it can be replayed / edited by voice)
 # ---------------------------------------------------------------------------
 EDIT_PREFIX = "[EDIT]"

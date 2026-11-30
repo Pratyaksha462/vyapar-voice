@@ -599,10 +599,10 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
             timeline = f"{num} {'month' if num == '1' else 'months'}"
             timeline_hindi = f"{num} mahine"
 
-    # Price & currency detection (explicit $ / ₹ / rupees, plus implicit Indian rate/price phrasing)
+    # Price & currency detection (explicit ₹ / rupees / $ / dollars, defaulting to India-first INR)
     price = None
-    currency_symbol = "$"
-    currency_spoken = "dollars"
+    currency_symbol = "₹"
+    currency_spoken = "rupaye"
 
     dollar_match = re.search(
         rf"(?:\$\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:डॉलर[्सलामध्येचाचीचे]*|डालर[ला]*|ડૉલર|ડોલર|dollars?|usd){_LETTER_AFTER})",
@@ -735,8 +735,8 @@ def _with_defaults(entities: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         "product": DEFAULT_PRODUCT,
         "quantity": None,
         "price": None,
-        "currency_symbol": "$",
-        "currency_spoken": "dollars",
+        "currency_symbol": "₹",
+        "currency_spoken": "rupaye",
         "timeline": None,
         "timeline_hindi": None,
         "specs": [],
@@ -1030,7 +1030,7 @@ def _system_prompt(lang: str) -> str:
         f"'local_readback' (string in natural {pack['script']}-script {pack['name']}, never romanized and with no "
         "Latin letters, that explicitly reads back the product, the minimum order quantity (MOQ), "
         f"the price with its currency spoken as {pack['rupees']} or {pack['dollars']} (number first, "
-        f"e.g. '10 {pack['dollars']}'), and the delivery timeline, "
+        f"e.g. '1500 {pack['rupees']}'), and the delivery timeline, "
         f"ending with a confirmation prompt such as \"{pack['confirm']}\"), "
         "'highlights' (array of exact number/price/timeline strings from english_draft that the user must verify), "
         "'confidence_warning' (string or null), "

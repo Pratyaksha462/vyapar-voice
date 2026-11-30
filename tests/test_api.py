@@ -34,7 +34,7 @@ class TestAPIPrivacyAndRateLimiting(unittest.TestCase):
         r1 = self.client.post(
             "/api/draft",
             headers={"X-Device-Id": "device-alpha"},
-            json={"transcript": "silk saree 50 pieces 10 dollars", "lang": "hi"},
+            json={"transcript": "silk saree 50 pieces 800 rupees", "lang": "hi"},
         )
         self.assertEqual(r1.status_code, 200)
 

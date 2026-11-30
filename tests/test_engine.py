@@ -47,33 +47,33 @@ class TestTradeGlossaryAndCurrencies(unittest.TestCase):
     def test_other_trade_glossary_terms(self):
         res = _run(
             generate_b2b_draft(
-                "Banarasi saree zari tana bana 3 darjan 20 dollars three weeks",
+                "Banarasi saree zari tana bana 3 darjan 2000 rupees three weeks",
                 "hi",
             )
         )
         self.assertEqual(res["entities"]["quantity"], "36 pieces")
-        self.assertEqual(res["entities"]["price"], "$20")
+        self.assertEqual(res["entities"]["price"], "₹2000")
         self.assertEqual(res["entities"]["timeline"], "3 weeks")
         self.assertIn("Metallic zari thread", res["entities"]["specs"])
         self.assertIn("Warp and weft construction", res["entities"]["specs"])
 
     def test_rupees_vs_dollars_distinction(self):
-        usd = _run(
-            generate_b2b_draft(
-                "Buyer ko bol do ki silk weave mein two weeks lagega, minimum order 50 pieces hai, aur price 10 dollars each",
-                "hi",
-            )
-        )
         inr = _run(
             generate_b2b_draft(
-                "US buyer ko bolo Banarasi saree 100 pieces minimum order, 1500 rupees per piece, delivery 10 days",
+                "Buyer ko bol do ki silk weave mein two weeks lagega, minimum order 50 pieces hai, aur price 800 rupees each",
                 "hi",
             )
         )
+        usd = _run(
+            generate_b2b_draft(
+                "Export buyer ko bol do ki silk weave mein two weeks lagega, minimum order 50 pieces hai, aur price 10 dollars each",
+                "hi",
+            )
+        )
+        self.assertEqual(inr["entities"]["price"], "₹800")
+        self.assertIn("800 रुपये", inr["local_readback"])
         self.assertEqual(usd["entities"]["price"], "$10")
         self.assertIn("10 डॉलर", usd["local_readback"])
-        self.assertEqual(inr["entities"]["price"], "₹1500")
-        self.assertIn("1500 रुपये", inr["local_readback"])
 
 
 class TestNeverGuessesSafetyGate(unittest.TestCase):
@@ -197,7 +197,7 @@ class TestVoiceEditsAndBuyerNegotiation(unittest.TestCase):
     def test_buyer_translation_inquiry_counter_and_acceptance(self):
         inq = _run(
             translate_buyer_message(
-                "Hi, we love your Banarasi silk sarees. What is your MOQ, price per piece in USD, and delivery time for 50 pieces?",
+                "Hi, we love your Banarasi silk sarees. What is your MOQ, price per piece in rupees, and delivery time for 50 pieces?",
                 "mr",
             )
         )
@@ -208,22 +208,22 @@ class TestVoiceEditsAndBuyerNegotiation(unittest.TestCase):
 
         counter = _run(
             translate_buyer_message(
-                "Price is a bit high. Can you do $8 per piece if we order 100 pieces with delivery in 10 days?",
+                "Price is a bit high. Can you do ₹1200 per piece if we order 100 pieces with delivery in 10 days?",
                 "hr",
             )
         )
         self.assertEqual(counter["buyer_intent"], "counter_offer")
-        self.assertEqual(counter["buyer_entities"]["price"], "$8")
+        self.assertEqual(counter["buyer_entities"]["price"], "₹1200")
         self.assertFalse(re.search(r"[A-Za-z]", counter["translated_text"]))
 
         acc = _run(
             translate_buyer_message(
-                "I am ready to buy 2000 pieces at a price of 100000 dollars",
+                "I am ready to buy 2000 pieces at a price of 100000 rupees",
                 "hi",
             )
         )
         self.assertEqual(acc["buyer_intent"], "acceptance")
-        self.assertIn("100000 डॉलर", acc["translated_text"])
+        self.assertIn("100000 रुपये", acc["translated_text"])
         self.assertIn("2000 पीस", acc["translated_text"])
 
         pay = _run(
@@ -238,22 +238,22 @@ class TestVoiceEditsAndBuyerNegotiation(unittest.TestCase):
     def test_context_carry_over_for_negotiation_reply(self):
         inq = _run(
             translate_buyer_message(
-                "Hi, we love your Banarasi silk sarees. What is your MOQ, price per piece in USD, and delivery time for 50 pieces?",
+                "Hi, we love your Banarasi silk sarees. What is your MOQ, price per piece in rupees, and delivery time for 50 pieces?",
                 "hi",
             )
         )
-        reply = _run(generate_b2b_draft("12 dollars per piece, 2 weeks", "hi", buyer_context=inq["buyer_entities"]))
+        reply = _run(generate_b2b_draft("1200 rupees per piece, 2 weeks", "hi", buyer_context=inq["buyer_entities"]))
         self.assertFalse(reply["needs_clarification"])
         self.assertEqual(reply["entities"]["product"], "banarasi silk")
         self.assertEqual(reply["entities"]["quantity"], "50 pieces")
-        self.assertEqual(reply["entities"]["price"], "$12")
+        self.assertEqual(reply["entities"]["price"], "₹1200")
 
 
 class TestHeadlineRiskReadback(unittest.TestCase):
     def test_fifty_vs_fifteen_survives_readback_in_all_languages(self):
         for lang in SUPPORTED_LANGS:
-            fifty = _run(generate_b2b_draft("silk saree fifty pieces 10 dollars 2 weeks", lang))
-            fifteen = _run(generate_b2b_draft("silk saree fifteen pieces 10 dollars 2 weeks", lang))
+            fifty = _run(generate_b2b_draft("silk saree fifty pieces 800 rupees 2 weeks", lang))
+            fifteen = _run(generate_b2b_draft("silk saree fifteen pieces 800 rupees 2 weeks", lang))
 
             self.assertEqual(fifty["entities"]["quantity"], "50 pieces")
             self.assertEqual(fifteen["entities"]["quantity"], "15 pieces")
@@ -284,10 +284,10 @@ class TestHeadlineRiskReadback(unittest.TestCase):
                 self.assertNotIn("રૂપિયા", usd["local_readback"])
 
     def test_missing_lead_time_triggers_double_check_warning(self):
-        res = _run(generate_b2b_draft("fifteen pieces twelve dollars", "hi"))
+        res = _run(generate_b2b_draft("fifteen pieces five hundred rupees", "hi"))
         self.assertFalse(res["needs_clarification"])
         self.assertEqual(res["entities"]["quantity"], "15 pieces")
-        self.assertEqual(res["entities"]["price"], "$12")
+        self.assertEqual(res["entities"]["price"], "₹500")
         self.assertIsNone(res["entities"]["timeline"])
         self.assertIsNotNone(res["confidence_warning"])
         self.assertIn("lead time", res["confidence_warning"])

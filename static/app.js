@@ -1142,8 +1142,11 @@ if (els.listenBuyerBtn) {
 document.querySelectorAll(".buyer-chip[data-buyer-sample]").forEach((btn) => {
   btn.addEventListener("click", () => {
     const sample = btn.dataset.buyerSample || "";
+    stopSpeaking();
     if (els.buyerMsgInput) els.buyerMsgInput.value = sample;
-    translateBuyerMessage(sample);
+    if (els.buyerTranslationBox) els.buyerTranslationBox.classList.add("hidden");
+    setBuyerContext(null);
+    els.statusText.textContent = "Buyer message loaded. Tap 'Listen in My Language' to translate and hear it.";
   });
 });
 

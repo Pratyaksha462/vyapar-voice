@@ -442,7 +442,7 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
     )
     price_kw_before = re.search(
         rf"{_LETTER_BEFORE}(?:रेट|rate|कीमत|किमत|दाम|price|cost|भाव|प्राइस|விலை|ரேட்|કિંમત|રેટ)"
-        rf"\s*(?:है|is|:|₹|rs\.?)?\s*(\d+(?:\.\d+)?)"
+        rf"\s*(?:है|is|of|:|₹|rs\.?)?\s*(\d+(?:\.\d+)?)"
         rf"(?!\.\d|\s*(?:पीस|पीसेस|नग|साड़ी|साड़ियाँ|साड़ियां|मीटर|सेट|हफ्ते|हफ़्ते|हफ्ता|दिन|महीने|महीना|"
         rf"pieces?|pcs?|units?|sarees?|meters?|metres?|sets?|kg|weeks?|days?|months?){_LETTER_AFTER})",
         lower,
@@ -949,6 +949,8 @@ _BUYER_PACKS: Dict[str, Dict[str, Any]] = {
         "agreed_only": "उन्होंने ऑर्डर पक्का कर दिया है",
         "pay_total": "वे सभी पीस के लिए कुल {amount} देने को तैयार हैं",
         "pay_order": "वे {amount} का भुगतान करने को तैयार हैं",
+        "at_price_agreed": "वे {amount} की कीमत पर खरीदने को तैयार हैं",
+        "at_price_quoted": "उन्होंने कीमत {amount} बताई है",
         "address_shared": "उन्होंने अपना पता भेजा है",
         "product": "उन्हें {product} चाहिए",
         "qty": "मात्रा {qty} है",
@@ -971,6 +973,7 @@ _BUYER_PACKS: Dict[str, Dict[str, Any]] = {
         "pt_agreed": "स्थिति: ग्राहक ऑर्डर के लिए तैयार हैं",
         "pt_pay_total": "भुगतान: सभी पीस के लिए {amount} देने को तैयार",
         "pt_pay_order": "भुगतान: {amount} देने को तैयार",
+        "pt_price": "कीमत: {amount}",
         "pt_address": "पता: ग्राहक ने डिलीवरी का पता भेजा है",
         "pt_product": "उत्पाद: {product}",
         "pt_qty": "मात्रा: {qty}",
@@ -986,6 +989,8 @@ _BUYER_PACKS: Dict[str, Dict[str, Any]] = {
         "agreed_only": "அவர்கள் ஆர்டரை உறுதி செய்துள்ளார்கள்",
         "pay_total": "அனைத்து பீஸ்களுக்கும் சேர்த்து {amount} செலுத்தத் தயாராக உள்ளார்கள்",
         "pay_order": "அவர்கள் {amount} செலுத்தத் தயாராக உள்ளார்கள்",
+        "at_price_agreed": "அவர்கள் {amount} விலையில் வாங்கத் தயாராக உள்ளார்கள்",
+        "at_price_quoted": "அவர்கள் {amount} விலை கூறியுள்ளார்கள்",
         "address_shared": "அவர்கள் தங்கள் முகவரியை அனுப்பியுள்ளார்கள்",
         "product": "அவர்களுக்கு {product} தேவை",
         "qty": "அளவு {qty}",
@@ -1008,6 +1013,7 @@ _BUYER_PACKS: Dict[str, Dict[str, Any]] = {
         "pt_agreed": "நிலை: வாடிக்கையாளர் ஆர்டருக்குத் தயார்",
         "pt_pay_total": "கட்டணம்: அனைத்து பீஸ்களுக்கும் {amount} செலுத்தத் தயார்",
         "pt_pay_order": "கட்டணம்: {amount} செலுத்தத் தயார்",
+        "pt_price": "விலை: {amount}",
         "pt_address": "முகவரி: வாடிக்கையாளர் முகவரி அனுப்பியுள்ளார்",
         "pt_product": "பொருள்: {product}",
         "pt_qty": "அளவு: {qty}",
@@ -1023,6 +1029,8 @@ _BUYER_PACKS: Dict[str, Dict[str, Any]] = {
         "agreed_only": "તેમણે ઓર્ડર પાક્કો કરી દીધો છે",
         "pay_total": "તેઓ બધા પીસ માટે કુલ {amount} ચૂકવવા તૈયાર છે",
         "pay_order": "તેઓ {amount} ચૂકવવા તૈયાર છે",
+        "at_price_agreed": "તેઓ {amount} ની કિંમતે ખરીદવા તૈયાર છે",
+        "at_price_quoted": "તેમણે કિંમત {amount} જણાવી છે",
         "address_shared": "તેમણે પોતાનું સરનામું મોકલ્યું છે",
         "product": "તેમને {product} જોઈએ છે",
         "qty": "જથ્થો {qty} છે",
@@ -1045,6 +1053,7 @@ _BUYER_PACKS: Dict[str, Dict[str, Any]] = {
         "pt_agreed": "સ્થિતિ: ગ્રાહક ઓર્ડર માટે તૈયાર છે",
         "pt_pay_total": "ચુકવણી: બધા પીસ માટે {amount} આપવા તૈયાર",
         "pt_pay_order": "ચુકવણી: {amount} આપવા તૈયાર",
+        "pt_price": "કિંમત: {amount}",
         "pt_address": "સરનામું: ગ્રાહકે ડિલિવરી સરનામું મોકલ્યું છે",
         "pt_product": "ઉત્પાદન: {product}",
         "pt_qty": "જથ્થો: {qty}",
@@ -1109,7 +1118,8 @@ def _local_translate_buyer_message(message: str, lang: str) -> Dict[str, Any]:
     is_urgent = any(k in lower for k in ("urgent", "asap", "immediately", "rush"))
     asks_delivery = any(k in lower for k in ("delivery", "deliver", "ship", "shipping", "lead time"))
     asks_moq = any(k in lower for k in ("minimum order", "moq"))
-    asks_price = any(k in lower for k in ("quote", "price", "cost", "rate"))
+    stated_price = bool(pay_match or entities["price"])
+    asks_price = (not stated_price) and any(k in lower for k in ("quote", "price", "cost", "rate"))
     wants_usd = any(k in lower for k in ("usd", "dollar", "dollars", "$"))
 
     # If a number came from "pay 2000 ..." without an explicit unit after it, don't mislabel 2000 as piece quantity.
@@ -1152,6 +1162,10 @@ def _local_translate_buyer_message(message: str, lang: str) -> Dict[str, Any]:
             amount_local = num
         clauses.append((bp["pay_total"] if is_total_order else bp["pay_order"]).format(amount=amount_local))
         points.append((bp["pt_pay_total"] if is_total_order else bp["pt_pay_order"]).format(amount=amount_local))
+    elif entities["price"]:
+        price_local = _localize_price(entities["price"], pack)
+        clauses.append((bp["at_price_agreed"] if is_agreed else bp["at_price_quoted"]).format(amount=price_local))
+        points.append(bp["pt_price"].format(amount=price_local))
 
     if wants_sample:
         if sample_match:

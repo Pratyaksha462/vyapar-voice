@@ -96,11 +96,18 @@ const state = {
   historyItems: [],
   activeBuyerContext: null,
   conversationThread: [],
+  isSpeaking: false,
+  speechToken: 0,
+  ttsAbortController: null,
+  lastSpokenText: "",
+  lastSpeechEndedAt: 0,
   recognition: null,
   silenceTimer: null,
+  startDelayTimer: null,
   stopListeningFn: null,
   abortListeningFn: null,
   audioStream: null,
+  audioCtx: null,
   noiseInterval: null,
 };
 
@@ -290,40 +297,108 @@ function setPhase(phase, message) {
   if (message) els.statusText.textContent = message;
 }
 
-// 3. Text-to-Speech (Neural Hindi / Tamil / Gujarati / Indian English via /api/tts, with browser fallback)
+// 3. Text-to-Speech (Neural Hindi / Marathi / Haryanvi / Gujarati / Indian English via /api/tts, with browser fallback)
 let currentAudio = null;
 
-async function speakText(text, lang = "hi", onDone = null) {
-  // Stop any playing audio
+function stopSpeaking() {
+  state.speechToken += 1;
+  if (state.ttsAbortController) {
+    try { state.ttsAbortController.abort(); } catch {}
+    state.ttsAbortController = null;
+  }
   if (currentAudio) {
-    currentAudio.pause();
+    currentAudio.onended = null;
+    currentAudio.onerror = null;
+    try { currentAudio.pause(); } catch {}
     currentAudio = null;
   }
   if ("speechSynthesis" in window) {
     window.speechSynthesis.cancel();
   }
+  if (state.isSpeaking) {
+    state.isSpeaking = false;
+    state.lastSpeechEndedAt = Date.now();
+  }
+}
+
+function stripSpokenEcho(rawText, spokenRef) {
+  const cleanText = (rawText || "").trim();
+  const ref = (spokenRef || "").trim();
+  if (!cleanText || !ref) return cleanText;
+
+  const norm = (w) => w.toLowerCase().replace(/[.,!?;:।"'()\[\]]+/g, "").trim();
+  const capWords = cleanText.split(/\s+/).filter(Boolean);
+  const refWords = ref.split(/\s+/).map(norm).filter(Boolean);
+  if (capWords.length < 5 || refWords.length < 5) return cleanText;
+
+  // Build lookup of 5-word n-grams from the app's own spoken TTS output.
+  const ngrams = new Set();
+  for (let i = 0; i <= refWords.length - 5; i++) {
+    ngrams.add(refWords.slice(i, i + 5).join(" "));
+  }
+
+  const capNorm = capWords.map(norm);
+  const drop = new Array(capWords.length).fill(false);
+  for (let i = 0; i <= capNorm.length - 5; i++) {
+    if (ngrams.has(capNorm.slice(i, i + 5).join(" "))) {
+      for (let k = i; k < i + 5; k++) drop[k] = true;
+    }
+  }
+  return capWords.filter((_, idx) => !drop[idx]).join(" ").trim();
+}
+
+async function speakText(text, lang = "hi", onDone = null) {
+  // Strict half-duplex: never keep the mic open while the computer starts speaking.
+  if (state.phase === "LISTENING" && state.abortListeningFn) {
+    state.abortListeningFn();
+    setPhase("IDLE");
+  }
+
+  stopSpeaking();
+  const myToken = state.speechToken;
+  state.isSpeaking = true;
+  state.lastSpokenText = text;
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  state.ttsAbortController = controller;
+
+  const finishSpeech = () => {
+    if (myToken !== state.speechToken) return;
+    state.isSpeaking = false;
+    state.lastSpeechEndedAt = Date.now();
+    if (onDone) onDone();
+  };
 
   try {
     const res = await fetch("/api/tts", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text, lang }),
+      signal: controller ? controller.signal : undefined,
     });
     if (!res.ok) throw new Error("TTS endpoint failed");
 
     const blob = await res.blob();
+    if (myToken !== state.speechToken || state.phase === "LISTENING") return;
     if (!blob.size) throw new Error("Empty audio");
     const url = URL.createObjectURL(blob);
     currentAudio = new Audio(url);
     currentAudio.onended = () => {
       URL.revokeObjectURL(url);
-      if (onDone) onDone();
+      currentAudio = null;
+      finishSpeech();
+    };
+    currentAudio.onerror = () => {
+      URL.revokeObjectURL(url);
+      currentAudio = null;
+      finishSpeech();
     };
     await currentAudio.play();
-  } catch {
+  } catch (err) {
+    if (myToken !== state.speechToken || state.phase === "LISTENING") return;
+    if (err && err.name === "AbortError") return;
     // Graceful offline fallback to browser speechSynthesis
     if (!("speechSynthesis" in window)) {
-      if (onDone) onDone();
+      finishSpeech();
       return;
     }
     const utter = new SpeechSynthesisUtterance(text);
@@ -333,7 +408,8 @@ async function speakText(text, lang = "hi", onDone = null) {
     if (match) utter.voice = match;
     utter.lang = locale;
     utter.rate = 0.95;
-    utter.onend = () => { if (onDone) onDone(); };
+    utter.onend = finishSpeech;
+    utter.onerror = finishSpeech;
     window.speechSynthesis.speak(utter);
   }
 }
@@ -345,8 +421,11 @@ function speakLocal(text, onDone) {
 // 4. Web Audio Ambient Noise Monitor
 async function startNoiseMeter() {
   try {
-    state.audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    state.audioStream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    state.audioCtx = ctx;
     const src = ctx.createMediaStreamSource(state.audioStream);
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 256;
@@ -372,10 +451,17 @@ async function startNoiseMeter() {
 }
 
 function stopNoiseMeter() {
-  if (state.noiseInterval) clearInterval(state.noiseInterval);
+  if (state.noiseInterval) {
+    clearInterval(state.noiseInterval);
+    state.noiseInterval = null;
+  }
   if (state.audioStream) {
     state.audioStream.getTracks().forEach((t) => t.stop());
     state.audioStream = null;
+  }
+  if (state.audioCtx) {
+    try { state.audioCtx.close(); } catch {}
+    state.audioCtx = null;
   }
   els.noiseBar.style.width = "10%";
   els.noiseBar.style.background = "#16a34a";
@@ -426,9 +512,21 @@ function startListening(confirmOnly = false) {
     return;
   }
 
+  // Strict half-duplex: stop any playing TTS audio before opening the mic so the speaker is never transcribed.
+  const wasSpeaking =
+    state.isSpeaking ||
+    Boolean(currentAudio) ||
+    ("speechSynthesis" in window && window.speechSynthesis.speaking) ||
+    Date.now() - state.lastSpeechEndedAt < 250;
+  stopSpeaking();
+
   clearSilenceTimer();
+  if (state.startDelayTimer) {
+    clearTimeout(state.startDelayTimer);
+    state.startDelayTimer = null;
+  }
   const rec = new SpeechRec();
-  rec.lang = LANGS[state.lang].rec; // hi-IN | ta-IN | gu-IN
+  rec.lang = LANGS[state.lang].rec; // hi-IN | mr-IN | gu-IN
   rec.continuous = true;
   rec.interimResults = true;
   rec.maxAlternatives = 1;
@@ -443,12 +541,17 @@ function startListening(confirmOnly = false) {
   const submitCaptured = () => {
     if (submitted || cancelled) return;
     clearSilenceTimer();
+    if (state.startDelayTimer) {
+      clearTimeout(state.startDelayTimer);
+      state.startDelayTimer = null;
+    }
     stopNoiseMeter();
     state.recognition = null;
     state.stopListeningFn = null;
     state.abortListeningFn = null;
 
-    const text = (finalTranscript.trim() || interimTranscript.trim());
+    const rawText = finalTranscript.trim() || interimTranscript.trim();
+    const text = stripSpokenEcho(rawText, state.lastSpokenText);
     if (!text) {
       if (state.phase === "LISTENING") {
         setPhase("IDLE", "Stopped listening.");
@@ -467,6 +570,10 @@ function startListening(confirmOnly = false) {
     if (stopping || submitted || cancelled) return;
     stopping = true;
     clearSilenceTimer();
+    if (state.startDelayTimer) {
+      clearTimeout(state.startDelayTimer);
+      state.startDelayTimer = null;
+    }
     stopNoiseMeter();
     try {
       rec.stop();
@@ -479,6 +586,10 @@ function startListening(confirmOnly = false) {
   state.abortListeningFn = () => {
     cancelled = true;
     clearSilenceTimer();
+    if (state.startDelayTimer) {
+      clearTimeout(state.startDelayTimer);
+      state.startDelayTimer = null;
+    }
     stopNoiseMeter();
     state.recognition = null;
     state.stopListeningFn = null;
@@ -498,6 +609,8 @@ function startListening(confirmOnly = false) {
   startNoiseMeter();
 
   rec.onresult = (event) => {
+    // Safety net: ignore results if TTS somehow started playing.
+    if (state.isSpeaking) return;
     let interim = "";
     for (let i = event.resultIndex; i < event.results.length; i++) {
       const piece = event.results[i][0].transcript;
@@ -509,7 +622,8 @@ function startListening(confirmOnly = false) {
     }
     interimTranscript = interim.trim();
 
-    const liveText = [finalTranscript, interimTranscript].filter(Boolean).join(" ").trim();
+    const rawLive = [finalTranscript, interimTranscript].filter(Boolean).join(" ").trim();
+    const liveText = stripSpokenEcho(rawLive, state.lastSpokenText);
     if (liveText) {
       els.transcriptCard.classList.remove("hidden");
       els.heardText.textContent = `"${liveText}"`;
@@ -523,9 +637,14 @@ function startListening(confirmOnly = false) {
 
   rec.onerror = (err) => {
     clearSilenceTimer();
+    if (state.startDelayTimer) {
+      clearTimeout(state.startDelayTimer);
+      state.startDelayTimer = null;
+    }
     stopNoiseMeter();
     if (err.error === "no-speech") {
-      if (finalTranscript.trim() || interimTranscript.trim()) {
+      const captured = stripSpokenEcho(finalTranscript.trim() || interimTranscript.trim(), state.lastSpokenText);
+      if (captured) {
         submitCaptured();
       } else {
         cancelled = true;
@@ -550,7 +669,17 @@ function startListening(confirmOnly = false) {
     submitCaptured();
   };
 
-  rec.start();
+  if (wasSpeaking) {
+    // Allow hardware speaker buffer (~220ms) to drain before opening recognition.
+    state.startDelayTimer = setTimeout(() => {
+      state.startDelayTimer = null;
+      if (!cancelled && !stopping) {
+        try { rec.start(); } catch {}
+      }
+    }, 220);
+  } else {
+    rec.start();
+  }
 }
 
 function handleVoiceConfirmation(spoken) {

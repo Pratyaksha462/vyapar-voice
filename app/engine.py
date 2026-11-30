@@ -357,7 +357,7 @@ _DO_VERB_STEMS = {
 _SCALE_PATTERNS = [
     (
         re.compile(
-            r"(\d+(?:\.\d+)?)\s*(?:लाखा|लाख|લાખ|lakhs?|lakh)"
+            r"(\d+(?:\.\d+)?)\s*(?:लाखां|लाखा|लाख|લાખ|lakhs?|lakh)"
             r"(च्या|ची|चे|चा|ला|त|मध्ये|ों|ो|ના|ની|નું|માં)?(?![A-Za-z\u0900-\u097F\u0A80-\u0AFF])",
             re.I,
         ),
@@ -365,7 +365,7 @@ _SCALE_PATTERNS = [
     ),
     (
         re.compile(
-            r"(\d+(?:\.\d+)?)\s*(?:हजारा|हजार|हज़ार|હજાર|hajar|hazar|thousands?|thousand)"
+            r"(\d+(?:\.\d+)?)\s*(?:हजारां|हजारा|हजार|हज़ार|હજાર|hajar|hazar|thousands?|thousand)"
             r"(च्या|ची|चे|चा|ला|त|मध्ये|ों|ो|ના|ની|નું|માં)?(?![A-Za-z\u0900-\u097F\u0A80-\u0AFF])",
             re.I,
         ),
@@ -676,10 +676,10 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
         quantity = f"{q_num} {q_unit}"
         excluded_spans.append(qty_match.span())
 
-    # Implicit connector-based INR price (e.g. "10000 की पांच साड़ियां है", "25000 च्या", "10000 म 5 साड़ी")
+    # Implicit connector-based INR price (e.g. "10000 की पांच साड़ियां है", "25000 च्या", "50000 मध्ये")
     if price is None:
         price_connector = re.search(
-            rf"(\d+(?:\.\d+)?)\s*(?:का|की|के|में|म|च्या|चा|ची|चे|वाला|वाली|वाले|ના|ની|નું|માં|ka|ki|ke|mein|me|wala|wali|wale){_LETTER_AFTER}"
+            rf"(\d+(?:\.\d+)?)\s*(?:का|की|के|में|म|च्या|चा|ची|चे|ला|मध्ये|वाला|वाली|वाले|ના|ની|નું|માં|ka|ki|ke|mein|me|wala|wali|wale){_LETTER_AFTER}"
             rf"(?!\s*(?:रेट|rate|कीमत|किमत|किंमत|दाम|दर|price|cost|भाव|प्राइस|કિંમત|રેટ){_LETTER_AFTER})",
             lower,
         )

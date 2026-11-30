@@ -146,6 +146,10 @@ class TestDevanagariAndImplicitPhrasing(unittest.TestCase):
         self.assertEqual(mr_inflected["entities"]["price"], "₹500")
         self.assertEqual(mr_inflected["entities"]["timeline"], "1.5 months")
 
+        mr_hajar_loc = _run(generate_b2b_draft("पंचवीस पीस पन्नास हजारांमध्ये", "mr"))
+        self.assertEqual(mr_hajar_loc["entities"]["quantity"], "25 pieces")
+        self.assertEqual(mr_hajar_loc["entities"]["price"], "₹50000")
+
         compound = _run(generate_b2b_draft("twenty five silk sarees five hundred rupees two weeks", "hi"))
         self.assertEqual(compound["entities"]["product"], "silk saree")
         self.assertEqual(compound["entities"]["quantity"], "25 sarees")

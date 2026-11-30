@@ -477,7 +477,7 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
         currency_spoken = "rupaye"
         excluded_spans.append(price_kw_after.span())
 
-    # Quantity / MOQ detection: explicit units first, then standalone number not in price/timeline
+    # Quantity / MOQ detection (explicit units first)
     qty_match = re.search(
         rf"(?:minimum\s+order|moq|min\s+order|quantity|order)?\s*(\d+)\s*"
         rf"(पीस|पीसेस|नग|साड़ी|साड़ियाँ|साड़ियां|मीटर|सेट|"
@@ -494,8 +494,27 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
         if q_unit in _CANONICAL_QTY_UNITS:
             singular, plural = _CANONICAL_QTY_UNITS[q_unit]
             q_unit = singular if q_num == "1" else plural
+        elif q_num != "1" and q_unit in ("piece", "unit", "saree", "meter", "metre", "set", "yard"):
+            q_unit = f"{q_unit}s"
         quantity = f"{q_num} {q_unit}"
-    else:
+        excluded_spans.append(qty_match.span())
+
+    # Implicit connector-based INR price (e.g. "10000 की पांच साड़ियां है", "5 साड़ी 10000 की", "10000 में")
+    if price is None:
+        price_connector = re.search(
+            rf"(\d+(?:\.\d+)?)\s*(?:का|की|के|में|वाला|वाली|वाले|ના|ની|નું|માં|ka|ki|ke|mein|me|wala|wali|wale){_LETTER_AFTER}"
+            rf"(?!\s*(?:रेट|rate|कीमत|किमत|दाम|price|cost|भाव|प्राइस|விலை|ரேட்|કિંમત|રેટ){_LETTER_AFTER})",
+            lower,
+        )
+        if price_connector and not _overlaps(price_connector.span(1), excluded_spans):
+            val = price_connector.group(1)
+            price = f"₹{val}"
+            currency_symbol = "₹"
+            currency_spoken = "rupaye"
+            excluded_spans.append(price_connector.span())
+
+    # Implicit Quantity fallback: standalone integer not part of timeline, price, or explicit unit
+    if quantity is None:
         for num_match in re.finditer(r"(?<!\d\.)\b\d+\b(?!\.\d)", lower):
             if not _overlaps(num_match.span(), excluded_spans):
                 q_num = num_match.group(0)

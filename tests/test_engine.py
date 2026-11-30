@@ -128,6 +128,17 @@ class TestDevanagariAndImplicitPhrasing(unittest.TestCase):
         self.assertIn("1500 रुपये", mr["local_readback"])
         self.assertFalse(re.search(r"[A-Za-z]", mr["local_readback"]))
 
+        mr_hajar = _run(generate_b2b_draft("50 साडी 25 हजाराच्या दोन हप्त्यामध्ये मिळतील", "mr"))
+        self.assertEqual(mr_hajar["entities"]["product"], "saree")
+        self.assertEqual(mr_hajar["entities"]["quantity"], "50 sarees")
+        self.assertEqual(mr_hajar["entities"]["price"], "₹25000")
+        self.assertEqual(mr_hajar["entities"]["timeline"], "2 weeks")
+        self.assertIsNone(mr_hajar["confidence_warning"])
+
+        eng_time = _run(generate_b2b_draft("50 saree 25 thousand rupees 2 weeks it will take to", "mr"))
+        self.assertEqual(eng_time["entities"]["price"], "₹25000")
+        self.assertEqual(eng_time["entities"]["timeline"], "2 weeks")
+
         hr = _run(generate_b2b_draft("सिल्क साड़ी 30 पीस दाम 1200 रुपये 2 हफ्ते", "hr"))
         self.assertEqual(hr["entities"]["product"], "silk saree")
         self.assertEqual(hr["entities"]["quantity"], "30 pieces")

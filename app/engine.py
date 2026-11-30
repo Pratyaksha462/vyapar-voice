@@ -324,6 +324,47 @@ _DO_VERB_STEMS = {
 }
 
 
+_SCALE_PATTERNS = [
+    (
+        re.compile(
+            r"(\d+(?:\.\d+)?)\s*(?:लाखा|लाख|lakhs?|lakh)"
+            r"(च्या|ची|चे|चा|ला|त|मध्ये|ों|ो)?(?![A-Za-z\u0900-\u097F])",
+            re.I,
+        ),
+        100_000,
+    ),
+    (
+        re.compile(
+            r"(\d+(?:\.\d+)?)\s*(?:हजारा|हजार|हज़ार|hajar|hazar|thousands?|thousand)"
+            r"(च्या|ची|चे|चा|ला|त|मध्ये|ों|ो)?(?![A-Za-z\u0900-\u097F])",
+            re.I,
+        ),
+        1_000,
+    ),
+    (
+        re.compile(
+            r"(\d+(?:\.\d+)?)\s*(?:सौ|शंभर|hundreds?|hundred)"
+            r"(च्या|ची|चे|चा|त|मध्ये)?(?![A-Za-z\u0900-\u097F])",
+            re.I,
+        ),
+        100,
+    ),
+]
+
+
+def _apply_scale_words(text: str) -> str:
+    """Turn '25 हजार' / '25 हजाराच्या' / '2 thousand' / '5 लाख' into '25000 च्या' etc."""
+    for pat, mult in _SCALE_PATTERNS:
+        def _repl(m: "re.Match[str]", mult: int = mult) -> str:
+            val = float(m.group(1)) * mult
+            num_str = str(int(val)) if val.is_integer() else f"{val:g}"
+            suffix = m.group(2) or ""
+            return f"{num_str} {suffix}".strip()
+
+        text = pat.sub(_repl, text)
+    return text
+
+
 def _normalize_spoken_numbers(text: str) -> str:
     text = text.translate(_NATIVE_DIGITS)
     # Strip Indian / standard numeric commas (e.g. 25,000 or 1,25,000 -> 25000 / 125000)
@@ -348,7 +389,7 @@ def _normalize_spoken_numbers(text: str) -> str:
         else:
             converted.append(tok)
         prev_stripped = stripped.lower()
-    return " ".join(converted)
+    return _apply_scale_words(" ".join(converted))
 
 
 def _apply_trade_glossary(text: str) -> Tuple[str, List[str]]:
@@ -447,9 +488,11 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
 
     # Lead time / delivery timeline detection (English, Hinglish, Devanagari/Marathi/Haryanvi, Gujarati)
     time_match = re.search(
-        rf"(\d+)\s*(weeks?|days?|months?|hafte|hafta|din|mahine|"
-        rf"हफ्ते|हफ़्ते|हफ्ता|हफ़्ता|दिन|महीने|महीना|"
-        rf"आठवडा|आठवडे|आठवड्यात|दिवस|महिना|महिने|महिन्यात|महिन्यांत|"
+        rf"(\d+)\s*(weeks?|days?|months?|hafte|hafta|hafton|din|dinon|mahine|mahinon|"
+        rf"हफ्ते|हफ़्ते|हफ्ता|हफ़्ता|हफ्तों|हफ़्तों|हप्ते|हप्ता|हप्त्यांत|हप्त्यात|हप्त्यामध्ये|"
+        rf"दिन|दिनों|महीने|महीना|महीनों|"
+        rf"आठवडा|आठवडे|आठवड्यात|आठवड्यांत|आठवड्यामध्ये|दिवस|दिवसांत|दिवसात|दिवसांमध्ये|"
+        rf"महिना|महिने|महिन्यात|महिन्यांत|महिन्यामध्ये|"
         rf"અઠવાડિયા|અઠવાડિયું|દિવસ|દિવસો|મહિના|મહિનો){_LETTER_AFTER}",
         lower,
     )
@@ -459,10 +502,16 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
         excluded_spans.append(time_match.span())
         num = time_match.group(1)
         unit = time_match.group(2)
-        if unit in ("hafte", "hafta", "week", "weeks", "हफ्ते", "हफ़्ते", "हफ्ता", "हफ़्ता", "आठवडा", "आठवडे", "आठवड्यात", "અઠવાડિયા", "અઠવાડિયું"):
+        if unit in (
+            "hafte", "hafta", "hafton", "week", "weeks",
+            "हफ्ते", "हफ़्ते", "हफ्ता", "हफ़्ता", "हफ्तों", "हफ़्तों",
+            "हप्ते", "हप्ता", "हप्त्यांत", "हप्त्यात", "हप्त्यामध्ये",
+            "आठवडा", "आठवडे", "आठवड्यात", "आठवड्यांत", "आठवड्यामध्ये",
+            "અઠવાડિયા", "અઠવાડિયું",
+        ):
             timeline = f"{num} {'week' if num == '1' else 'weeks'}"
             timeline_hindi = f"{num} hafte"
-        elif unit in ("din", "day", "days", "दिन", "दिवस", "દિવસ", "દિવસો"):
+        elif unit in ("din", "dinon", "day", "days", "दिन", "दिनों", "दिवस", "दिवसांत", "दिवसात", "दिवसांमध्ये", "દિવસ", "દિવસો"):
             timeline = f"{num} {'day' if num == '1' else 'days'}"
             timeline_hindi = f"{num} din"
         else:
@@ -541,10 +590,10 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
         quantity = f"{q_num} {q_unit}"
         excluded_spans.append(qty_match.span())
 
-    # Implicit connector-based INR price (e.g. "10000 की पांच साड़ियां है", "10000 चा 5 साड्या", "10000 म 5 साड़ी")
+    # Implicit connector-based INR price (e.g. "10000 की पांच साड़ियां है", "25000 च्या", "10000 म 5 साड़ी")
     if price is None:
         price_connector = re.search(
-            rf"(\d+(?:\.\d+)?)\s*(?:का|की|के|में|म|चा|ची|चे|वाला|वाली|वाले|ના|ની|નું|માં|ka|ki|ke|mein|me|wala|wali|wale){_LETTER_AFTER}"
+            rf"(\d+(?:\.\d+)?)\s*(?:का|की|के|में|म|च्या|चा|ची|चे|वाला|वाली|वाले|ના|ની|નું|માં|ka|ki|ke|mein|me|wala|wali|wale){_LETTER_AFTER}"
             rf"(?!\s*(?:रेट|rate|कीमत|किमत|किंमत|दाम|दर|price|cost|भाव|प्राइस|કિંમત|રેટ){_LETTER_AFTER})",
             lower,
         )

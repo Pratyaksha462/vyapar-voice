@@ -52,21 +52,21 @@ Artisans negotiating with overseas buyers risk a costly misquote: a wrong price,
 
 ```mermaid
 flowchart LR
-    A[🎙️ Artisan speaks<br/>Hindi / Tamil / Gujarati] -->|Web Speech API| B[PWA frontend<br/>static/ vanilla JS]
-    B -->|/api/draft · /api/edit · /api/readback  (lang=hi|ta|gu)| C[FastAPI backend]
-    C --> D{OPENAI_API_KEY set?}
-    D -- No (default) --> E[Zero-Key Local Parser<br/>regex entities: product, MOQ,<br/>price ₹/$, lead time]
-    D -- Yes (optional) --> F[OpenAI Live Mode<br/>gpt-4o-mini]
-    F -. error / timeout .-> E
-    E --> G[English quote +<br/>native-script read-back<br/>(Devanagari / Tamil / Gujarati)]
+    A["🎙️ Artisan & Buyer<br/>Hindi / Tamil / Gujarati / English"] -->|"Web Speech API / Buyer Input"| B["PWA frontend<br/>static/ vanilla JS"]
+    B -->|"/api/translate-buyer · /api/draft · /api/edit · /api/readback (hi, ta, gu)"| C["FastAPI backend"]
+    C --> D{"OPENAI_API_KEY set?"}
+    D -- "No (default)" --> E["Zero-Key Local Engine<br/>entities, glossary, negotiation"]
+    D -- "Yes (optional)" --> F["OpenAI Live Mode<br/>gpt-4o-mini"]
+    F -. "error / timeout" .-> E
+    E --> G["English quote +<br/>native-script summary & read-back"]
     F --> G
-    C <--> H[(SQLite<br/>draft history)]
+    C <--> H[("SQLite<br/>draft history")]
     G --> B
-    B -->|/api/tts| I[edge-tts<br/>hi-IN-SwaraNeural · ta-IN-PallaviNeural<br/>gu-IN-DhwaniNeural · en-IN-NeerjaNeural]
-    I -->|audio/mpeg| B
-    I -. offline .-> J[Browser speechSynthesis<br/>fallback]
-    B --> K{Verification gate<br/>numbers highlighted}
-    K -->|Confirm| L[Copy / WhatsApp share]
+    B -->|"/api/tts"| I["edge-tts<br/>Swara · Pallavi · Dhwani · Neerja"]
+    I -->|"audio/mpeg"| B
+    I -. "offline" .-> J["Browser speechSynthesis<br/>fallback"]
+    B --> K{"Verification gate<br/>numbers highlighted"}
+    K -->|Confirm| L["Copy / WhatsApp share"]
 ```
 
 | Layer | Tech | Notes |

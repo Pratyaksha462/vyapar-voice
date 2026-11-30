@@ -4,6 +4,20 @@
 
 Built for the **Scaler x Wispr Flow** hackathon (with specs, prompts, and workflows dictated using **Wispr Flow**). Installable PWA · Mobile-first · **Works with zero API keys.**
 
+- **🌐 Live Demo:** https://vyapar-voice.onrender.com/
+- **🎬 Demo Video (3 min):** _[Add YouTube demo link here once uploaded]_
+
+![Vyapar-Voice walkthrough: buyer inquiry summary, trade jargon quote, Hindi read-back verification gate, and WhatsApp unlock](docs/demo-walkthrough.gif)
+
+<details>
+<summary>📸 Screenshots: Home & Verification Gate</summary>
+
+| Zero-Key Home & Buyer Message Reader | Quote + Trade Glossary + Hindi Verification Gate |
+|---|---|
+| ![Vyapar-Voice Home](docs/screenshot-home.png) | ![Vyapar-Voice Verification Gate](docs/screenshot-quote.png) |
+
+</details>
+
 ---
 
 ## 🚀 Quick Start (3 steps, **no secret keys required**)
@@ -54,12 +68,8 @@ Artisans negotiating with overseas buyers risk a costly misquote: a wrong price,
 flowchart LR
     A["🎙️ Artisan & Buyer<br/>Hindi / Marathi / Haryanvi / Gujarati / English"] -->|"Web Speech API / Buyer Input"| B["PWA frontend<br/>static/ vanilla JS"]
     B -->|"/api/translate-buyer · /api/draft · /api/edit · /api/readback (hi, mr, hr, gu)"| C["FastAPI backend"]
-    C --> D{"OPENAI_API_KEY set?"}
-    D -- "No (default)" --> E["Zero-Key Local Engine<br/>entities, glossary, negotiation"]
-    D -- "Yes (optional)" --> F["OpenAI Live Mode<br/>gpt-4o-mini"]
-    F -. "error / timeout" .-> E
+    C --> E["Zero-Key Local Engine<br/>entities, glossary, negotiation"]
     E --> G["English quote +<br/>native-script summary & read-back"]
-    F --> G
     C <--> H[("SQLite<br/>per-device history")]
     G --> B
     B -->|"/api/tts"| I["edge-tts<br/>Swara · Aarohi · Dhwani · Neerja"]
@@ -71,27 +81,19 @@ flowchart LR
 
 | Layer | Tech | Notes |
 |-------|------|-------|
-| API | **FastAPI** | `/api/translate-buyer`, `/api/draft`, `/api/edit`, `/api/readback`, `/api/confirm`, `/api/history` (last 8 quotes, **scoped per device** via `X-Device-Id`), `/api/tts`, `/api/status` (optional `lang`: `hi` default, `mr`, `hr`, `gu`), plus per-IP sliding-window rate limiting (`30/min` TTS, `20/min` draft/translate) |
+| API | **FastAPI** | `/api/translate-buyer`, `/api/draft`, `/api/edit`, `/api/readback`, `/api/confirm`, `/api/history` (last 8 quotes, **scoped per device** via `X-Device-Id`), `/api/tts`, `/api/status` (`hi` default, `mr`, `hr`, `gu`), plus per-IP sliding-window rate limiting (`120/min` TTS, `100/min` draft/translate) |
 | Storage | **SQLite** | Draft/edit/confirmation history logged in a Docker volume (`vyapar_data`) and isolated per `X-Device-Id` |
-| Understanding | **Zero-Key Local Parser** | Handles spoken numbers (*do, das, pachas…*), native digits & Indian commas (`25,000`), implicit rate/quantity phrasing (`रेट`, `कीमत`, `दाम`, `भाव`, `दर`, `10000 की 5 साड़ियां`), ₹/$ pricing, MOQ, lead times and trade jargon, with no network or key needed across Hindi, Marathi, Haryanvi-aware Hindi, and Gujarati |
+| Understanding | **Zero-Key Local Parser** | Handles spoken numbers (*do, das, be, pachas…*), native digits & Indian commas (`10,00,00,000`), scales (`सौ` to `करोड़`/`अरब`), implicit rate/quantity phrasing (`रेट`, `कीमत`, `दाम`, `भाव`, `दर`, `10000 की 5 साड़ियां`), ₹/$ pricing, MOQ, lead times and trade jargon with **no OpenAI URL or key required** across Hindi, Marathi, Haryanvi-aware Hindi, and Gujarati |
 | Voice out | **edge-tts** Indian neural voices | Hindi & Haryanvi-aware Hindi `hi-IN-SwaraNeural`, Marathi `mr-IN-AarohiNeural`, Gujarati `gu-IN-DhwaniNeural`, English `en-IN-NeerjaNeural`; auto-falls back to the browser's voice if offline |
 | Voice in | Browser **Web Speech API** (`hi-IN` for HI/HR, `mr-IN` for MR, `gu-IN` for GU) | Continuous listening with live interim transcript, 3.5s silence auto-submit timer, half-duplex mic/speaker lock, zero keys, plus live ambient-noise meter (Web Audio) |
-| Optional LLM | **OpenAI Live Mode** | Set `OPENAI_API_KEY` (see `.env.example`); silently falls back to the local engine on any error |
 | Client | Mobile-first **PWA** | Manifest + service worker, 44px+ tap targets, no build step |
+
+> ℹ️ **No external LLM / OpenAI URL in default or live deployment:** https://vyapar-voice.onrender.com/ runs strictly on the Zero-Key Local Engine (`openai_key_set: false`). `app/engine.py` retains an optional `OPENAI_API_KEY` hook only if you explicitly supply a key in a local `.env` (`.env` is git-ignored and not required).
 
 ### 🎙️ How Wispr Flow was used & Production roadmap
 
 - **During this hackathon**: We used **Wispr Flow** by voice to dictate product specs, parser edge cases, native read-back phrasing, and coding prompts while building Vyapar-Voice. For the live prototype itself, voice capture uses the browser's Web Speech API so judges can run `docker compose up` with **zero API keys**.
 - **Production roadmap (not wired into this prototype)**: For real-world rollout, speech recognition, translation and speech output would upgrade to **BHASHINI** (India's open ASR / translation / TTS stack for regional languages) alongside **Wispr Flow / Whisper** for multilingual dictation/ASR and **VoicERA** as the fallback layer—covering devices whose browsers lack the Web Speech API and keeping artisan voice data resilient. The `engine.py` functions (`generate_b2b_draft`, `apply_voice_edit`, `translate_buyer_message`) and `/api/tts` are the seams where these providers plug in.
-
-## 🔑 Optional: OpenAI Live Mode
-
-```bash
-cp .env.example .env        # then paste your key after OPENAI_API_KEY=
-docker compose up --build
-```
-
-The header badge switches from *"Running Local Zero-Key Engine"* to *"Live LLM Mode (OpenAI)"*. `.env` is git-ignored.
 
 ## 🧪 Automated Tests
 
@@ -110,8 +112,9 @@ vyapar-voice/
 ├── requirements.txt
 ├── LICENSE                   # MIT License
 ├── app/
-│   ├── engine.py             # Zero-Key parser, buyer reader & optional OpenAI client
+│   ├── engine.py             # Zero-Key parser & buyer reader (plus optional OPENAI_API_KEY hook, inactive by default)
 │   └── main.py               # FastAPI routes, per-device SQLite, rate limiting, /api/tts
+├── docs/                     # Walkthrough GIF and live UI screenshots
 ├── static/                   # PWA: index.html, styles.css, app.js, manifest.json, sw.js, icons/
 └── tests/                    # Unit & API tests (unittest)
 ```

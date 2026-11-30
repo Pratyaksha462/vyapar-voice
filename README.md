@@ -5,7 +5,7 @@
 Built for the **Scaler x Wispr Flow** hackathon (with specs, prompts, and workflows dictated using **Wispr Flow**). Installable PWA · Mobile-first · **Works with zero API keys.**
 
 - **🌐 Live Demo:** https://vyapar-voice.onrender.com/
-- **🎬 Demo Video (3 min):** _[Add YouTube demo link here once uploaded]_
+- **🎬 Demo Video (3 min):** https://youtu.be/vwILFdDneSI?si=kMzadt8fIaMxDgwc
 
 ![Vyapar-Voice walkthrough: buyer inquiry summary, trade jargon quote, Hindi read-back verification gate, and WhatsApp unlock](docs/demo-walkthrough.gif)
 

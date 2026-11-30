@@ -989,11 +989,19 @@ document.querySelectorAll(".chip[data-sample]").forEach((btn) => {
   });
 });
 
-els.manualSubmit.addEventListener("click", () => {
+const submitManualInput = () => {
   const val = els.manualInput.value.trim();
   if (!val) return;
   els.manualInput.value = "";
   processTranscript(val);
+};
+
+els.manualSubmit.addEventListener("click", submitManualInput);
+els.manualInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    submitManualInput();
+  }
 });
 
 if (els.listenBuyerBtn) {

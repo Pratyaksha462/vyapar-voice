@@ -9,16 +9,35 @@ WORD_NUMBERS = {
     "do": "2", "two": "2",
     "teen": "3", "three": "3",
     "char": "4", "four": "4",
-    "paanch": "5", "five": "5",
+    "paanch": "5", "panch": "5", "five": "5",
     "chhe": "6", "six": "6",
     "saat": "7", "seven": "7",
     "aath": "8", "eight": "8",
+    "nau": "9", "nine": "9",
     "das": "10", "ten": "10",
+    "gyarah": "11", "eleven": "11",
+    "barah": "12", "twelve": "12",
+    "terah": "13", "thirteen": "13",
+    "chaudah": "14", "fourteen": "14",
     "pandrah": "15", "fifteen": "15",
+    "solah": "16", "sixteen": "16",
+    "satrah": "17", "seventeen": "17",
+    "atharah": "18", "eighteen": "18",
+    "unnis": "19", "nineteen": "19",
     "bees": "20", "twenty": "20",
+    "pachees": "25", "pachis": "25",
+    "tees": "30", "thirty": "30",
+    "chalis": "40", "forty": "40",
     "pachas": "50", "fifty": "50",
-    "sau": "100", "hundred": "100",
+    "saath": "60", "sixty": "60",
+    "sattar": "70", "seventy": "70",
+    "assi": "80", "eighty": "80",
+    "nabbe": "90", "ninety": "90",
 }
+
+_STANDALONE_HUNDRED = {"sau", "hundred", "सौ", "शंभर", "સો"}
+_TENS_NUMBERS = {"20", "30", "40", "50", "60", "70", "80", "90"}
+_UNIT_NUMBERS = {"1", "2", "3", "4", "5", "6", "7", "8", "9"}
 
 DEFAULT_PRODUCT = "handcrafted order"
 
@@ -55,8 +74,12 @@ TRADE_GLOSSARY: Dict[str, Dict[str, Any]] = {
 # vocabulary is simply not recognised (and triggers the clarification prompt).
 DEVANAGARI_TOKENS = {
     "एक": "1", "दो": "2", "तीन": "3", "चार": "4", "पांच": "5", "पाँच": "5",
-    "छह": "6", "सात": "7", "आठ": "8", "दस": "10", "पंद्रह": "15",
-    "बीस": "20", "पचास": "50", "सौ": "100",
+    "छह": "6", "सात": "7", "आठ": "8", "नौ": "9", "दस": "10",
+    "ग्यारह": "11", "बारह": "12", "तेरह": "13", "चौदह": "14", "पंद्रह": "15",
+    "सोलह": "16", "सत्रह": "17", "अठारह": "18", "उन्नीस": "19",
+    "बीस": "20", "पच्चीस": "25", "तीस": "30", "चालीस": "40", "पचास": "50",
+    "साठ": "60", "सत्तर": "70", "अस्सी": "80", "नब्बे": "90",
+    "डेढ़": "1.5", "ढाई": "2.5",
     "पीस": "pieces", "पीसेस": "pieces", "पीसेज": "pieces", "नग": "pieces",
     "डॉलर": "dollars", "डालर": "dollars",
     "रुपये": "rupees", "रुपए": "rupees", "रुपया": "rupees", "रु": "rupees",
@@ -94,7 +117,12 @@ DEVANAGARI_PHRASES = [
 
 MARATHI_TOKENS = {
     "दोन": "2", "पाच": "5", "सहा": "6", "नऊ": "9", "दहा": "10",
-    "पंधरा": "15", "वीस": "20", "पन्नास": "50", "शंभर": "100",
+    "अकरा": "11", "बारा": "12", "तेरा": "13", "चौदा": "14", "पंधरा": "15",
+    "सोळा": "16", "सतरा": "17", "अठरा": "18", "वीस": "20", "पंचवीस": "25",
+    "तीस": "30", "चाळीस": "40", "पन्नास": "50", "साठ": "60", "सत्तर": "70", "ऐंशी": "80", "नव्वद": "90",
+    "दीड": "1.5", "अडीच": "2.5",
+    "एकशे": "100", "दोनशे": "200", "तीनशे": "300", "चारशे": "400", "पाचशे": "500",
+    "सहाशे": "600", "सातशे": "700", "आठशे": "800", "नऊशे": "900",
     "आठवडा": "weeks", "आठवडे": "weeks", "आठवड्यात": "weeks",
     "महिना": "months", "महिन्यात": "months", "महिन्यांत": "months",
     "रुपया": "rupees", "रुपयात": "rupees", "रुपयांत": "rupees", "रुपयांची": "rupees",
@@ -104,7 +132,7 @@ MARATHI_TOKENS = {
 }
 
 HARYANVI_TOKENS = {
-    "इक": "1", "तिन": "3", "सौ": "100",
+    "इक": "1", "तिन": "3",
     "रुपिया": "rupees", "रुपिये": "rupees", "टका": "rupees",
     "साल": "months", "महीना": "months", "महीने": "months",
     "लुगड़ी": "saree", "लत्ता": "handloom fabric",
@@ -112,7 +140,9 @@ HARYANVI_TOKENS = {
 
 GUJARATI_TOKENS = {
     "એક": "1", "બે": "2", "ત્રણ": "3", "ચાર": "4", "પાંચ": "5", "છ": "6",
-    "સાત": "7", "આઠ": "8", "નવ": "9", "દસ": "10", "વીસ": "20", "પચાસ": "50", "સો": "100",
+    "સાત": "7", "આઠ": "8", "નવ": "9", "દસ": "10", "અગિયાર": "11", "બાર": "12",
+    "પંદર": "15", "વીસ": "20", "પચીસ": "25", "ત્રીસ": "30", "ચાલીસ": "40",
+    "પચાસ": "50", "સાઠ": "60", "સિત્તેર": "70", "એંસી": "80", "નેવું": "90",
     "પીસ": "pieces", "ડૉલર": "dollars", "ડોલર": "dollars",
     "રૂપિયા": "rupees", "રૂપિયે": "rupees",
     "અઠવાડિયા": "weeks", "અઠવાડિયું": "weeks", "દિવસ": "days", "દિવસો": "days",
@@ -327,24 +357,24 @@ _DO_VERB_STEMS = {
 _SCALE_PATTERNS = [
     (
         re.compile(
-            r"(\d+(?:\.\d+)?)\s*(?:लाखा|लाख|lakhs?|lakh)"
-            r"(च्या|ची|चे|चा|ला|त|मध्ये|ों|ो)?(?![A-Za-z\u0900-\u097F])",
+            r"(\d+(?:\.\d+)?)\s*(?:लाखा|लाख|લાખ|lakhs?|lakh)"
+            r"(च्या|ची|चे|चा|ला|त|मध्ये|ों|ो|ના|ની|નું|માં)?(?![A-Za-z\u0900-\u097F\u0A80-\u0AFF])",
             re.I,
         ),
         100_000,
     ),
     (
         re.compile(
-            r"(\d+(?:\.\d+)?)\s*(?:हजारा|हजार|हज़ार|hajar|hazar|thousands?|thousand)"
-            r"(च्या|ची|चे|चा|ला|त|मध्ये|ों|ो)?(?![A-Za-z\u0900-\u097F])",
+            r"(\d+(?:\.\d+)?)\s*(?:हजारा|हजार|हज़ार|હજાર|hajar|hazar|thousands?|thousand)"
+            r"(च्या|ची|चे|चा|ला|त|मध्ये|ों|ो|ના|ની|નું|માં)?(?![A-Za-z\u0900-\u097F\u0A80-\u0AFF])",
             re.I,
         ),
         1_000,
     ),
     (
         re.compile(
-            r"(\d+(?:\.\d+)?)\s*(?:सौ|शंभर|hundreds?|hundred)"
-            r"(च्या|ची|चे|चा|त|मध्ये)?(?![A-Za-z\u0900-\u097F])",
+            r"(\d+(?:\.\d+)?)\s*(?:सौ|शंभर|સો|sau|hundreds?|hundred)"
+            r"(च्या|ची|चे|चा|त|मध्ये|ના|ની|નું|માં)?(?![A-Za-z\u0900-\u097F\u0A80-\u0AFF])",
             re.I,
         ),
         100,
@@ -353,7 +383,7 @@ _SCALE_PATTERNS = [
 
 
 def _apply_scale_words(text: str) -> str:
-    """Turn '25 हजार' / '25 हजाराच्या' / '2 thousand' / '5 लाख' into '25000 च्या' etc."""
+    """Turn '25 हजार' / '25 हजाराच्या' / '2 thousand' / '5 hundred' into '25000 च्या' / '500' etc."""
     for pat, mult in _SCALE_PATTERNS:
         def _repl(m: "re.Match[str]", mult: int = mult) -> str:
             val = float(m.group(1)) * mult
@@ -374,22 +404,41 @@ def _normalize_spoken_numbers(text: str) -> str:
         if phrase in text:
             text = text.replace(phrase, f" {replacement} ")
     tokens = text.split()
-    converted = []
+    converted: List[str] = []
     prev_stripped = ""
+    prev_from_tens = False
     for tok in tokens:
         bare = re.sub(r"[^\w]", "", tok.lower())
         stripped = tok.strip(".,!?;:।\"'()[]")
         is_verb_do = (stripped == "दो" or bare == "do") and prev_stripped in _DO_VERB_STEMS
-        if is_verb_do:
-            converted.append(tok)
-        elif stripped in NATIVE_TOKENS:
-            converted.append(NATIVE_TOKENS[stripped])
-        elif bare in WORD_NUMBERS:
-            converted.append(tok.lower().replace(bare, WORD_NUMBERS[bare]))
+        mapped_val = None
+        is_tens = False
+        is_unit = False
+        if not is_verb_do:
+            if stripped in NATIVE_TOKENS:
+                mapped_val = NATIVE_TOKENS[stripped]
+                is_tens = mapped_val in _TENS_NUMBERS
+                is_unit = mapped_val in _UNIT_NUMBERS
+            elif bare in WORD_NUMBERS:
+                mapped_val = tok.lower().replace(bare, WORD_NUMBERS[bare])
+                is_tens = WORD_NUMBERS[bare] in _TENS_NUMBERS
+                is_unit = WORD_NUMBERS[bare] in _UNIT_NUMBERS
+
+        if prev_from_tens and is_unit and converted and converted[-1] in _TENS_NUMBERS:
+            converted[-1] = str(int(converted[-1]) + int(mapped_val))
+            prev_from_tens = False
         else:
-            converted.append(tok)
+            converted.append(mapped_val if mapped_val is not None else tok)
+            prev_from_tens = is_tens
         prev_stripped = stripped.lower()
-    return _apply_scale_words(" ".join(converted))
+
+    scaled = _apply_scale_words(" ".join(converted))
+    # Any leftover standalone hundred word (not preceded by a digit) becomes "100".
+    final_tokens = [
+        "100" if t.strip(".,!?;:।\"'()[]").lower() in _STANDALONE_HUNDRED else t
+        for t in scaled.split()
+    ]
+    return " ".join(final_tokens)
 
 
 def _apply_trade_glossary(text: str) -> Tuple[str, List[str]]:
@@ -462,12 +511,35 @@ def _overlaps(span: Tuple[int, int], spans: List[Tuple[int, int]]) -> bool:
     return any(not (span[1] <= s or span[0] >= e) for s, e in spans)
 
 
+_PRODUCT_STEMS: List[Tuple[str, str]] = [
+    ("बनारसी", "banarasi saree"),
+    ("सिल्क", "silk"),
+    ("रेशम", "silk"),
+    ("रेशीम", "silk"),
+    ("साड्या", "saree"),
+    ("साड़ि", "saree"),
+    ("साड़ी", "saree"),
+    ("साडी", "saree"),
+    ("लुगड़ी", "saree"),
+    ("कुर्त", "kurta"),
+    ("दुपट्ट", "dupatta"),
+    ("शॉल", "pashmina shawl"),
+    ("शाल", "pashmina shawl"),
+    ("कापड", "handloom fabric"),
+    ("कपड़", "handloom fabric"),
+    ("पितळ", "brassware"),
+    ("पीतल", "brassware"),
+    ("गालिच", "carpet"),
+    ("कालीन", "carpet"),
+]
+
+
 def _extract_entities(processed_text: str) -> Dict[str, Any]:
     lower = processed_text.lower()
-    # Normalize Indian/standard numeric commas even if _extract_entities is called directly.
-    lower = re.sub(r"(?<=\d),(?=\d)", "", lower.translate(_NATIVE_DIGITS))
+    # Normalize Indian/standard numeric commas & scale words even if _extract_entities is called directly.
+    lower = _apply_scale_words(re.sub(r"(?<=\d),(?=\d)", "", lower.translate(_NATIVE_DIGITS)))
 
-    # Product detection (English keywords first, then Devanagari phrase/word fallback)
+    # Product detection (English keywords first, then Devanagari phrase/word/stem fallback)
     product = DEFAULT_PRODUCT
     for item in PRODUCT_KEYWORDS:
         if item in lower:
@@ -483,17 +555,22 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
             if mapped in PRODUCT_KEYWORDS and tok in lower:
                 product = mapped
                 break
+    if product == DEFAULT_PRODUCT:
+        for stem, mapped in _PRODUCT_STEMS:
+            if stem in lower:
+                product = mapped
+                break
 
     excluded_spans: List[Tuple[int, int]] = []
 
     # Lead time / delivery timeline detection (English, Hinglish, Devanagari/Marathi/Haryanvi, Gujarati)
     time_match = re.search(
-        rf"(\d+)\s*(weeks?|days?|months?|hafte|hafta|hafton|din|dinon|mahine|mahinon|"
-        rf"हफ्ते|हफ़्ते|हफ्ता|हफ़्ता|हफ्तों|हफ़्तों|हप्ते|हप्ता|हप्त्यांत|हप्त्यात|हप्त्यामध्ये|"
-        rf"दिन|दिनों|महीने|महीना|महीनों|"
-        rf"आठवडा|आठवडे|आठवड्यात|आठवड्यांत|आठवड्यामध्ये|दिवस|दिवसांत|दिवसात|दिवसांमध्ये|"
-        rf"महिना|महिने|महिन्यात|महिन्यांत|महिन्यामध्ये|"
-        rf"અઠવાડિયા|અઠવાડિયું|દિવસ|દિવસો|મહિના|મહિનો){_LETTER_AFTER}",
+        rf"(\d+(?:\.\d+)?)\s*(weeks?|wks?|days?|months?|hafte|hafta|hafton|din|dinon|mahine|mahinon|"
+        rf"हफ्ते|हफ़्ते|हफ्ता|हफ़्ता|हफ्तों|हफ़्तों|हप्ते|हप्ता|हप्त्यांत|हप्त्यात|हप्त्यामध्ये|हप्त्यांमधे|सप्ताह|"
+        rf"दिन|दिनों|दिनां|महीने|महीना|महीनों|"
+        rf"आठवडा|आठवडे|आठवड्यात|आठवड्यांत|आठवड्यामध्ये|आठवड्यांमधे|दिवस|दिवसांत|दिवसात|दिवसांमध्ये|दिवसांमधे|"
+        rf"महिना|महिने|महिन्यात|महिन्यांत|महिन्यामध्ये|महिन्यांमधे|"
+        rf"અઠવાડિયા|અઠવાડિયું|અઠવાડિયામાં|દિવસ|દિવસો|દિવસમાં|મહિના|મહિનો|મહિનામાં){_LETTER_AFTER}",
         lower,
     )
     timeline = None
@@ -503,15 +580,19 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
         num = time_match.group(1)
         unit = time_match.group(2)
         if unit in (
-            "hafte", "hafta", "hafton", "week", "weeks",
-            "हफ्ते", "हफ़्ते", "हफ्ता", "हफ़्ता", "हफ्तों", "हफ़्तों",
-            "हप्ते", "हप्ता", "हप्त्यांत", "हप्त्यात", "हप्त्यामध्ये",
-            "आठवडा", "आठवडे", "आठवड्यात", "आठवड्यांत", "आठवड्यामध्ये",
-            "અઠવાડિયા", "અઠવાડિયું",
+            "hafte", "hafta", "hafton", "week", "weeks", "wk", "wks",
+            "हफ्ते", "हफ़्ते", "हफ्ता", "हफ़्ता", "हफ्तों", "हफ़्तों", "सप्ताह",
+            "हप्ते", "हप्ता", "हप्त्यांत", "हप्त्यात", "हप्त्यामध्ये", "हप्त्यांमधे",
+            "आठवडा", "आठवडे", "आठवड्यात", "आठवड्यांत", "आठवड्यामध्ये", "आठवड्यांमधे",
+            "અઠવાડિયા", "અઠવાડિયું", "અઠવાડિયામાં",
         ):
             timeline = f"{num} {'week' if num == '1' else 'weeks'}"
             timeline_hindi = f"{num} hafte"
-        elif unit in ("din", "dinon", "day", "days", "दिन", "दिनों", "दिवस", "दिवसांत", "दिवसात", "दिवसांमध्ये", "દિવસ", "દિવસો"):
+        elif unit in (
+            "din", "dinon", "day", "days", "दिन", "दिनों", "दिनां",
+            "दिवस", "दिवसांत", "दिवसात", "दिवसांमध्ये", "दिवसांमधे",
+            "દિવસ", "દિવસો", "દિવસમાં",
+        ):
             timeline = f"{num} {'day' if num == '1' else 'days'}"
             timeline_hindi = f"{num} din"
         else:
@@ -524,18 +605,18 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
     currency_spoken = "dollars"
 
     dollar_match = re.search(
-        rf"(?:\$\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:डॉलर|ડૉલર|ડોલર|dollars?|usd){_LETTER_AFTER})",
+        rf"(?:\$\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:डॉलर[्सलामध्येचाचीचे]*|डालर[ला]*|ડૉલર|ડોલર|dollars?|usd){_LETTER_AFTER})",
         lower,
     )
     rupee_match = re.search(
         rf"(?:₹\s*(\d+(?:\.\d+)?)|{_LETTER_BEFORE}rs\.?\s*(\d+(?:\.\d+)?)|"
-        rf"(\d+(?:\.\d+)?)\s*(?:रुपये|रुपए|रुपया|रुपिया|रुपयांत|रुपयात|रुपयांची|रु\.?|રૂપિયા|રૂપિયે|rupees?|rupaye|rs\.?|inr){_LETTER_AFTER})",
+        rf"(\d+(?:\.\d+)?)\s*(?:रुपय[ेएािों]*|रुपया[ंच्तलमां]*|रुपि[याये]*|रु\.?|રૂપિ[યાયેનાનીનુંમાં]*|rupees?|rupaye|rs\.?|inr){_LETTER_AFTER})",
         lower,
     )
     price_kw_before = re.search(
         rf"{_LETTER_BEFORE}(?:रेट|rate|कीमत|किमत|किंमत|दाम|दर|price|cost|भाव|प्राइस|કિંમત|રેટ)"
         rf"\s*(?:है|सै|आहे|is|of|:|₹|rs\.?)?\s*(\d+(?:\.\d+)?)"
-        rf"(?!\.\d|\s*(?:पीस|पीसेस|नग|साड़ी|साड़ियाँ|साड़ियां|साडी|साड्या|मीटर|सेट|हफ्ते|हफ़्ते|हफ्ता|आठवडा|आठवडे|दिन|दिवस|महीने|महीना|"
+        rf"(?!\.\d|\s*(?:पीस|पीसेस|नग|साड़ी|साड़ियाँ|साड़ियां|साडी|साड्या|मीटर|सेट|हफ्ते|हफ़्ते|हफ्ता|हप्ते|आठवडा|आठवडे|दिन|दिवस|महीने|महीना|"
         rf"pieces?|pcs?|units?|sarees?|meters?|metres?|sets?|kg|weeks?|days?|months?){_LETTER_AFTER})",
         lower,
     )
@@ -569,11 +650,12 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
         currency_spoken = "rupaye"
         excluded_spans.append(price_kw_after.span())
 
-    # Quantity / MOQ detection (explicit units first)
+    # Quantity / MOQ detection (explicit units first, including Marathi/Hindi/Gujarati inflections)
     qty_match = re.search(
         rf"(?:minimum\s+order|moq|min\s+order|quantity|order)?\s*(\d+)\s*"
-        rf"(पीस|पीसेस|नग|साड़ी|साड़ियाँ|साड़ियां|साडी|साड्या|मीटर|सेट|"
-        rf"પીસ|સાડી|સાડીઓ|મીટર|સેટ|"
+        rf"(?:(?:banarasi|silk|handloom)\s+)?"
+        rf"(पीस(?:ेस|ेज|ांच[ाीे]?)?|नग|साड(?:ी|्या|्यांच[ाीे]|्यांना|ियां|ियाँ|ियों)|मीटर|सेट|"
+        rf"પીસ|નંગ|સાડીઓ?|મીટર|સેટ|"
         rf"pieces?|pcs?|units?|sarees?|meters?|metres?|sets?|kg|export\s+cartons?|yards?|fabric\s+bolts?)"
         rf"{_LETTER_AFTER}",
         lower,
@@ -585,6 +667,10 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
         if q_unit in _CANONICAL_QTY_UNITS:
             singular, plural = _CANONICAL_QTY_UNITS[q_unit]
             q_unit = singular if q_num == "1" else plural
+        elif q_unit.startswith("पीस") or q_unit == "नंग":
+            q_unit = "piece" if q_num == "1" else "pieces"
+        elif q_unit.startswith("साड") or q_unit.startswith("સાડી"):
+            q_unit = "saree" if q_num == "1" else "sarees"
         elif q_num != "1" and q_unit in ("piece", "unit", "saree", "meter", "metre", "set", "yard"):
             q_unit = f"{q_unit}s"
         quantity = f"{q_num} {q_unit}"
@@ -742,7 +828,7 @@ def _localize_price(price: str, pack: Dict[str, Any]) -> str:
 
 
 def _localize_timeline(timeline: str, pack: Dict[str, Any]) -> str:
-    m = re.match(r"(\d+)\s+(week|day|month)s?$", timeline.strip().lower())
+    m = re.match(r"(\d+(?:\.\d+)?)\s+(week|day|month)s?$", timeline.strip().lower())
     if not m:
         return timeline
     singular, plural = pack["time_units"][m.group(2)]

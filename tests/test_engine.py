@@ -139,6 +139,25 @@ class TestDevanagariAndImplicitPhrasing(unittest.TestCase):
         self.assertEqual(eng_time["entities"]["price"], "₹25000")
         self.assertEqual(eng_time["entities"]["timeline"], "2 weeks")
 
+        # Compound numbers, hundreds, and inflected Marathi/Hindi/Haryanvi/Gujarati forms
+        mr_inflected = _run(generate_b2b_draft("पन्नास साड्यांची किंमत पाचशे रुपये दीड महिना", "mr"))
+        self.assertEqual(mr_inflected["entities"]["product"], "saree")
+        self.assertEqual(mr_inflected["entities"]["quantity"], "50 sarees")
+        self.assertEqual(mr_inflected["entities"]["price"], "₹500")
+        self.assertEqual(mr_inflected["entities"]["timeline"], "1.5 months")
+
+        compound = _run(generate_b2b_draft("twenty five silk sarees five hundred rupees two weeks", "hi"))
+        self.assertEqual(compound["entities"]["product"], "silk saree")
+        self.assertEqual(compound["entities"]["quantity"], "25 sarees")
+        self.assertEqual(compound["entities"]["price"], "₹500")
+        self.assertEqual(compound["entities"]["timeline"], "2 weeks")
+
+        gu_in = _run(generate_b2b_draft("પચીસ બનારસી સાડી બે હજાર રૂપિયા ત્રણ અઠવાડિયા", "gu"))
+        self.assertEqual(gu_in["entities"]["product"], "banarasi saree")
+        self.assertEqual(gu_in["entities"]["quantity"], "25 sarees")
+        self.assertEqual(gu_in["entities"]["price"], "₹2000")
+        self.assertEqual(gu_in["entities"]["timeline"], "3 weeks")
+
         hr = _run(generate_b2b_draft("सिल्क साड़ी 30 पीस दाम 1200 रुपये 2 हफ्ते", "hr"))
         self.assertEqual(hr["entities"]["product"], "silk saree")
         self.assertEqual(hr["entities"]["quantity"], "30 pieces")

@@ -193,6 +193,35 @@ class TestDevanagariAndImplicitPhrasing(unittest.TestCase):
         self.assertEqual(edited["entities"]["quantity"], "75 pieces")
         self.assertEqual(edited["entities"]["timeline"], "1 month")
 
+    def test_large_indian_scales_and_regional_be_accent(self):
+        # Regional accent "बे" = 2 ("बे हजार" -> 2000, "बे सौ" -> 200, "बे हफ्ते" -> 2 weeks)
+        be_res = _run(generate_b2b_draft("बनारसी साड़ी बे सौ पीस बे हजार रुपए बे हफ्ते", "hi"))
+        self.assertEqual(be_res["entities"]["quantity"], "200 pieces")
+        self.assertEqual(be_res["entities"]["price"], "₹2000")
+        self.assertEqual(be_res["entities"]["timeline"], "2 weeks")
+
+        be_latin = _run(generate_b2b_draft("silk saree be sau pieces be hajar rupees be hafte", "hi"))
+        self.assertEqual(be_latin["entities"]["quantity"], "200 pieces")
+        self.assertEqual(be_latin["entities"]["price"], "₹2000")
+        self.assertEqual(be_latin["entities"]["timeline"], "2 weeks")
+
+        # Large numbers from 100 to 10,00,00,000+ (crore, arab, million, commas, multi-scale)
+        crore = _run(generate_b2b_draft("दस करोड़ रुपए सौ पीस दो हफ्ते", "hi"))
+        self.assertEqual(crore["entities"]["price"], "₹100000000")
+        self.assertEqual(crore["entities"]["quantity"], "100 pieces")
+
+        commas = _run(generate_b2b_draft("silk saree 10,00,00,000 rupees 1,000 pieces 2 weeks", "hi"))
+        self.assertEqual(commas["entities"]["price"], "₹100000000")
+        self.assertEqual(commas["entities"]["quantity"], "1000 pieces")
+
+        compound = _run(generate_b2b_draft("एक करोड़ पच्चीस लाख तीस हजार पांच सौ रुपए पचास पीस", "hi"))
+        self.assertEqual(compound["entities"]["price"], "₹12530500")
+        self.assertEqual(compound["entities"]["quantity"], "50 pieces")
+
+        hundred_crore = _run(generate_b2b_draft("सौ करोड़ रुपए 500 पीस", "hi"))
+        self.assertEqual(hundred_crore["entities"]["price"], "₹1000000000")
+        self.assertEqual(hundred_crore["entities"]["quantity"], "500 pieces")
+
     def test_all_supported_readbacks_have_no_latin_letters(self):
         sample_entities = {
             "product": "banarasi saree",

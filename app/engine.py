@@ -35,12 +35,6 @@ WORD_NUMBERS = {
     "nabbe": "90", "ninety": "90",
 }
 
-_STANDALONE_SCALES = {
-    "sau": "100", "hundred": "100", "सौ": "100", "शंभर": "100", "સો": "100",
-    "hajar": "1000", "hazar": "1000", "thousand": "1000",
-    "हजार": "1000", "हज़ार": "1000", "હજાર": "1000",
-    "lakh": "100000", "लाख": "100000", "લાખ": "100000",
-}
 _TENS_NUMBERS = {"20", "30", "40", "50", "60", "70", "80", "90"}
 _UNIT_NUMBERS = {"1", "2", "3", "4", "5", "6", "7", "8", "9"}
 
@@ -78,7 +72,7 @@ TRADE_GLOSSARY: Dict[str, Dict[str, Any]] = {
 # the canonical Latin tokens the parser understands. Anything outside this
 # vocabulary is simply not recognised (and triggers the clarification prompt).
 DEVANAGARI_TOKENS = {
-    "एक": "1", "दो": "2", "तीन": "3", "चार": "4", "पांच": "5", "पाँच": "5",
+    "एक": "1", "दो": "2", "बे": "2", "दू": "2", "तीन": "3", "चार": "4", "पांच": "5", "पाँच": "5",
     "छह": "6", "सात": "7", "आठ": "8", "नौ": "9", "दस": "10",
     "ग्यारह": "11", "बारह": "12", "तेरह": "13", "चौदह": "14", "पंद्रह": "15",
     "सोलह": "16", "सत्रह": "17", "अठारह": "18", "उन्नीस": "19",
@@ -378,14 +372,15 @@ _DO_VERB_STEMS = {
 }
 
 
-_SCALE_PATTERNS = [
+_SCALE_TIERS = [
     (
         re.compile(
-            r"(\d+(?:\.\d+)?)\s*(?:लाखां|लाखा|लाख|લાખ|lakhs?|lakh)"
-            r"(च्या|ची|चे|चा|ला|त|मध्ये|ों|ो|ના|ની|નું|માં)?(?![A-Za-z\u0900-\u097F\u0A80-\u0AFF])",
+            r"(\d+(?:\.\d+)?)\s*(?:सौ|शंभर|સો|sau|hundreds?|hundred)"
+            r"(च्या|ची|चे|चा|त|मध्ये|ના|ની|નું|માં)?(?![A-Za-z\u0900-\u097F\u0A80-\u0AFF])",
             re.I,
         ),
-        100_000,
+        {"sau", "hundred", "सौ", "शंभर", "સો"},
+        100,
     ),
     (
         re.compile(
@@ -393,37 +388,113 @@ _SCALE_PATTERNS = [
             r"(च्या|ची|चे|चा|ला|त|मध्ये|ों|ो|ના|ની|નું|માં)?(?![A-Za-z\u0900-\u097F\u0A80-\u0AFF])",
             re.I,
         ),
+        {"hajar", "hazar", "thousand", "हजार", "हज़ार", "હજાર"},
         1_000,
     ),
     (
         re.compile(
-            r"(\d+(?:\.\d+)?)\s*(?:सौ|शंभर|સો|sau|hundreds?|hundred)"
-            r"(च्या|ची|चे|चा|त|मध्ये|ના|ની|નું|માં)?(?![A-Za-z\u0900-\u097F\u0A80-\u0AFF])",
+            r"(\d+(?:\.\d+)?)\s*(?:लाखां|लाखा|लाख|લાખ|lakhs?|lakh)"
+            r"(च्या|ची|चे|चा|ला|त|मध्ये|ों|ो|ના|ની|નું|માં)?(?![A-Za-z\u0900-\u097F\u0A80-\u0AFF])",
             re.I,
         ),
-        100,
+        {"lakh", "lakhs", "लाख", "લાખ"},
+        100_000,
+    ),
+    (
+        re.compile(
+            r"(\d+(?:\.\d+)?)\s*(?:millions?|million)"
+            r"(?![A-Za-z\u0900-\u097F\u0A80-\u0AFF])",
+            re.I,
+        ),
+        {"million", "millions"},
+        1_000_000,
+    ),
+    (
+        re.compile(
+            r"(\d+(?:\.\d+)?)\s*(?:करोड़ों|करोड़|करोड़|करोड|करोडा|કરોડ|crores?|crore|karod)"
+            r"(च्या|ची|चे|चा|ला|त|मध्ये|ों|ो|ના|ની|નું|માં)?(?![A-Za-z\u0900-\u097F\u0A80-\u0AFF])",
+            re.I,
+        ),
+        {"crore", "crores", "karod", "करोड़", "करोड़", "करोड", "કરોડ"},
+        10_000_000,
+    ),
+    (
+        re.compile(
+            r"(\d+(?:\.\d+)?)\s*(?:अरबों|अरब|અરબ|arabs?|arab|billions?|billion)"
+            r"(च्या|ची|चे|चा|ला|त|मध्ये|ों|ो|ના|ની|નું|માં)?(?![A-Za-z\u0900-\u097F\u0A80-\u0AFF])",
+            re.I,
+        ),
+        {"arab", "billion", "billions", "अरब", "અરબ"},
+        1_000_000_000,
     ),
 ]
 
+_DESC_SCALE_QTY_GUARD = (
+    r"(?!\s*(?:pieces?|pcs?|units?|sarees?|meters?|metres?|sets?|kg|yards?|export|fabric|"
+    r"weeks?|wks?|days?|months?|hafte|hafta|hafton|din|dinon|mahine|mahinon|"
+    r"पीस|नग|साड़|साड|मीटर|सेट|हफ्ते|हफ़्ते|हफ्ता|हप्ते|आठवड|दिन|दिवस|महीने|महीना|"
+    r"પીસ|નંગ|સાડી|મીટર|સેટ|અઠવાડિયા|દિવસ|મહિના))"
+)
+_DESC_SCALE_PAIR_PAT = re.compile(rf"\b([1-9]\d*00)\s+([1-9]\d*00)\b{_DESC_SCALE_QTY_GUARD}", re.I)
 
-def _apply_scale_words(text: str) -> str:
-    """Turn '25 हजार' / '25 हजाराच्या' / '2 thousand' / '5 hundred' into '25000 च्या' / '500' etc."""
-    for pat, mult in _SCALE_PATTERNS:
+
+def _trailing_zero_power(n: int) -> int:
+    p = 1
+    while n > 0 and n % 10 == 0:
+        p *= 10
+        n //= 10
+    return p
+
+
+def _fold_descending_scales(text: str) -> str:
+    """Fold adjacent descending scale chunks like '10000000 2500000 30000 500' -> '12530500'."""
+    while True:
+        changed = False
+
+        def _merge(m: "re.Match[str]") -> str:
+            nonlocal changed
+            a, b = int(m.group(1)), int(m.group(2))
+            if b < _trailing_zero_power(a):
+                changed = True
+                return str(a + b)
+            return m.group(0)
+
+        text = _DESC_SCALE_PAIR_PAT.sub(_merge, text)
+        if not changed:
+            return text
+
+
+def _apply_scale_words(text: str, *, expand_standalone: bool = False) -> str:
+    """Turn '25 हजार' / '10 करोड़' / '5 hundred' into expanded digits across Indian & Western scales."""
+    for pat, standalone_words, mult in _SCALE_TIERS:
         def _repl(m: "re.Match[str]", mult: int = mult) -> str:
             val = float(m.group(1)) * mult
             num_str = str(int(val)) if val.is_integer() else f"{val:g}"
-            suffix = m.group(2) or ""
+            suffix = m.group(2) if m.lastindex and m.lastindex >= 2 and m.group(2) else ""
             return f"{num_str} {suffix}".strip()
 
         text = pat.sub(_repl, text)
-    return text
+        if expand_standalone:
+            text = " ".join(
+                str(mult) if t.strip(".,!?;:।\"'()[]").lower() in standalone_words else t
+                for t in text.split()
+            )
+    return _fold_descending_scales(text)
 
 
 def _normalize_spoken_numbers(text: str) -> str:
     text = text.translate(_NATIVE_DIGITS)
-    # Strip Indian / standard numeric commas (e.g. 25,000 or 1,25,000 -> 25000 / 125000)
+    # Strip Indian / standard numeric commas (e.g. 25,000 or 10,00,00,000 -> 25000 / 100000000)
     text = re.sub(r"(?<=\d),(?=\d)", "", text)
     text = re.sub(r"ताना[\s\-]*बाना", "tana bana", text)
+    # Regional Hindi/Gujarati-accented "be" (= 2) when used directly before an Indian scale/unit.
+    text = re.sub(
+        r"\bbe(?=\s+(?:sau|hajar|hazar|lakh|crore|karod|arab|million|billion|hafte|hafta|din|mahine|mahina|"
+        r"pieces?|pcs?|sarees?|rupees?|rupaye|सौ|हजार|हज़ार|लाख|करोड़|पीस|हफ्ते|दिन|रुपये|रुपए|रूपये|रूपए)\b)",
+        "2",
+        text,
+        flags=re.I,
+    )
     for phrase, replacement in DEVANAGARI_PHRASES:
         if phrase in text:
             text = text.replace(phrase, f" {replacement} ")
@@ -463,29 +534,7 @@ def _normalize_spoken_numbers(text: str) -> str:
         lambda m: f"{float(m.group(1)) + 0.5:g}",
         joined,
     )
-    scaled = _apply_scale_words(joined)
-    # Any leftover standalone scale word (e.g. "हजार रुपए सौ पीस" -> "1000 ... 100 ...") becomes its unit value.
-    final_tokens = [
-        _STANDALONE_SCALES.get(t.strip(".,!?;:।\"'()[]").lower(), t)
-        for t in scaled.split()
-    ]
-    folded = " ".join(final_tokens)
-    # Combine descending adjacent scale amounts like "दो हजार पांच सौ" ("2000 500" -> "2500")
-    # unless the trailing 100-multiple is directly counting a quantity unit ("पांच हजार सौ पीस").
-    _qty_guard = r"(?!\s*(?:pieces?|pcs?|units?|sarees?|meters?|metres?|sets?|पीस|नग|साड़|मीटर|सेट))"
-    folded = re.sub(
-        rf"\b([1-9]\d*00000)\s+([1-9]\d?000)\b{_qty_guard}",
-        lambda m: str(int(m.group(1)) + int(m.group(2))),
-        folded,
-        flags=re.I,
-    )
-    folded = re.sub(
-        rf"\b([1-9]\d*000)\s+([1-9]00)\b{_qty_guard}",
-        lambda m: str(int(m.group(1)) + int(m.group(2))),
-        folded,
-        flags=re.I,
-    )
-    return folded
+    return _apply_scale_words(joined, expand_standalone=True)
 
 
 def _apply_trade_glossary(text: str) -> Tuple[str, List[str]]:

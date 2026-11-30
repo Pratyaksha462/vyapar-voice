@@ -133,9 +133,9 @@ VOICE_MAP = {
 
 # Lightweight per-IP sliding-window rate limits to protect /api/tts and optional OpenAI calls.
 RATE_LIMITS: Dict[str, Tuple[int, int]] = {
-    "tts": (int(os.getenv("RATE_LIMIT_TTS", "30")), 60),
-    "llm": (int(os.getenv("RATE_LIMIT_LLM", "20")), 60),
-    "general": (int(os.getenv("RATE_LIMIT_GENERAL", "60")), 60),
+    "tts": (int(os.getenv("RATE_LIMIT_TTS", "120")), 60),
+    "llm": (int(os.getenv("RATE_LIMIT_LLM", "100")), 60),
+    "general": (int(os.getenv("RATE_LIMIT_GENERAL", "240")), 60),
 }
 _rate_buckets: Dict[Tuple[str, str], Deque[float]] = defaultdict(deque)
 _last_rate_prune = 0.0

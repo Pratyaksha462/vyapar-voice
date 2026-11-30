@@ -3,6 +3,7 @@ import os
 import sqlite3
 import time
 from collections import defaultdict, deque
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Deque, Dict, List, Literal, Optional, Tuple
@@ -27,7 +28,14 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = BASE_DIR / "static"
 DB_PATH = Path(os.getenv("DB_PATH", "/app/data/vyapar_voice.db"))
 
-app = FastAPI(title="Vyapar-Voice Prototype", version="1.0.0")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    init_db()
+    yield
+
+
+app = FastAPI(title="Vyapar-Voice Prototype", version="1.0.0", lifespan=lifespan)
 
 
 def init_db() -> None:
@@ -65,9 +73,6 @@ def init_db() -> None:
         conn.commit()
 
 
-@app.on_event("startup")
-def on_startup() -> None:
-    init_db()
 
 
 class DraftRequest(BaseModel):

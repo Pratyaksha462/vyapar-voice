@@ -9,14 +9,13 @@ Built for the **Scaler x Wispr Flow** hackathon. Installable PWA · Mobile-first
 ## 🚀 Quick Start (3 steps, **no secret keys required**)
 
 ```bash
-git clone https://github.com/<your-username>/vyapar-voice.git   # 1. clone
+git clone https://github.com/Pratyaksha462/vyapar-voice.git   # 1. clone
 cd vyapar-voice
-docker compose up --build                                       # 2. run
+docker compose up --build                                     # 2. run
 # 3. open http://localhost:8000
 ```
 
 > ✅ **No API keys, accounts, or `.env` file needed.** The app ships with a built-in Zero-Key Local Engine.
-> Port 8000 busy? Run `HOST_PORT=8080 docker compose up --build` and open `http://localhost:8080`.
 
 ---
 
@@ -109,7 +108,7 @@ vyapar-voice/
 
 ## 🩺 Troubleshooting
 
-- **`localhost:8000` shows a different app / error:** something else already uses port 8000. Use `HOST_PORT=8080 docker compose up --build`.
+- **`localhost:8000` shows a different app / error:** something else already uses port 8000. Stop that service or change `"8000:8000"` in `docker-compose.yml`.
 - **No neural voice, only a robotic one:** `edge-tts` needs internet. Offline, the app deliberately falls back to the browser's built-in voice.
 - **Neural voice missing on a restricted network** (office/college Wi-Fi or a VPN that intercepts HTTPS): `edge-tts` can't reach its speech service there, so the app falls back to the browser's built-in voice. Try a home network or phone hotspot to hear the Indian neural voices.
 - **Mic button does nothing:** use Chrome, allow microphone access, and open the app via `localhost` or HTTPS. Quick Test buttons work without any mic.

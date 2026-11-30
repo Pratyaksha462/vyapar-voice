@@ -806,7 +806,7 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
     stance: Optional[str] = None
     if any(k in lower for k in ("bank", "बैंक", "upi", "यूपीआई", "account", "खाता", "gpay", "phonepe", "payment details")):
         stance = "payment_details"
-    elif any(k in lower for k in ("kam se kam", "कम से कम", "कम तै कम", "कमीत कमी", "is se kam", "इससे कम", "या तै कम", "यापेक्षा कमी", "final price", "फाइनल", "last price", "discount", "डिस्काउंट", "nahi hoga", "नहीं होगा", "nahi chalega", "नहीं चलेगा", "कोनी होवै", "नाही जमणार", "best price")):
+    elif any(k in lower for k in ("kam se kam", "कम से कम", "कम तै कम", "कमीत कमी", "is se kam", "इससे कम", "से कम नहीं", "से कम नही", "कम नहीं होगा", "कम नही होगा", "या तै कम", "यापेक्षा कमी", "final price", "फाइनल", "last price", "discount", "डिस्काउंट", "nahi hoga", "नहीं होगा", "नही होगा", "nahi chalega", "नहीं चलेगा", "नही चलेगा", "कोनी होवै", "नाही जमणार", "best price")):
         stance = "counter"
     elif any(k in lower for k in ("manzoor", "मंजूर", "मंज़ूर", "मंजूर आहे", "मंज़ूर सै", "ok deal", "order confirm", "ऑर्डर पक्का", "हम तैयार हैं", "तैयार हैं", "तयार आहे", "तैयार सूं", "पक्का है", "सही है", "बरोबर आहे", "ठीक सै", "deal ok", "accept")):
         stance = "accept"

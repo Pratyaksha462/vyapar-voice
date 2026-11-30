@@ -261,13 +261,35 @@ class TestVoiceEditsAndBuyerNegotiation(unittest.TestCase):
 
         counter = _run(
             translate_buyer_message(
-                "Price is a bit high. Can you do ₹1200 per piece if we order 100 pieces with delivery in 10 days?",
+                "Price is a bit high. Can you do ₹3,500 per piece if we order 100 pieces with delivery in 10 days?",
                 "hr",
             )
         )
         self.assertEqual(counter["buyer_intent"], "counter_offer")
-        self.assertEqual(counter["buyer_entities"]["price"], "₹1200")
+        self.assertEqual(counter["buyer_entities"]["price"], "₹3500")
         self.assertFalse(re.search(r"[A-Za-z]", counter["translated_text"]))
+
+        firm_hi = _run(
+            generate_b2b_draft(
+                "कम से कम 3800 रुपये लगेगा, इससे कम नहीं होगा",
+                "hi",
+                buyer_context=counter["buyer_entities"],
+            )
+        )
+        self.assertEqual(firm_hi["entities"]["stance"], "counter")
+        self.assertEqual(firm_hi["entities"]["price"], "₹3800")
+        self.assertEqual(firm_hi["entities"]["quantity"], "100 pieces")
+
+        firm_hi_alt = _run(
+            generate_b2b_draft(
+                "4000 रुपये से कम नहीं होगा",
+                "hi",
+                buyer_context=counter["buyer_entities"],
+            )
+        )
+        self.assertEqual(firm_hi_alt["entities"]["stance"], "counter")
+        self.assertEqual(firm_hi_alt["entities"]["price"], "₹4000")
+        self.assertEqual(firm_hi_alt["entities"]["quantity"], "100 pieces")
 
         acc = _run(
             translate_buyer_message(

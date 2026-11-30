@@ -249,5 +249,49 @@ class TestVoiceEditsAndBuyerNegotiation(unittest.TestCase):
         self.assertEqual(reply["entities"]["price"], "$12")
 
 
+class TestHeadlineRiskReadback(unittest.TestCase):
+    def test_fifty_vs_fifteen_survives_readback_in_all_languages(self):
+        for lang in SUPPORTED_LANGS:
+            fifty = _run(generate_b2b_draft("silk saree fifty pieces 10 dollars 2 weeks", lang))
+            fifteen = _run(generate_b2b_draft("silk saree fifteen pieces 10 dollars 2 weeks", lang))
+
+            self.assertEqual(fifty["entities"]["quantity"], "50 pieces")
+            self.assertEqual(fifteen["entities"]["quantity"], "15 pieces")
+            self.assertIn("50", fifty["local_readback"])
+            self.assertNotIn("15", fifty["local_readback"])
+            self.assertIn("15", fifteen["local_readback"])
+            self.assertNotIn("50", fifteen["local_readback"])
+
+    def test_rupees_vs_dollars_survives_readback_in_all_languages(self):
+        for lang in SUPPORTED_LANGS:
+            inr = _run(generate_b2b_draft("silk saree 50 pieces 1500 rupees 2 weeks", lang))
+            usd = _run(generate_b2b_draft("silk saree 50 pieces 1500 dollars 2 weeks", lang))
+
+            self.assertEqual(inr["entities"]["price"], "₹1500")
+            self.assertEqual(usd["entities"]["price"], "$1500")
+            self.assertNotEqual(inr["local_readback"], usd["local_readback"])
+            self.assertIn("1500", inr["local_readback"])
+            self.assertIn("1500", usd["local_readback"])
+            if lang in ("hi", "mr", "hr"):
+                self.assertIn("रुपये", inr["local_readback"])
+                self.assertNotIn("डॉलर", inr["local_readback"])
+                self.assertIn("डॉलर", usd["local_readback"])
+                self.assertNotIn("रुपये", usd["local_readback"])
+            else:
+                self.assertIn("રૂપિયા", inr["local_readback"])
+                self.assertNotIn("ડૉલર", inr["local_readback"])
+                self.assertIn("ડૉલર", usd["local_readback"])
+                self.assertNotIn("રૂપિયા", usd["local_readback"])
+
+    def test_missing_lead_time_triggers_double_check_warning(self):
+        res = _run(generate_b2b_draft("fifteen pieces twelve dollars", "hi"))
+        self.assertFalse(res["needs_clarification"])
+        self.assertEqual(res["entities"]["quantity"], "15 pieces")
+        self.assertEqual(res["entities"]["price"], "$12")
+        self.assertIsNone(res["entities"]["timeline"])
+        self.assertIsNotNone(res["confidence_warning"])
+        self.assertIn("lead time", res["confidence_warning"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -75,6 +75,39 @@ class TestAPIPrivacyAndRateLimiting(unittest.TestCase):
         finally:
             main_mod.RATE_LIMITS["llm"] = old_limit
 
+    def test_rate_limiter_uses_proxy_appended_ip_and_prunes_stale_buckets(self):
+        old_limit = main_mod.RATE_LIMITS["llm"]
+        main_mod.RATE_LIMITS["llm"] = (2, 60)
+        try:
+            # Spoofing the first X-Forwarded-For entry must not bypass the proxy-appended IP (9.9.9.9)
+            r1 = self.client.post(
+                "/api/translate-buyer",
+                headers={"X-Forwarded-For": "1.1.1.1, 9.9.9.9"},
+                json={"message": "What is your MOQ for 50 pieces?", "lang": "hi"},
+            )
+            r2 = self.client.post(
+                "/api/translate-buyer",
+                headers={"X-Forwarded-For": "2.2.2.2, 9.9.9.9"},
+                json={"message": "What is your MOQ for 50 pieces?", "lang": "hi"},
+            )
+            r3 = self.client.post(
+                "/api/translate-buyer",
+                headers={"X-Forwarded-For": "3.3.3.3, 9.9.9.9"},
+                json={"message": "What is your MOQ for 50 pieces?", "lang": "hi"},
+            )
+            self.assertEqual(r1.status_code, 200)
+            self.assertEqual(r2.status_code, 200)
+            self.assertEqual(r3.status_code, 429)
+
+            # Expired buckets must be cleared during pruning
+            from collections import deque
+            main_mod._rate_buckets[("llm", "stale-ip")] = deque([0.0])
+            main_mod._last_rate_prune = 0.0
+            main_mod._prune_rate_buckets(10_000.0)
+            self.assertNotIn(("llm", "stale-ip"), main_mod._rate_buckets)
+        finally:
+            main_mod.RATE_LIMITS["llm"] = old_limit
+
 
 if __name__ == "__main__":
     unittest.main()

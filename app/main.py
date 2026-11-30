@@ -133,13 +133,32 @@ RATE_LIMITS: Dict[str, Tuple[int, int]] = {
     "general": (int(os.getenv("RATE_LIMIT_GENERAL", "60")), 60),
 }
 _rate_buckets: Dict[Tuple[str, str], Deque[float]] = defaultdict(deque)
+_last_rate_prune = 0.0
 
 
 def _client_ip(request: Request) -> str:
-    forwarded = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
-    if forwarded:
-        return forwarded
+    # Reverse proxies (Render / Cloudflare) append the true connecting IP at the end of
+    # X-Forwarded-For; trusting the first entry lets a client spoof it to dodge limits.
+    parts = [p.strip() for p in (request.headers.get("x-forwarded-for") or "").split(",") if p.strip()]
+    if parts:
+        return parts[-1]
     return request.client.host if request.client else "unknown"
+
+
+def _prune_rate_buckets(now: float) -> None:
+    global _last_rate_prune
+    if now - _last_rate_prune < 60 and len(_rate_buckets) <= 256:
+        return
+    _last_rate_prune = now
+    for key in list(_rate_buckets.keys()):
+        bucket_name = key[0]
+        _, window = RATE_LIMITS[bucket_name]
+        q = _rate_buckets[key]
+        cutoff = now - window
+        while q and q[0] <= cutoff:
+            q.popleft()
+        if not q:
+            del _rate_buckets[key]
 
 
 def _enforce_rate_limit(request: Request, bucket: str) -> None:
@@ -147,6 +166,7 @@ def _enforce_rate_limit(request: Request, bucket: str) -> None:
     if limit <= 0:
         return
     now = time.monotonic()
+    _prune_rate_buckets(now)
     key = (bucket, _client_ip(request))
     q = _rate_buckets[key]
     cutoff = now - window

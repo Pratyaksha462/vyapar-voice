@@ -29,7 +29,7 @@ const LANGS = {
     tts: "hi-IN",
     ready: "Ready. Speak in Haryanvi, Hindi, or Hinglish.",
     replay: "🔊 हरियाणवी म सुणो",
-    readbackTitle: "Audio Read-Back (Haryanvi Verification):",
+    readbackTitle: "Audio Read-Back (Haryanvi-aware Hindi Verification):",
     sayConfirm: "Say 'हाँ, ठीक सै' or Tap Confirm",
     noise: "घणा शोर हो रह्या सै, माइक के धोरै आकै दोबारा बोलो।",
     thanks: "धन्यवाद। संदेश व्हाट्सऐप पै भेजण खातर तैयार सै।",

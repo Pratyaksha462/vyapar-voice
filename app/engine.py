@@ -249,7 +249,7 @@ LANG_PACKS: Dict[str, Dict[str, Any]] = {
         "specs": {"Metallic zari thread": "जरीचा धागा", "Warp and weft construction": "ताना-बाना विणकाम"},
     },
     "hr": {
-        "name": "Haryanvi",
+        "name": "Haryanvi-aware Hindi",
         "script": "Devanagari",
         "intro": "मैंनैं थारे ग्राहक खातर यो संदेश बणाया सै: {joined}। ",
         "sep": "। ",
@@ -978,15 +978,23 @@ def _compose_from_entities(
 
     english_draft = "\n".join(lines)
 
+    missing = []
+    if not quantity:
+        missing.append("quantity")
+    if not price:
+        missing.append("price")
+    if not timeline:
+        missing.append("lead time")
+
     confidence_warning = None
-    if not price or not quantity:
-        missing = []
-        if not quantity:
-            missing.append("quantity")
-        if not price:
-            missing.append("price")
+    if missing:
+        joined = (
+            missing[0]
+            if len(missing) == 1
+            else f"{', '.join(missing[:-1])} and {missing[-1]}"
+        )
         confidence_warning = (
-            f"Double-check needed: {' and '.join(missing)} not clearly detected. "
+            f"Double-check needed: {joined} not clearly detected. "
             "You can add it using 'Edit by Voice'."
         )
 

@@ -1,6 +1,6 @@
 # 🎙️ Vyapar-Voice
 
-**A voice-in, voice-out B2B assistant that lets low-literacy Indian artisans speak in Hindi, Marathi, Haryanvi, or Gujarati and send a polished English quote to global buyers, after hearing every price and deadline read back in their own language.**
+**A voice-in, voice-out B2B assistant that lets low-literacy Indian artisans speak in Hindi, Marathi, Haryanvi-aware Hindi, or Gujarati and send a polished English quote to global buyers, after hearing every price and deadline read back in their own language.**
 
 Built for the **Scaler x Wispr Flow** hackathon (with specs, prompts, and workflows dictated using **Wispr Flow**). Installable PWA · Mobile-first · **Works with zero API keys.**
 
@@ -37,7 +37,7 @@ Use **Chrome** (the mic uses the browser's Web Speech API). No microphone? Steps
 | 8 | 🎤 *(mic needed)* Tap the big mic and speak Hindi/Hinglish (even with pauses, e.g. *"सिल्क साड़ी 25 है और उसका रेट 25000 है"*) | Live interim + final transcript streams on screen; auto-submits after a 3.5s pause (or tap the mic to send immediately) → draft → Hindi read-back; say *"haan, theek hai"* to confirm |
 | 9 | Tap **Trade Jargon (2 Kodi Zari)** (or type `Banarasi saree zari tana bana 2 kodi 20 dollars three weeks`) | Trade jargon is converted and a green badge above the English draft shows e.g. **Trade Glossary: 2 kodi → 40 pieces • zari → metallic zari thread**. Also understood: `darjan` (×12), `peti`, `gaj`, `thaan`, `tana bana` |
 | 10 | Tap **Unclear Slang Test** (or type gibberish like `arre bhai woh wala maal chahiye`) | **No made-up quote.** The app asks, spoken in the selected language (Hindi: *"मुझे आपका पूरा संदेश समझ नहीं आया…"*), for product, quantity and price again. An existing draft is kept untouched |
-| 11 | Switch to **MR**, **HR**, or **GU**, then tap **Trade Jargon** | Same quote, read back in Marathi (*"मी तुमच्या ग्राहकासाठी हा संदेश तयार केला आहे…"*), Haryanvi (*"मैंनैं थारे ग्राहक खातर यो संदेश बणाया सै…"*), or Gujarati (*"તમારા ગ્રાહક માટે સંદેશ તૈયાર છે…"*). The written quote stays in English |
+| 11 | Switch to **MR**, **HR**, or **GU**, then tap **Trade Jargon** | Same quote, read back in Marathi (*"मी तुमच्या ग्राहकासाठी हा संदेश तयार केला आहे…"*), Haryanvi-aware Hindi (*"मैंनैं थारे ग्राहक खातर यो संदेश बणाया सै…"*), or Gujarati (*"તમારા ગ્રાહક માટે સંદેશ તૈયાર છે…"*). The written quote stays in English |
 | 12 | Scroll to **Recent Quotes** and tap any past quote | Shows only quotes created on **your device** (`X-Device-Id` scoped). Tapping one reloads it into the draft card to replay or **✏️ Edit by Voice** |
 
 Also try a draft with no price (e.g. type `silk saree 2 weeks` in the manual box). A **"Double-check needed"** warning appears instead of guessing.
@@ -73,9 +73,9 @@ flowchart LR
 |-------|------|-------|
 | API | **FastAPI** | `/api/translate-buyer`, `/api/draft`, `/api/edit`, `/api/readback`, `/api/confirm`, `/api/history` (last 8 quotes, **scoped per device** via `X-Device-Id`), `/api/tts`, `/api/status` (optional `lang`: `hi` default, `mr`, `hr`, `gu`), plus per-IP sliding-window rate limiting (`30/min` TTS, `20/min` draft/translate) |
 | Storage | **SQLite** | Draft/edit/confirmation history logged in a Docker volume (`vyapar_data`) and isolated per `X-Device-Id` |
-| Understanding | **Zero-Key Local Parser** | Handles spoken numbers (*do, das, pachas…*), native digits & Indian commas (`25,000`), implicit rate/quantity phrasing (`रेट`, `कीमत`, `दाम`, `भाव`, `दर`, `10000 की 5 साड़ियां`), ₹/$ pricing, MOQ, lead times and trade jargon, with no network or key needed across Hindi, Marathi, Haryanvi, and Gujarati |
-| Voice out | **edge-tts** Indian neural voices | Hindi & Haryanvi `hi-IN-SwaraNeural`, Marathi `mr-IN-AarohiNeural`, Gujarati `gu-IN-DhwaniNeural`, English `en-IN-NeerjaNeural`; auto-falls back to the browser's voice if offline |
-| Voice in | Browser **Web Speech API** (`hi-IN` / `mr-IN` / `gu-IN`, follows the language pills) | Continuous listening with live interim transcript, 3.5s silence auto-submit timer, zero keys, plus live ambient-noise meter (Web Audio) |
+| Understanding | **Zero-Key Local Parser** | Handles spoken numbers (*do, das, pachas…*), native digits & Indian commas (`25,000`), implicit rate/quantity phrasing (`रेट`, `कीमत`, `दाम`, `भाव`, `दर`, `10000 की 5 साड़ियां`), ₹/$ pricing, MOQ, lead times and trade jargon, with no network or key needed across Hindi, Marathi, Haryanvi-aware Hindi, and Gujarati |
+| Voice out | **edge-tts** Indian neural voices | Hindi & Haryanvi-aware Hindi `hi-IN-SwaraNeural`, Marathi `mr-IN-AarohiNeural`, Gujarati `gu-IN-DhwaniNeural`, English `en-IN-NeerjaNeural`; auto-falls back to the browser's voice if offline |
+| Voice in | Browser **Web Speech API** (`hi-IN` for HI/HR, `mr-IN` for MR, `gu-IN` for GU) | Continuous listening with live interim transcript, 3.5s silence auto-submit timer, half-duplex mic/speaker lock, zero keys, plus live ambient-noise meter (Web Audio) |
 | Optional LLM | **OpenAI Live Mode** | Set `OPENAI_API_KEY` (see `.env.example`); silently falls back to the local engine on any error |
 | Client | Mobile-first **PWA** | Manifest + service worker, 44px+ tap targets, no build step |
 
@@ -99,24 +99,24 @@ The header badge switches from *"Running Local Zero-Key Engine"* to *"Live LLM M
 python3 -m unittest discover -s tests -v
 ```
 
-`tests/test_engine.py` verifies trade glossary conversions (`2 kodi → 40 pieces`, `zari`, `tana bana`), slang & `[inaudible]` refusal, missing-price double-check warnings, ₹ vs. $ distinction, Devanagari/Marathi/Haryanvi/Gujarati parsing, voice edits, and multi-turn buyer negotiation. `tests/test_api.py` (when `fastapi` is installed, e.g. inside Docker) verifies per-device history isolation and `429` rate limiting.
+`tests/test_engine.py` verifies trade glossary conversions (`2 kodi → 40 pieces`, `zari`, `tana bana`), slang & `[inaudible]` refusal, missing price/lead-time double-check warnings, `"50 pieces"` vs. `"15 pieces"` and `₹` vs. `$` read-back survival, Devanagari/Marathi/Haryanvi/Gujarati parsing, voice edits, and multi-turn buyer negotiation. `tests/test_api.py` (when `fastapi` is installed, e.g. inside Docker) verifies per-device history isolation, proxy-safe `X-Forwarded-For` rate limiting, and stale bucket cleanup.
 
 ## 🗂️ Project layout
 
 ```
 vyapar-voice/
-├── docker-compose.yml     # one service + SQLite volume
+├── docker-compose.yml        # one service + SQLite volume
 ├── Dockerfile
 ├── requirements.txt
-├── LICENSE                # MIT License
+├── LICENSE                   # MIT License
 ├── app/
-│   ├── engine.py          # Zero-Key parser, buyer reader & optional OpenAI client
-│   └── main.py            # FastAPI routes, per-device SQLite, rate limiting, /api/tts
-├── static/                # PWA: index.html, styles.css, app.js, manifest.json, sw.js, icons/
-└── tests/                 # Unit & API tests (unittest)
+│   ├── engine.py             # Zero-Key parser, buyer reader & optional OpenAI client
+│   └── main.py               # FastAPI routes, per-device SQLite, rate limiting, /api/tts
+├── static/                   # PWA: index.html, styles.css, app.js, manifest.json, sw.js, icons/
+└── tests/                    # Unit & API tests (unittest)
 ```
 
-> 🗣️ **Language review note:** Hindi, Marathi, and Haryanvi read-back templates were authored and reviewed by the team; Gujarati templates are included for prototype coverage and should be reviewed by a native speaker before production use.
+> 🗣️ **Language review note:** Hindi, Marathi, and Haryanvi-aware Hindi read-back templates were authored and reviewed by the team (with Haryanvi-aware Hindi using `hi-IN` recognition and `hi-IN-SwaraNeural` TTS); Gujarati templates are included for prototype coverage and should be reviewed by a native speaker before production use.
 
 ## 🩺 Troubleshooting
 

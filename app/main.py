@@ -65,6 +65,7 @@ def on_startup() -> None:
 class DraftRequest(BaseModel):
     transcript: str = Field(..., min_length=2)
     lang: str = "hi"  # "hi" | "ta" | "gu"; anything else falls back to "hi"
+    buyer_context: Optional[Dict[str, Any]] = None
 
 
 class EditRequest(BaseModel):
@@ -186,7 +187,7 @@ async def create_draft(req: DraftRequest) -> Dict[str, Any]:
     if not transcript:
         raise HTTPException(status_code=400, detail="Empty transcript")
 
-    result = await generate_b2b_draft(transcript, req.lang)
+    result = await generate_b2b_draft(transcript, req.lang, buyer_context=req.buyer_context)
 
     # A clarification request is not a quote: don't store it as a draft.
     result["draft_id"] = None if result["needs_clarification"] else _save_draft(transcript, result)

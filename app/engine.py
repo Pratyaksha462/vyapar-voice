@@ -528,8 +528,15 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
     if "warp and weft" in lower:
         specs.append("Warp and weft construction")
 
-    # Tone detection
+    # Tone & negotiation stance detection
     polite = any(w in lower for w in ["polite", "formal", "respect", "warm", "namaste", "please"])
+    stance: Optional[str] = None
+    if any(k in lower for k in ("bank", "बैंक", "upi", "यूपीआई", "account", "खाता", "gpay", "phonepe", "payment details")):
+        stance = "payment_details"
+    elif any(k in lower for k in ("kam se kam", "कम से कम", "is se kam", "इससे कम", "final price", "फाइनल", "last price", "discount", "डिस्काउंट", "nahi hoga", "नहीं होगा", "nahi chalega", "नहीं चलेगा", "best price")):
+        stance = "counter"
+    elif any(k in lower for k in ("manzoor", "मंजूर", "मंज़ूर", "ok deal", "order confirm", "ऑर्डर पक्का", "हम तैयार हैं", "तैयार हैं", "पक्का है", "सही है", "deal ok", "accept")):
+        stance = "accept"
 
     return {
         "product": product,
@@ -541,6 +548,7 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
         "timeline_hindi": timeline_hindi,
         "specs": specs,
         "polite": polite,
+        "stance": stance,
     }
 
 
@@ -556,6 +564,7 @@ def _with_defaults(entities: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         "timeline_hindi": None,
         "specs": [],
         "polite": False,
+        "stance": None,
     }
     base.update({k: v for k, v in (entities or {}).items() if k in base})
     if not isinstance(base["specs"], list):
@@ -579,6 +588,8 @@ def _merge_entities(previous: Dict[str, Any], new: Dict[str, Any]) -> Dict[str, 
     merged["specs"] = list(dict.fromkeys(merged["specs"] + new["specs"]))
     if new["polite"]:
         merged["polite"] = True
+    if new.get("stance"):
+        merged["stance"] = new["stance"]
     return merged
 
 
@@ -594,9 +605,19 @@ def _has_commercial_entities(entities: Dict[str, Any]) -> bool:
     )
 
 
-def _needs_clarification(entities: Dict[str, Any], processed_text: str, is_edit: bool = False) -> bool:
+def _needs_clarification(
+    entities: Dict[str, Any],
+    processed_text: str,
+    is_edit: bool = False,
+    buyer_context: Optional[Dict[str, Any]] = None,
+) -> bool:
     """True when we must NOT draft a quote and should ask the artisan to repeat."""
-    recognized = _has_commercial_entities(entities) or (is_edit and entities["polite"])
+    has_ctx = bool(buyer_context and _has_commercial_entities(_with_defaults(buyer_context)))
+    recognized = (
+        _has_commercial_entities(entities)
+        or (is_edit and entities["polite"])
+        or (has_ctx and bool(entities.get("stance")))
+    )
     if not recognized:
         return True
     # An explicit "unclear" flag with nothing solid (no quantity, no price) to hold on to.
@@ -725,12 +746,18 @@ def _compose_from_entities(
     timeline = entities["timeline"]
     specs = entities["specs"]
     polite = entities["polite"]
+    stance = entities.get("stance")
 
-    greeting = (
-        "Dear Sir/Madam,\n\nThank you very much for reaching out and showing interest in our craft."
-        if polite
-        else "Hello,\n\nThank you for your inquiry regarding our work."
-    )
+    if stance == "accept":
+        greeting = "Hello,\n\nThank you for confirming. We are pleased to accept these terms and proceed with your order."
+    elif stance == "counter":
+        greeting = "Hello,\n\nThank you for your offer. Considering the handcrafted work involved, here is the best quote we can offer:"
+    elif stance == "payment_details":
+        greeting = "Hello,\n\nThank you for confirming the order and sharing your address. Please find our order summary below — we are ready to share our bank/UPI payment details:"
+    elif polite:
+        greeting = "Dear Sir/Madam,\n\nThank you very much for reaching out and showing interest in our craft."
+    else:
+        greeting = "Hello,\n\nThank you for your inquiry regarding our work."
 
     lines = [greeting]
     details = []
@@ -760,11 +787,16 @@ def _compose_from_entities(
     else:
         lines.append(f"\nRegarding your message: {raw_transcript.strip()}")
 
-    closing = (
-        "\nWe would be honoured to work with you. Please let us know if you would like to confirm the order or request samples.\n\nWarm regards"
-        if polite
-        else "\nPlease let us know how you would like to proceed or if you need any further details.\n\nBest regards"
-    )
+    if stance == "accept":
+        closing = "\nPlease share your shipping details if not already sent so we can start production right away.\n\nWarm regards"
+    elif stance == "counter":
+        closing = "\nPlease let us know if these revised terms work for you so we can begin right away.\n\nBest regards"
+    elif stance == "payment_details":
+        closing = "\nKindly confirm once you receive our payment details so we can begin processing your order.\n\nWarm regards"
+    elif polite:
+        closing = "\nWe would be honoured to work with you. Please let us know if you would like to confirm the order or request samples.\n\nWarm regards"
+    else:
+        closing = "\nPlease let us know how you would like to proceed or if you need any further details.\n\nBest regards"
     lines.append(closing)
 
     english_draft = "\n".join(lines)
@@ -900,14 +932,43 @@ def _finalize_llm_result(
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
-async def generate_b2b_draft(transcript: str, lang: str = DEFAULT_LANG) -> Dict[str, Any]:
+def _apply_buyer_context(entities: Dict[str, Any], buyer_context: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Inherit product/quantity (and agreed terms on acceptance) from the active buyer inquiry."""
+    if not buyer_context:
+        return entities
+    ctx = _with_defaults(buyer_context)
+    merged = dict(entities)
+    if merged["product"] == DEFAULT_PRODUCT and ctx["product"] != DEFAULT_PRODUCT:
+        merged["product"] = ctx["product"]
+    if not merged["specs"] and ctx["specs"]:
+        merged["specs"] = list(ctx["specs"])
+    if not merged["quantity"] and ctx["quantity"]:
+        merged["quantity"] = ctx["quantity"]
+    if merged.get("stance") == "accept":
+        if not merged["price"] and ctx["price"]:
+            merged["price"] = ctx["price"]
+            merged["currency_symbol"] = ctx["currency_symbol"]
+            merged["currency_spoken"] = ctx["currency_spoken"]
+        if not merged["timeline"] and ctx["timeline"]:
+            merged["timeline"] = ctx["timeline"]
+            merged["timeline_hindi"] = ctx["timeline_hindi"]
+    return merged
+
+
+async def generate_b2b_draft(
+    transcript: str,
+    lang: str = DEFAULT_LANG,
+    buyer_context: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     lang = _normalize_lang(lang)
     processed, applied = _preprocess_transcript(transcript)
     entities = _extract_entities(processed)
 
     # Gate first: never spend an LLM call (or risk a hallucinated quote) on unclear input.
-    if _needs_clarification(entities, processed):
+    if _needs_clarification(entities, processed, buyer_context=buyer_context):
         return _clarification_result(entities, applied, _active_mode(), lang)
+
+    entities = _apply_buyer_context(entities, buyer_context)
 
     llm_data = await _call_openai_llm(processed, applied, lang)
     if llm_data is not None:
@@ -946,7 +1007,12 @@ _BUYER_PACKS: Dict[str, Dict[str, Any]] = {
     "hi": {
         "prefix": "ग्राहक ने इंग्लिश में पूछा है: ",
         "prefix_agreed": "ग्राहक ऑर्डर के लिए तैयार हैं: ",
+        "prefix_counter": "ग्राहक मोलभाव कर रहे हैं: ",
         "agreed_only": "उन्होंने ऑर्डर पक्का कर दिया है",
+        "price_too_high": "उन्हें कीमत ज़्यादा लग रही है",
+        "propose_price": "वे {amount} का प्रस्ताव रख रहे हैं",
+        "faster_delivery": "वे जल्दी डिलीवरी चाहते हैं",
+        "pt_counter": "स्थिति: ग्राहक मोलभाव / नया प्रस्ताव दे रहे हैं",
         "pay_total": "वे सभी पीस के लिए कुल {amount} देने को तैयार हैं",
         "pay_order": "वे {amount} का भुगतान करने को तैयार हैं",
         "at_price_agreed": "वे {amount} की कीमत पर खरीदने को तैयार हैं",
@@ -986,7 +1052,12 @@ _BUYER_PACKS: Dict[str, Dict[str, Any]] = {
     "ta": {
         "prefix": "வாடிக்கையாளர் ஆங்கிலத்தில் கேட்டுள்ளார்: ",
         "prefix_agreed": "வாடிக்கையாளர் ஆர்டருக்குத் தயாராக உள்ளார்: ",
+        "prefix_counter": "வாடிக்கையாளர் விலை பேசுகிறார்: ",
         "agreed_only": "அவர்கள் ஆர்டரை உறுதி செய்துள்ளார்கள்",
+        "price_too_high": "அவர்களுக்கு விலை அதிகமாகத் தெரிகிறது",
+        "propose_price": "அவர்கள் {amount} விலைக்குக் கேட்கிறார்கள்",
+        "faster_delivery": "அவர்கள் விரைவான டெலிவரி கேட்கிறார்கள்",
+        "pt_counter": "நிலை: வாடிக்கையாளர் விலை பேசுகிறார்",
         "pay_total": "அனைத்து பீஸ்களுக்கும் சேர்த்து {amount} செலுத்தத் தயாராக உள்ளார்கள்",
         "pay_order": "அவர்கள் {amount} செலுத்தத் தயாராக உள்ளார்கள்",
         "at_price_agreed": "அவர்கள் {amount} விலையில் வாங்கத் தயாராக உள்ளார்கள்",
@@ -1026,7 +1097,12 @@ _BUYER_PACKS: Dict[str, Dict[str, Any]] = {
     "gu": {
         "prefix": "ગ્રાહકે અંગ્રેજીમાં પૂછ્યું છે: ",
         "prefix_agreed": "ગ્રાહક ઓર્ડર માટે તૈયાર છે: ",
+        "prefix_counter": "ગ્રાહક ભાવતાલ કરી રહ્યા છે: ",
         "agreed_only": "તેમણે ઓર્ડર પાક્કો કરી દીધો છે",
+        "price_too_high": "તેમને કિંમત વધારે લાગે છે",
+        "propose_price": "તેઓ {amount} નો પ્રસ્તાવ મૂકે છે",
+        "faster_delivery": "તેઓ વહેલી ડિલિવરી માંગે છે",
+        "pt_counter": "સ્થિતિ: ગ્રાહક ભાવતાલ / નવો પ્રસ્તાવ મૂકે છે",
         "pay_total": "તેઓ બધા પીસ માટે કુલ {amount} ચૂકવવા તૈયાર છે",
         "pay_order": "તેઓ {amount} ચૂકવવા તૈયાર છે",
         "at_price_agreed": "તેઓ {amount} ની કિંમતે ખરીદવા તૈયાર છે",
@@ -1114,7 +1190,18 @@ def _local_translate_buyer_message(message: str, lang: str) -> Dict[str, Any]:
 
     wants_sample = bool(re.search(r"\bsamples?\b", lower))
     sample_match = re.search(r"\b(\d+)\s*samples?\b", lower)
-    wants_discount = any(k in lower for k in ("discount", "lower price", "cheaper", "best price", "reduce"))
+    too_expensive = bool(re.search(r"\b(?:too\s+(?:expensive|high|much)|(?:a\s+)?bit\s+high|over\s+budget)\b", lower))
+    wants_faster = bool(re.search(r"\b(?:too\s+long|faster|earlier|sooner|less\s+time)\b", lower))
+    is_counter_offer = bool(
+        too_expensive
+        or wants_faster
+        or re.search(
+            r"\b(?:can\s+you\s+do|could\s+you\s+(?:do|reduce|lower)|how\s+about|instead\s+of|"
+            r"counter|reduce\s+to|lower\s+to|if\s+we\s+order)\b",
+            lower,
+        )
+    )
+    wants_discount = (not is_counter_offer) and any(k in lower for k in ("discount", "lower price", "cheaper", "best price", "reduce"))
     is_urgent = any(k in lower for k in ("urgent", "asap", "immediately", "rush"))
     asks_delivery = any(k in lower for k in ("delivery", "deliver", "ship", "shipping", "lead time"))
     asks_moq = any(k in lower for k in ("minimum order", "moq"))
@@ -1145,6 +1232,11 @@ def _local_translate_buyer_message(message: str, lang: str) -> Dict[str, Any]:
 
     if is_agreed:
         points.append(bp["pt_agreed"])
+    elif is_counter_offer:
+        points.append(bp["pt_counter"])
+
+    if too_expensive:
+        clauses.append(bp["price_too_high"])
 
     if product_local:
         clauses.append(bp["product"].format(product=product_local))
@@ -1160,11 +1252,18 @@ def _local_translate_buyer_message(message: str, lang: str) -> Dict[str, Any]:
             amount_local = f"{num} {pack['rupees']}"
         else:
             amount_local = num
-        clauses.append((bp["pay_total"] if is_total_order else bp["pay_order"]).format(amount=amount_local))
-        points.append((bp["pt_pay_total"] if is_total_order else bp["pt_pay_order"]).format(amount=amount_local))
+        if is_counter_offer and not is_agreed:
+            clauses.append(bp["propose_price"].format(amount=amount_local))
+            points.append(bp["pt_price"].format(amount=amount_local))
+        else:
+            clauses.append((bp["pay_total"] if is_total_order else bp["pay_order"]).format(amount=amount_local))
+            points.append((bp["pt_pay_total"] if is_total_order else bp["pt_pay_order"]).format(amount=amount_local))
     elif entities["price"]:
         price_local = _localize_price(entities["price"], pack)
-        clauses.append((bp["at_price_agreed"] if is_agreed else bp["at_price_quoted"]).format(amount=price_local))
+        if is_counter_offer and not is_agreed:
+            clauses.append(bp["propose_price"].format(amount=price_local))
+        else:
+            clauses.append((bp["at_price_agreed"] if is_agreed else bp["at_price_quoted"]).format(amount=price_local))
         points.append(bp["pt_price"].format(amount=price_local))
 
     if wants_sample:
@@ -1186,6 +1285,8 @@ def _local_translate_buyer_message(message: str, lang: str) -> Dict[str, Any]:
         time_local = _localize_timeline(entities["timeline"], pack)
         clauses.append(bp["timeline"].format(timeline=time_local))
         points.append(bp["pt_timeline"].format(timeline=time_local))
+    elif wants_faster:
+        clauses.append(bp["faster_delivery"])
 
     if is_urgent:
         clauses.append(bp["urgent"])
@@ -1200,7 +1301,7 @@ def _local_translate_buyer_message(message: str, lang: str) -> Dict[str, Any]:
         asks.append(bp["ask_moq"])
     if asks_price:
         asks.append(bp["ask_price_usd"] if wants_usd else bp["ask_price"])
-    if asks_delivery and not entities["timeline"] and not shared_address:
+    if asks_delivery and not entities["timeline"] and not shared_address and not wants_faster:
         asks.append(bp["ask_delivery"])
     if asks_details:
         asks.append(bp["ask_details"])
@@ -1213,13 +1314,15 @@ def _local_translate_buyer_message(message: str, lang: str) -> Dict[str, Any]:
     if not clauses and is_agreed:
         clauses.append(bp["agreed_only"])
 
-    prefix = bp["prefix_agreed"] if is_agreed else bp["prefix"]
+    prefix = bp["prefix_agreed"] if is_agreed else (bp["prefix_counter"] if is_counter_offer else bp["prefix"])
     body = _join_natural(clauses, bp["sep"], bp["and_word"]) if clauses else bp["fallback_body"]
     translated_text = f"{prefix}{body}{bp['reply_cta']}"
 
     return {
         "translated_text": translated_text,
         "buyer_summary_points": points,
+        "buyer_entities": entities,
+        "buyer_intent": "acceptance" if is_agreed else ("counter_offer" if is_counter_offer else "inquiry"),
         "mode": "local_fallback",
     }
 
@@ -1285,10 +1388,13 @@ async def translate_buyer_message(message: str, lang: str = DEFAULT_LANG) -> Dic
     """Translate/summarize an incoming English buyer message into the artisan's language."""
     lang = _normalize_lang(lang)
     cleaned = message.strip()
+    local_result = _local_translate_buyer_message(cleaned, lang)
     llm_result = await _call_openai_buyer_translator(cleaned, lang)
     if llm_result is not None:
+        llm_result["buyer_entities"] = local_result["buyer_entities"]
+        llm_result["buyer_intent"] = local_result["buyer_intent"]
         return llm_result
-    return _local_translate_buyer_message(cleaned, lang)
+    return local_result
 
 
 # ---------------------------------------------------------------------------

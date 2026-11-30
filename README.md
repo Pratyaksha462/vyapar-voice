@@ -26,7 +26,7 @@ Use **Chrome** (the mic uses the browser's Web Speech API). No microphone? Steps
 | # | Do this | You should see / hear |
 |---|---------|------------------------|
 | 0 | Pick your language with the 3 pills at the top: **हिंदी (HI) · தமிழ் (TA) · ગુજરાતી (GU)** | Mic language, read-back text, replay button and spoken voice all switch. If a draft is already on screen, its read-back is re-written and spoken in the new language. Your choice is remembered |
-| 0b | In **1. Buyer's English Message**, tap **US Boutique Inquiry** or **Urgent Sample Request** (or paste an English buyer reply like *"Yes I am ready to pay 2000 for all the pieces, this is the address, kindly share your details"*) | Summarizes the buyer's inquiry/agreement/address/payment details in your selected language and reads it aloud via neural TTS |
+| 0b | In **1. Buyer's English Message**, tap **US Boutique Inquiry**, **Urgent Sample Request**, or **Counter-Offer** (or paste any buyer reply), then reply with only a price like *"12 dollars, 2 weeks"* or *"हाँ मंज़ूर है"* | Summarizes the buyer's inquiry, counter-offer, or confirmation aloud in your language, shows an active **Replying to buyer** context pill (carrying over product & MOQ), and logs every turn in the **Negotiation Conversation** thread |
 | 1 | Tap **Silk Weave Quote** (Quick Test, no mic needed) | A B2B English quote with **MOQ 50 pieces, $10, 2 weeks** highlighted in yellow, and a Hindi read-back spoken by a natural Indian neural voice |
 | 2 | Tap **Banarasi Saree (₹)** | Same flow in rupees: **100 pieces, ₹1500, 10 days**, read back as "1500 रुपये" |
 | 3 | Tap **🔊 हिंदी में सुनें** and **🔊 Listen in English (IN)** | Hindi summary (Swara) and the written English quote (Neerja) |

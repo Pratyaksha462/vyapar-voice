@@ -66,6 +66,8 @@ const state = {
   currentEntities: null,
   activeHistoryId: null,
   historyItems: [],
+  activeBuyerContext: null,
+  conversationThread: [],
   recognition: null,
   silenceTimer: null,
   stopListeningFn: null,
@@ -107,6 +109,12 @@ const els = {
   buyerTranslationTitle: document.getElementById("buyerTranslationTitle"),
   buyerTranslatedText: document.getElementById("buyerTranslatedText"),
   buyerSummaryPoints: document.getElementById("buyerSummaryPoints"),
+  buyerContextPill: document.getElementById("buyerContextPill"),
+  buyerContextText: document.getElementById("buyerContextText"),
+  clearBuyerCtxBtn: document.getElementById("clearBuyerCtxBtn"),
+  threadCard: document.getElementById("threadCard"),
+  threadList: document.getElementById("threadList"),
+  clearThreadBtn: document.getElementById("clearThreadBtn"),
   historyList: document.getElementById("historyList"),
 };
 
@@ -542,7 +550,7 @@ async function processTranscript(transcript) {
             previous_entities: state.currentEntities,
             lang: state.lang,
           }
-        : { transcript, lang: state.lang };
+        : { transcript, lang: state.lang, buyer_context: state.activeBuyerContext };
 
     const res = await fetch(endpoint, {
       method: "POST",
@@ -565,12 +573,20 @@ async function processTranscript(transcript) {
     }
 
     const readback = data.local_readback || data.hindi_readback;
+    const wasEdit = endpoint === "/api/edit";
     state.editMode = false;
     state.currentDraftId = data.draft_id;
     state.currentEnglish = data.english_draft;
     state.currentReadback = readback;
     state.readbackLang = data.lang || state.lang;
     state.currentEntities = data.entities;
+
+    recordArtisanTurn({
+      spoken: transcript,
+      english: data.english_draft,
+      confirmed: false,
+      isEdit: wasEdit,
+    });
 
     renderDraft(data);
     loadHistory();
@@ -634,8 +650,10 @@ async function confirmDraft() {
 
   els.verifyGate.classList.add("hidden");
   els.sendActions.classList.remove("hidden");
-  els.whatsappBtn.href = `https://wa.me/?text=${encodeURIComponent(getEnglishText())}`;
+  const finalEnglish = getEnglishText();
+  els.whatsappBtn.href = `https://wa.me/?text=${encodeURIComponent(finalEnglish)}`;
 
+  markLatestArtisanTurnConfirmed(finalEnglish);
   setPhase("CONFIRMED", "Verified! Message is ready to copy or send on WhatsApp.");
   speakLocal(LANGS[state.lang].thanks);
   loadHistory();
@@ -697,12 +715,105 @@ async function setLang(lang, { rerender = true } = {}) {
   const buyerMsg = els.buyerMsgInput ? els.buyerMsgInput.value.trim() : "";
   if (buyerVisible && buyerMsg) {
     const speakBuyer = !(draftVisible && !els.verifyGate.classList.contains("hidden"));
-    translateBuyerMessage(buyerMsg, { speak: speakBuyer });
+    translateBuyerMessage(buyerMsg, { speak: speakBuyer, isRerender: true });
+  }
+}
+
+function setBuyerContext(entities) {
+  state.activeBuyerContext = entities || null;
+  if (!els.buyerContextPill || !els.buyerContextText) return;
+  const parts = [];
+  if (entities && entities.product && entities.product !== "handcrafted order") {
+    parts.push(entities.product);
+  }
+  if (entities && entities.quantity) parts.push(entities.quantity);
+  if (entities && entities.price) parts.push(entities.price);
+  if (parts.length) {
+    els.buyerContextText.textContent = `Replying to buyer: ${parts.join(" • ")}`;
+    els.buyerContextPill.classList.remove("hidden");
+  } else {
+    els.buyerContextPill.classList.add("hidden");
+  }
+}
+
+function renderThread() {
+  if (!els.threadCard || !els.threadList) return;
+  if (!state.conversationThread.length) {
+    els.threadCard.classList.add("hidden");
+    els.threadList.innerHTML = "";
+    return;
+  }
+  els.threadCard.classList.remove("hidden");
+  els.threadList.innerHTML = "";
+  state.conversationThread.forEach((turn) => {
+    const li = document.createElement("li");
+    li.className = `thread-turn ${turn.role}`;
+
+    const role = document.createElement("span");
+    role.className = "thread-role";
+    role.textContent =
+      turn.role === "buyer"
+        ? "📩 Buyer (English)"
+        : turn.confirmed
+          ? "✅ Your Reply (Confirmed)"
+          : "⏳ Your Reply (Draft)";
+
+    const primary = document.createElement("span");
+    primary.className = "thread-primary";
+    primary.textContent = turn.primary;
+
+    const sub = document.createElement("span");
+    sub.className = "thread-sub";
+    sub.textContent = turn.sub;
+
+    li.append(role, primary, sub);
+    els.threadList.appendChild(li);
+  });
+}
+
+function recordBuyerTurn(englishMessage, translatedText) {
+  const last = state.conversationThread[state.conversationThread.length - 1];
+  if (last && last.role === "buyer" && last.primary === englishMessage) {
+    last.sub = translatedText;
+  } else {
+    state.conversationThread.push({
+      role: "buyer",
+      primary: englishMessage,
+      sub: translatedText,
+    });
+  }
+  renderThread();
+}
+
+function recordArtisanTurn({ spoken, english, confirmed, isEdit }) {
+  const last = state.conversationThread[state.conversationThread.length - 1];
+  if (isEdit && last && last.role === "artisan" && !last.confirmed) {
+    last.primary = english;
+    last.sub = `Edited: "${spoken}"`;
+  } else {
+    state.conversationThread.push({
+      role: "artisan",
+      primary: english,
+      sub: `Spoken: "${spoken}"`,
+      confirmed: Boolean(confirmed),
+    });
+  }
+  renderThread();
+}
+
+function markLatestArtisanTurnConfirmed(finalEnglish) {
+  for (let i = state.conversationThread.length - 1; i >= 0; i--) {
+    if (state.conversationThread[i].role === "artisan") {
+      state.conversationThread[i].confirmed = true;
+      if (finalEnglish) state.conversationThread[i].primary = finalEnglish;
+      renderThread();
+      return;
+    }
   }
 }
 
 // 6b. Incoming Buyer Message Reader (English Buyer -> Local Audio)
-async function translateBuyerMessage(rawMessage, { speak = true } = {}) {
+async function translateBuyerMessage(rawMessage, { speak = true, isRerender = false } = {}) {
   const message = (rawMessage || "").trim();
   if (!message) {
     els.statusText.textContent = "Paste a buyer's English message or tap a sample inquiry first.";
@@ -738,6 +849,11 @@ async function translateBuyerMessage(rawMessage, { speak = true } = {}) {
       els.buyerSummaryPoints.classList.add("hidden");
     }
     els.buyerTranslationBox.classList.remove("hidden");
+
+    setBuyerContext(data.buyer_entities || null);
+    if (!isRerender || state.conversationThread.some((t) => t.role === "buyer" && t.primary === message)) {
+      recordBuyerTurn(message, data.translated_text || "");
+    }
 
     if (speak && data.translated_text) {
       speakText(data.translated_text, state.lang);
@@ -802,16 +918,29 @@ els.copyBtn.addEventListener("click", async () => {
 els.newOrderBtn.addEventListener("click", () => {
   state.editMode = false;
   state.currentEntities = null;
+  setBuyerContext(null);
   els.draftCard.classList.add("hidden");
   els.transcriptCard.classList.add("hidden");
   setPhase("IDLE", "Ready for a new quote.");
 });
+
+if (els.clearBuyerCtxBtn) {
+  els.clearBuyerCtxBtn.addEventListener("click", () => setBuyerContext(null));
+}
+
+if (els.clearThreadBtn) {
+  els.clearThreadBtn.addEventListener("click", () => {
+    state.conversationThread = [];
+    renderThread();
+  });
+}
 
 els.noiseTestBtn.addEventListener("click", triggerNoiseWarning);
 
 document.querySelectorAll(".chip[data-sample]").forEach((btn) => {
   btn.addEventListener("click", () => {
     state.editMode = false;
+    setBuyerContext(null);
     processTranscript(btn.dataset.sample);
   });
 });

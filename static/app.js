@@ -1,11 +1,75 @@
+// Supported artisan languages: speech-recognition locale, TTS voice key and all
+// spoken / labelled strings. Spoken prompts are in native script so the
+// regional neural voices (and the browser fallback) pronounce them properly.
+const LANGS = {
+  hi: {
+    rec: "hi-IN",
+    tts: "hi-IN",
+    ready: "Ready. Speak in Hindi, Hinglish, or regional English.",
+    replay: "🔊 हिंदी में सुनें",
+    readbackTitle: "Audio Read-Back (Hindi Verification):",
+    sayConfirm: "Say 'Haan, theek hai' or Tap Confirm",
+    noise: "बहुत शोर है, कृपया माइक के पास आकर दोबारा बोलें।",
+    thanks: "धन्यवाद। संदेश व्हाट्सऐप पर भेजने के लिए तैयार है।",
+    copied: "संदेश कॉपी हो गया है।",
+  },
+  ta: {
+    rec: "ta-IN",
+    tts: "ta-IN",
+    ready: "Ready. Speak in Tamil (or Tanglish / English).",
+    replay: "🔊 தமிழில் கேளுங்கள்",
+    readbackTitle: "Audio Read-Back (Tamil Verification):",
+    sayConfirm: "Say 'சரி' or Tap Confirm",
+    noise: "அதிக சத்தம் உள்ளது, தயவுசெய்து மைக்கிற்கு அருகில் வந்து மீண்டும் பேசுங்கள்.",
+    thanks: "நன்றி. செய்தி வாட்ஸ்அப்பில் அனுப்பத் தயாராக உள்ளது.",
+    copied: "செய்தி நகலெடுக்கப்பட்டது.",
+  },
+  gu: {
+    rec: "gu-IN",
+    tts: "gu-IN",
+    ready: "Ready. Speak in Gujarati (or Gujlish / English).",
+    replay: "🔊 ગુજરાતીમાં સાંભળો",
+    readbackTitle: "Audio Read-Back (Gujarati Verification):",
+    sayConfirm: "Say 'હા, બરાબર છે' or Tap Confirm",
+    noise: "ઘણો ઘોંઘાટ છે, કૃપા કરીને માઇકની નજીક આવીને ફરીથી બોલો.",
+    thanks: "આભાર. સંદેશ વોટ્સએપ પર મોકલવા માટે તૈયાર છે.",
+    copied: "સંદેશ કૉપિ થઈ ગયો છે.",
+  },
+};
+const TTS_LOCALES = { hi: "hi-IN", ta: "ta-IN", gu: "gu-IN", en: "en-IN" };
+
+// Words that mean "yes, send it" in each language, in Latin and native script.
+const CONFIRM_WORDS = [
+  "haan", "han", "theek", "thik", "yes", "ok", "confirm", "send", "bhej",
+  "हाँ", "हां", "ठीक", "सही", "भेज",
+  "சரி", "ஆம்", "அனுப்பு",
+  "હા", "બરાબર", "ઠીક", "મોકલ",
+];
+
+function loadSavedLang() {
+  try {
+    const saved = localStorage.getItem("vyaparLang");
+    return saved && LANGS[saved] ? saved : "hi";
+  } catch {
+    return "hi";
+  }
+}
+
 const state = {
+  lang: loadSavedLang(), // "hi" | "ta" | "gu"
   phase: "IDLE", // IDLE | LISTENING | PROCESSING | VERIFYING | CONFIRMED
   editMode: false,
   currentDraftId: null,
   currentEnglish: "",
-  currentHindi: "",
+  currentReadback: "",
+  readbackLang: "hi",
   currentEntities: null,
+  activeHistoryId: null,
+  historyItems: [],
   recognition: null,
+  silenceTimer: null,
+  stopListeningFn: null,
+  abortListeningFn: null,
   audioStream: null,
   noiseInterval: null,
 };
@@ -22,7 +86,10 @@ const els = {
   draftCard: document.getElementById("draftCard"),
   warningBanner: document.getElementById("warningBanner"),
   englishDraft: document.getElementById("englishDraft"),
-  hindiReadback: document.getElementById("hindiReadback"),
+  glossaryBadge: document.getElementById("glossaryBadge"),
+  hindiReadback: document.getElementById("hindiReadback"), // shows the read-back in the chosen language
+  readbackTitle: document.getElementById("readbackTitle"),
+  langPills: document.querySelectorAll(".lang-pill"),
   verifyGate: document.getElementById("verifyGate"),
   sendActions: document.getElementById("sendActions"),
   confirmBtn: document.getElementById("confirmBtn"),
@@ -48,24 +115,113 @@ async function loadStatus() {
   }
 }
 
+const LANG_TAGS = { hi: "HI", ta: "TA", gu: "GU" };
+const SNIPPET_MAX = 70;
+
+function historySnippet(item) {
+  const isEdit = item.transcript.startsWith("[EDIT]");
+  const text = item.transcript.replace(/^\[EDIT\]\s*/, "").trim();
+  const short = text.length > SNIPPET_MAX ? `${text.slice(0, SNIPPET_MAX).trimEnd()}…` : text;
+  return isEdit ? `✏️ Edit: ${short}` : short;
+}
+
+function renderHistory() {
+  els.historyList.innerHTML = "";
+  if (!state.historyItems.length) {
+    els.historyList.innerHTML = '<li class="history-empty">No quotes generated yet.</li>';
+    return;
+  }
+  state.historyItems.forEach((item) => {
+    const li = document.createElement("li");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "history-item" + (item.id === state.activeHistoryId ? " active" : "");
+    btn.dataset.id = String(item.id);
+    btn.setAttribute("aria-label", `Open quote ${item.id}: ${historySnippet(item)}`);
+
+    const meta = document.createElement("span");
+    meta.className = "history-meta";
+    const status = document.createElement("span");
+    status.className = "history-status " + (item.confirmed ? "confirmed" : "draft");
+    status.textContent = item.confirmed ? "✅ Confirmed" : "⏳ Draft";
+    const tag = document.createElement("span");
+    tag.className = "history-lang";
+    tag.textContent = LANG_TAGS[item.lang] || "HI";
+    meta.append(status, tag);
+
+    const text = document.createElement("span");
+    text.className = "history-text";
+    text.textContent = historySnippet(item); // textContent: never interpret transcript as HTML
+
+    btn.append(meta, text);
+    btn.addEventListener("click", () => loadHistoryItem(item));
+    li.appendChild(btn);
+    els.historyList.appendChild(li);
+  });
+}
+
 async function loadHistory() {
   try {
     const res = await fetch("/api/history");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
-    els.historyList.innerHTML = "";
-    if (!data.items.length) {
-      els.historyList.innerHTML = "<li>No quotes generated yet.</li>";
-      return;
-    }
-    data.items.forEach((item) => {
-      const li = document.createElement("li");
-      const badge = item.confirmed ? "✅ Confirmed" : "⏳ Draft";
-      li.textContent = `${badge} — "${item.transcript}"`;
-      els.historyList.appendChild(li);
-    });
+    state.historyItems = data.items || [];
+    renderHistory();
   } catch {
-    els.historyList.innerHTML = "<li>Could not load history.</li>";
+    els.historyList.innerHTML = '<li class="history-empty">Could not load history.</li>';
   }
+}
+
+// Tap a past quote: put it back on screen as the active draft, ready to replay or edit by voice.
+function loadHistoryItem(item) {
+  // Stop anything still talking / listening from the previous quote.
+  if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  if (state.phase === "LISTENING" && state.abortListeningFn) {
+    state.abortListeningFn();
+  } else if (state.phase === "LISTENING" && state.recognition) {
+    const rec = state.recognition;
+    rec.onresult = rec.onerror = rec.onend = null; // drop any late result from the old session
+    rec.abort();
+    stopNoiseMeter();
+  }
+
+  const lang = LANGS[item.lang] ? item.lang : "hi";
+  const readback = item.local_readback || item.hindi_readback || "";
+
+  state.editMode = false;
+  state.activeHistoryId = item.id;
+  state.currentDraftId = item.id;
+  state.currentEnglish = item.english_draft;
+  state.currentReadback = readback;
+  state.readbackLang = lang;
+  state.currentEntities = item.entities || null;
+
+  // Speak / listen in the language the quote was made in (no re-render: we already have its read-back).
+  setLang(lang, { rerender: false });
+
+  els.transcriptCard.classList.remove("hidden");
+  els.heardText.textContent = `"${item.transcript.replace(/^\[EDIT\]\s*/, "")}"`;
+
+  renderDraft({
+    english_draft: item.english_draft,
+    local_readback: readback,
+    highlights: item.highlights || [],
+    glossary_applied: item.glossary_applied || [],
+    confidence_warning: null,
+  });
+
+  const tip = item.entities
+    ? 'Quote loaded. Tap 🔊 Replay, or ✏️ Edit by Voice (e.g. "Change quantity to 100 pieces").'
+    : "Quote loaded for replay. Its details couldn't be recovered, so voice edit is off. Draft a new quote instead.";
+  setPhase("VERIFYING", tip);
+
+  renderHistory(); // move the "active" marker
+  const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  els.draftCard.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  els.draftCard.classList.remove("flash");
+  void els.draftCard.offsetWidth; // restart the highlight animation
+  els.draftCard.classList.add("flash");
 }
 
 // 2. UI State Machine
@@ -85,12 +241,12 @@ function setPhase(phase, message) {
     els.micLabel.textContent = "Drafting B2B Reply...";
   } else if (phase === "VERIFYING") {
     els.micBtn.classList.add("state-idle");
-    els.micLabel.textContent = "Say 'Haan, theek hai' or Tap Confirm";
+    els.micLabel.textContent = LANGS[state.lang].sayConfirm;
   }
   if (message) els.statusText.textContent = message;
 }
 
-// 3. Text-to-Speech (Neural Hindi / Indian English via /api/tts, with browser fallback)
+// 3. Text-to-Speech (Neural Hindi / Tamil / Gujarati / Indian English via /api/tts, with browser fallback)
 let currentAudio = null;
 
 async function speakText(text, lang = "hi", onDone = null) {
@@ -128,20 +284,20 @@ async function speakText(text, lang = "hi", onDone = null) {
     }
     const utter = new SpeechSynthesisUtterance(text);
     const voices = window.speechSynthesis.getVoices();
-    const targetLang = lang === "hi" ? "hi-in" : "en-in";
-    const match = voices.find((v) => v.lang.toLowerCase().includes(targetLang));
+    const locale = TTS_LOCALES[lang] || "hi-IN";
+    const match = voices.find((v) => v.lang.toLowerCase().replace("_", "-").startsWith(locale.toLowerCase()));
     if (match) utter.voice = match;
-    utter.lang = lang === "hi" ? "hi-IN" : "en-IN";
+    utter.lang = locale;
     utter.rate = 0.95;
     utter.onend = () => { if (onDone) onDone(); };
     window.speechSynthesis.speak(utter);
   }
 }
 
-function speakHindi(text, onDone) {
-  return speakText(text, "hi", onDone);
+// Speak in the artisan's currently selected language.
+function speakLocal(text, onDone) {
+  return speakText(text, state.lang, onDone);
 }
-
 // 4. Web Audio Ambient Noise Monitor
 async function startNoiseMeter() {
   try {
@@ -187,9 +343,9 @@ function triggerNoiseWarning() {
   els.noiseBar.style.width = "92%";
   els.noiseBar.style.background = "#eab308";
   els.noiseStatus.textContent = "Too Noisy (Loom Noise)";
-  const msg = "बहुत शोर है, कृपया माइक के पास आकर दोबारा बोलें।";
+  const msg = LANGS[state.lang].noise;
   els.statusText.textContent = `⚠️ ${msg}`;
-  speakHindi(msg, () => {
+  speakLocal(msg, () => {
     setTimeout(() => {
       stopNoiseMeter();
       setPhase("IDLE", "Ready. Step closer to the mic and try again.");
@@ -198,55 +354,165 @@ function triggerNoiseWarning() {
 }
 
 // 5. Speech Recognition (Browser Native — Zero API Key)
+const MIC_ERROR_HINTS = {
+  "not-allowed": "Microphone blocked. Click the 🔒 icon in the address bar, allow Microphone, then reload.",
+  "service-not-allowed": "Speech service blocked. Use Chrome (not an embedded/IDE browser) and allow the microphone.",
+  network: "Chrome's speech service can't be reached (it needs internet; office Wi-Fi/VPN often blocks it). Try a phone hotspot.",
+  "audio-capture": "No microphone found. Check that a mic is connected and selected in system settings.",
+  "language-not-supported": "This browser has no speech model for the selected language. Try Hindi or use the manual box.",
+};
+
+function clearSilenceTimer() {
+  if (state.silenceTimer) {
+    clearTimeout(state.silenceTimer);
+    state.silenceTimer = null;
+  }
+}
+
 function startListening(confirmOnly = false) {
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRec) {
     els.statusText.textContent =
-      "Web Speech API not supported in this browser. Use Chrome or the Quick Test buttons below.";
+      "Speech recognition isn't available in this browser. Open the app in Google Chrome, or use the Quick Test buttons below.";
+    return;
+  }
+  if (!window.isSecureContext) {
+    els.statusText.textContent =
+      "The mic only works on http://localhost or HTTPS. Open http://localhost:8000 (not an IP address).";
     return;
   }
 
+  clearSilenceTimer();
   const rec = new SpeechRec();
-  rec.lang = "hi-IN";
-  rec.interimResults = false;
+  rec.lang = LANGS[state.lang].rec; // hi-IN | ta-IN | gu-IN
+  rec.continuous = true;
+  rec.interimResults = true;
   rec.maxAlternatives = 1;
   state.recognition = rec;
 
-  setPhase("LISTENING", confirmOnly ? "Listening for 'Haan, theek hai'..." : "Listening...");
-  startNoiseMeter();
+  let finalTranscript = "";
+  let interimTranscript = "";
+  let submitted = false;
+  let cancelled = false;
+  let stopping = false;
 
-  rec.onresult = (event) => {
-    const transcript = event.results[0][0].transcript;
+  const submitCaptured = () => {
+    if (submitted || cancelled) return;
+    clearSilenceTimer();
     stopNoiseMeter();
+    state.recognition = null;
+    state.stopListeningFn = null;
+    state.abortListeningFn = null;
+
+    const text = (finalTranscript.trim() || interimTranscript.trim());
+    if (!text) {
+      if (state.phase === "LISTENING") {
+        setPhase("IDLE", "Stopped listening.");
+      }
+      return;
+    }
+    submitted = true;
     if (confirmOnly) {
-      handleVoiceConfirmation(transcript);
+      handleVoiceConfirmation(text);
     } else {
-      processTranscript(transcript);
+      processTranscript(text);
     }
   };
 
+  const stopAndSubmit = () => {
+    if (stopping || submitted || cancelled) return;
+    stopping = true;
+    clearSilenceTimer();
+    stopNoiseMeter();
+    try {
+      rec.stop();
+    } catch {
+      submitCaptured();
+    }
+  };
+
+  state.stopListeningFn = stopAndSubmit;
+  state.abortListeningFn = () => {
+    cancelled = true;
+    clearSilenceTimer();
+    stopNoiseMeter();
+    state.recognition = null;
+    state.stopListeningFn = null;
+    state.abortListeningFn = null;
+    rec.onresult = rec.onerror = rec.onend = null;
+    try {
+      rec.abort();
+    } catch {}
+  };
+
+  setPhase(
+    "LISTENING",
+    confirmOnly
+      ? "Listening for 'Haan, theek hai'..."
+      : "Listening... Speak freely (auto-submits after 3.5s pause or tap mic to send)."
+  );
+  startNoiseMeter();
+
+  rec.onresult = (event) => {
+    let interim = "";
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      const piece = event.results[i][0].transcript;
+      if (event.results[i].isFinal) {
+        finalTranscript = `${finalTranscript} ${piece}`.trim();
+      } else {
+        interim += piece;
+      }
+    }
+    interimTranscript = interim.trim();
+
+    const liveText = [finalTranscript, interimTranscript].filter(Boolean).join(" ").trim();
+    if (liveText) {
+      els.transcriptCard.classList.remove("hidden");
+      els.heardText.textContent = `"${liveText}"`;
+    }
+
+    clearSilenceTimer();
+    state.silenceTimer = setTimeout(() => {
+      stopAndSubmit();
+    }, 3500);
+  };
+
   rec.onerror = (err) => {
+    clearSilenceTimer();
     stopNoiseMeter();
     if (err.error === "no-speech") {
-      triggerNoiseWarning();
+      if (finalTranscript.trim() || interimTranscript.trim()) {
+        submitCaptured();
+      } else {
+        cancelled = true;
+        state.recognition = null;
+        state.stopListeningFn = null;
+        state.abortListeningFn = null;
+        triggerNoiseWarning();
+      }
+    } else if (err.error === "aborted") {
+      // We stopped it ourselves (e.g. language switch); onend resets the state.
     } else {
-      setPhase("IDLE", `Mic error (${err.error}). Use Quick Test or manual box below.`);
+      cancelled = true;
+      state.recognition = null;
+      state.stopListeningFn = null;
+      state.abortListeningFn = null;
+      const hint = MIC_ERROR_HINTS[err.error] || "Unexpected microphone error.";
+      setPhase("IDLE", `🎤 ${hint} (${err.error}) You can still use the Quick Test buttons or the manual box below.`);
     }
   };
 
   rec.onend = () => {
-    stopNoiseMeter();
-    if (state.phase === "LISTENING") {
-      setPhase("IDLE", "Stopped listening.");
-    }
+    submitCaptured();
   };
 
   rec.start();
 }
 
 function handleVoiceConfirmation(spoken) {
-  const low = spoken.toLowerCase();
-  if (["haan", "han", "theek", "thik", "yes", "ok", "confirm", "send", "bhej"].some((w) => low.includes(w))) {
+  // Whole-word match: short native words like "હા" also occur inside longer words ("હાથશાળ").
+  const words = spoken.toLowerCase().split(/[\s,.!?।"'()]+/).filter(Boolean);
+  if (words.some((w) => CONFIRM_WORDS.includes(w))) {
     confirmDraft();
   } else {
     state.editMode = true;
@@ -268,27 +534,43 @@ async function processTranscript(transcript) {
             instruction: transcript,
             previous_draft: getEnglishText(),
             previous_entities: state.currentEntities,
+            lang: state.lang,
           }
-        : { transcript };
+        : { transcript, lang: state.lang };
 
     const res = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
 
+    // Unclear / unknown slang: no quote was drafted. Ask again, keep any existing draft intact.
+    if (data.needs_clarification) {
+      state.editMode = false;
+      const hasDraft = !els.draftCard.classList.contains("hidden");
+      const stillVerifying = hasDraft && !els.verifyGate.classList.contains("hidden");
+      const prompt = data.local_readback || data.hindi_readback;
+      const english = data.confidence_warning || "Please repeat the product, quantity and price in simple words.";
+      setPhase(stillVerifying ? "VERIFYING" : "IDLE", `⚠️ ${prompt} (${english})`);
+      speakLocal(prompt);
+      return;
+    }
+
+    const readback = data.local_readback || data.hindi_readback;
     state.editMode = false;
     state.currentDraftId = data.draft_id;
     state.currentEnglish = data.english_draft;
-    state.currentHindi = data.hindi_readback;
+    state.currentReadback = readback;
+    state.readbackLang = data.lang || state.lang;
     state.currentEntities = data.entities;
 
     renderDraft(data);
     loadHistory();
 
-    setPhase("VERIFYING", "Reading back details in Hindi for your confirmation...");
-    speakHindi(data.hindi_readback);
+    setPhase("VERIFYING", "Reading back the details in your language for confirmation...");
+    speakLocal(readback);
   } catch {
     setPhase("IDLE", "Error reaching backend. Check that Docker container is running.");
   }
@@ -323,7 +605,16 @@ function renderDraft(data) {
   });
 
   els.englishDraft.innerHTML = safeHtml;
-  els.hindiReadback.textContent = data.hindi_readback;
+  els.hindiReadback.textContent = data.local_readback || data.hindi_readback;
+
+  // Show which Indian trade terms were auto-converted so the artisan can verify them.
+  const notes = data.glossary_applied || [];
+  if (notes.length) {
+    els.glossaryBadge.textContent = `Trade Glossary: ${notes.join(" • ")}`;
+    els.glossaryBadge.classList.remove("hidden");
+  } else {
+    els.glossaryBadge.classList.add("hidden");
+  }
 }
 
 async function confirmDraft() {
@@ -340,12 +631,69 @@ async function confirmDraft() {
   els.whatsappBtn.href = `https://wa.me/?text=${encodeURIComponent(getEnglishText())}`;
 
   setPhase("CONFIRMED", "Verified! Message is ready to copy or send on WhatsApp.");
-  speakHindi("धन्यवाद। संदेश व्हाट्सऐप पर भेजने के लिए तैयार है।");
+  speakLocal(LANGS[state.lang].thanks);
   loadHistory();
+}
+
+// 7a. Language switcher (Hindi / Tamil / Gujarati)
+async function setLang(lang, { rerender = true } = {}) {
+  if (!LANGS[lang]) return;
+  const changed = lang !== state.lang;
+  state.lang = lang;
+  try { localStorage.setItem("vyaparLang", lang); } catch {}
+
+  els.langPills.forEach((pill) => {
+    const active = pill.dataset.lang === lang;
+    pill.classList.toggle("active", active);
+    pill.setAttribute("aria-checked", String(active));
+  });
+  const cfg = LANGS[lang];
+  els.replayAudioBtn.textContent = cfg.replay;
+  els.readbackTitle.textContent = cfg.readbackTitle;
+  if (state.phase === "VERIFYING") els.micLabel.textContent = cfg.sayConfirm;
+  if (state.phase === "IDLE") els.statusText.textContent = cfg.ready;
+
+  if (!changed || !rerender) return;
+
+  // Mic is open in the old language: cancel it so the next tap listens in the new one.
+  if (state.phase === "LISTENING" && state.abortListeningFn) {
+    state.abortListeningFn();
+    setPhase("IDLE", cfg.ready);
+  } else if (state.phase === "LISTENING" && state.recognition) {
+    state.recognition.stop();
+  }
+
+  // A draft is already on screen: re-render its read-back in the new language and speak it.
+  const draftVisible = !els.draftCard.classList.contains("hidden");
+  if (draftVisible && state.currentEntities) {
+    try {
+      const res = await fetch("/api/readback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entities: state.currentEntities, lang }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      state.currentReadback = data.local_readback;
+      state.readbackLang = data.lang;
+      els.hindiReadback.textContent = data.local_readback;
+      if (!els.verifyGate.classList.contains("hidden")) {
+        // Replace any stale status (e.g. an earlier clarification prompt in the old language).
+        els.statusText.textContent = "Reading back the details in your language for confirmation...";
+        speakLocal(data.local_readback);
+      }
+    } catch {
+      /* keep the previous read-back; replay still uses the language it was written in */
+    }
+  }
 }
 
 // 7. Event Listeners
 els.micBtn.addEventListener("click", () => {
+  if (state.phase === "LISTENING" && state.stopListeningFn) {
+    state.stopListeningFn();
+    return;
+  }
   if (state.phase === "LISTENING" && state.recognition) {
     state.recognition.stop();
     return;
@@ -361,13 +709,19 @@ els.micBtn.addEventListener("click", () => {
 els.confirmBtn.addEventListener("click", confirmDraft);
 
 els.voiceEditBtn.addEventListener("click", () => {
+  if (!state.currentEntities) {
+    els.statusText.textContent = "This quote can't be edited by voice. Please draft a new quote.";
+    return;
+  }
   state.editMode = true;
   startListening(false);
 });
 
 els.replayAudioBtn.addEventListener("click", () => {
-  if (state.currentHindi) speakHindi(state.currentHindi);
+  if (state.currentReadback) speakText(state.currentReadback, state.readbackLang);
 });
+
+els.langPills.forEach((pill) => pill.addEventListener("click", () => setLang(pill.dataset.lang)));
 
 document.getElementById("playEnglishBtn").addEventListener("click", () => {
   const writtenText = getEnglishText();
@@ -377,7 +731,7 @@ document.getElementById("playEnglishBtn").addEventListener("click", () => {
 els.copyBtn.addEventListener("click", async () => {
   await navigator.clipboard.writeText(getEnglishText());
   els.copyBtn.textContent = "✅ Copied!";
-  speakHindi("संदेश कॉपी हो गया है।");
+  speakLocal(LANGS[state.lang].copied);
   setTimeout(() => { els.copyBtn.textContent = "📋 Copy Reply"; }, 2000);
 });
 
@@ -412,5 +766,6 @@ if ("serviceWorker" in navigator) {
   });
 }
 
+setLang(state.lang); // sync pills / labels with the saved language
 loadStatus();
 loadHistory();

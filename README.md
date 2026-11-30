@@ -1,6 +1,6 @@
 # 🎙️ Vyapar-Voice
 
-**A voice-in, voice-out B2B assistant that lets low-literacy Indian artisans speak in Hindi/Hinglish and send a polished English quote to global buyers, after hearing every price and deadline read back in Hindi.**
+**A voice-in, voice-out B2B assistant that lets low-literacy Indian artisans speak in Hindi, Tamil or Gujarati and send a polished English quote to global buyers, after hearing every price and deadline read back in their own language.**
 
 Built for the **Scaler x Wispr Flow** hackathon. Installable PWA · Mobile-first · **Works with zero API keys.**
 
@@ -26,6 +26,7 @@ Use **Chrome** (the mic uses the browser's Web Speech API). No microphone? Steps
 
 | # | Do this | You should see / hear |
 |---|---------|------------------------|
+| 0 | Pick your language with the 3 pills at the top: **हिंदी (HI) · தமிழ் (TA) · ગુજરાતી (GU)** | Mic language, read-back text, replay button and spoken voice all switch. If a draft is already on screen, its read-back is re-written and spoken in the new language. Your choice is remembered |
 | 1 | Tap **Silk Weave Quote** (Quick Test, no mic needed) | A B2B English quote with **MOQ 50 pieces, $10, 2 weeks** highlighted in yellow, and a Hindi read-back spoken by a natural Indian neural voice |
 | 2 | Tap **Banarasi Saree (₹)** | Same flow in rupees: **100 pieces, ₹1500, 10 days**, read back as "1500 रुपये" |
 | 3 | Tap **🔊 हिंदी में सुनें** and **🔊 Listen in English (IN)** | Hindi summary (Swara) and the written English quote (Neerja) |
@@ -33,7 +34,11 @@ Use **Chrome** (the mic uses the browser's Web Speech API). No microphone? Steps
 | 5 | Tap **Simulate Loud Loom** | Mic turns amber, noise bar spikes, and a Hindi spoken warning: "बहुत शोर है…" |
 | 6 | Tap **✅ Haan, Theek Hai (Confirm)** | **WhatsApp share gate unlocks**: *Copy Reply* and *Send on WhatsApp* only appear **after** verification |
 | 7 | 🎤 *(mic needed)* Tap **Edit by Voice** and say *"price 12 dollars kar do"* | New draft with **$12**, other fields preserved, read back again |
-| 8 | 🎤 *(mic needed)* Tap the big mic and speak Hindi/Hinglish | Live transcript → draft → Hindi read-back; say *"haan, theek hai"* to confirm |
+| 8 | 🎤 *(mic needed)* Tap the big mic and speak Hindi/Hinglish (even with pauses, e.g. *"सिल्क साड़ी 25 है और उसका रेट 25000 है"*) | Live interim + final transcript streams on screen; auto-submits after a 3.5s pause (or tap the mic to send immediately) → draft → Hindi read-back; say *"haan, theek hai"* to confirm |
+| 9 | Tap **Trade Jargon (2 Kodi Zari)** (or type `Banarasi saree zari tana bana 2 kodi 20 dollars three weeks`) | Trade jargon is converted and a green badge above the English draft shows e.g. **Trade Glossary: 2 kodi → 40 pieces • zari → metallic zari thread**. Also understood: `darjan` (×12), `peti`, `gaj`, `thaan`, `tana bana` |
+| 10 | Tap **Unclear Slang Test** (or type gibberish like `arre bhai woh wala maal chahiye`) | **No made-up quote.** The app asks, spoken in the selected language (Hindi: *"मुझे आपका पूरा संदेश समझ नहीं आया…"*), for product, quantity and price again. An existing draft is kept untouched |
+| 11 | Switch to **TA** or **GU**, then tap **Trade Jargon** | Same quote, read back in Tamil (*"உங்கள் வாடிக்கையாளருக்கான செய்தி தயார்…"*) or Gujarati (*"તમારા ગ્રાહક માટે સંદેશ તૈયાર છે…"*). The written quote stays in English |
+| 12 | Scroll to **Recent Quotes** and tap any past quote | It reloads into the draft card (in the language it was made in) and scrolls into view. Tap **🔊 Replay**, or **✏️ Edit by Voice** and say *"Change quantity to 100 pieces"* for a repeat buyer. Re-confirm before sending |
 
 Also try a draft with no price (e.g. type `silk saree 2 weeks` in the manual box). A **"Double-check needed"** warning appears instead of guessing.
 
@@ -47,17 +52,17 @@ Artisans negotiating with overseas buyers risk a costly misquote: a wrong price,
 
 ```mermaid
 flowchart LR
-    A[🎙️ Artisan speaks<br/>Hindi / Hinglish] -->|Web Speech API| B[PWA frontend<br/>static/ vanilla JS]
-    B -->|/api/draft · /api/edit| C[FastAPI backend]
+    A[🎙️ Artisan speaks<br/>Hindi / Tamil / Gujarati] -->|Web Speech API| B[PWA frontend<br/>static/ vanilla JS]
+    B -->|/api/draft · /api/edit · /api/readback  (lang=hi|ta|gu)| C[FastAPI backend]
     C --> D{OPENAI_API_KEY set?}
     D -- No (default) --> E[Zero-Key Local Parser<br/>regex entities: product, MOQ,<br/>price ₹/$, lead time]
     D -- Yes (optional) --> F[OpenAI Live Mode<br/>gpt-4o-mini]
     F -. error / timeout .-> E
-    E --> G[English quote +<br/>Devanagari Hindi read-back]
+    E --> G[English quote +<br/>native-script read-back<br/>(Devanagari / Tamil / Gujarati)]
     F --> G
     C <--> H[(SQLite<br/>draft history)]
     G --> B
-    B -->|/api/tts| I[edge-tts<br/>hi-IN-SwaraNeural<br/>en-IN-NeerjaNeural]
+    B -->|/api/tts| I[edge-tts<br/>hi-IN-SwaraNeural · ta-IN-PallaviNeural<br/>gu-IN-DhwaniNeural · en-IN-NeerjaNeural]
     I -->|audio/mpeg| B
     I -. offline .-> J[Browser speechSynthesis<br/>fallback]
     B --> K{Verification gate<br/>numbers highlighted}
@@ -66,11 +71,11 @@ flowchart LR
 
 | Layer | Tech | Notes |
 |-------|------|-------|
-| API | **FastAPI** | `/api/draft`, `/api/edit`, `/api/confirm`, `/api/history`, `/api/tts`, `/api/status` |
+| API | **FastAPI** | `/api/draft`, `/api/edit`, `/api/readback`, `/api/confirm`, `/api/history` (last 8 quotes, with entities so they can be reloaded), `/api/tts`, `/api/status` (draft/edit/tts take an optional `lang`: `hi` default, `ta`, `gu`) |
 | Storage | **SQLite** | Every draft/edit/confirmation is logged in a Docker volume (`vyapar_data`) |
-| Understanding | **Zero-Key Local Parser** | Handles spoken numbers (*do, das, pachas…*), ₹/$ pricing, MOQ and lead times, with no network or key needed |
-| Voice out | **edge-tts** Indian neural voices | Hindi `hi-IN-SwaraNeural`, English `en-IN-NeerjaNeural`; auto-falls back to the browser's voice if offline |
-| Voice in | Browser **Web Speech API** (`hi-IN`) | Zero keys; plus live ambient-noise meter (Web Audio) |
+| Understanding | **Zero-Key Local Parser** | Handles spoken numbers (*do, das, pachas…*), native digits & Indian commas (`25,000`), implicit rate/quantity phrasing (`रेट`, `कीमत`, `दाम`, `भाव`), ₹/$ pricing, MOQ, lead times and trade jargon, with no network or key needed. Devanagari/Tamil/Gujarati script input is parsed via native-script vocabulary maps alongside Hinglish/Tanglish |
+| Voice out | **edge-tts** Indian neural voices | Hindi `hi-IN-SwaraNeural`, Tamil `ta-IN-PallaviNeural`, Gujarati `gu-IN-DhwaniNeural`, English `en-IN-NeerjaNeural`; auto-falls back to the browser's voice if offline |
+| Voice in | Browser **Web Speech API** (`hi-IN` / `ta-IN` / `gu-IN`, follows the language pills) | Continuous listening with live interim transcript, 3.5s silence auto-submit timer, zero keys, plus live ambient-noise meter (Web Audio) |
 | Optional LLM | **OpenAI Live Mode** | Set `OPENAI_API_KEY` (see `.env.example`); silently falls back to the local engine on any error |
 | Client | Mobile-first **PWA** | Manifest + service worker, 44px+ tap targets, no build step |
 
@@ -99,6 +104,8 @@ vyapar-voice/
 │   └── main.py            # FastAPI routes, SQLite, /api/tts
 └── static/                # PWA: index.html, styles.css, app.js, manifest.json, sw.js, icons/
 ```
+
+> 🗣️ **Language note:** the Hindi, Tamil and Gujarati read-back templates were written for this prototype and should be reviewed by native speakers before real-world use.
 
 ## 🩺 Troubleshooting
 

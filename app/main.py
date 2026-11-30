@@ -1,8 +1,9 @@
+import json
 import os
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 import edge_tts
 from fastapi import FastAPI, HTTPException
@@ -10,7 +11,13 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app.engine import apply_voice_edit, generate_b2b_draft
+from app.engine import (
+    apply_voice_edit,
+    generate_b2b_draft,
+    highlights_for,
+    recover_history_context,
+    render_readback,
+)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = BASE_DIR / "static"
@@ -31,10 +38,21 @@ def init_db() -> None:
                 hindi_readback TEXT NOT NULL,
                 confirmed INTEGER DEFAULT 0,
                 mode TEXT NOT NULL,
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                lang TEXT NOT NULL DEFAULT 'hi',
+                entities TEXT
             )
             """
         )
+        # Clean migration for databases created before the language switcher:
+        # add the column once; existing rows become 'hi' via the default.
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(drafts)")}
+        if "lang" not in columns:
+            conn.execute("ALTER TABLE drafts ADD COLUMN lang TEXT NOT NULL DEFAULT 'hi'")
+        # Entities (JSON) let a past quote be reloaded and edited by voice. Older rows have
+        # NULL and are re-extracted on the fly by /api/history.
+        if "entities" not in columns:
+            conn.execute("ALTER TABLE drafts ADD COLUMN entities TEXT")
         conn.commit()
 
 
@@ -45,25 +63,50 @@ def on_startup() -> None:
 
 class DraftRequest(BaseModel):
     transcript: str = Field(..., min_length=2)
+    lang: str = "hi"  # "hi" | "ta" | "gu"; anything else falls back to "hi"
 
 
 class EditRequest(BaseModel):
     instruction: str = Field(..., min_length=2)
     previous_draft: str
     previous_entities: Dict[str, Any]
+    lang: str = "hi"
+
+
+class ReadbackRequest(BaseModel):
+    entities: Dict[str, Any]
+    lang: str = "hi"
 
 
 class ConfirmRequest(BaseModel):
     draft_id: int
 
 
+class DraftResponse(BaseModel):
+    """One schema for /api/draft and /api/edit, in Zero-Key and OpenAI Live mode alike."""
+
+    english_draft: str
+    local_readback: str  # spoken verification read-back in the artisan's own script
+    hindi_readback: str  # alias of local_readback (kept so existing clients don't break)
+    highlights: List[str]
+    entities: Dict[str, Any]
+    confidence_warning: Optional[str] = None
+    mode: str
+    glossary_applied: List[str]
+    needs_clarification: bool
+    lang: str = "hi"
+    draft_id: Optional[int] = None
+
+
 class TTSRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=1500)
-    lang: Literal["hi", "en"] = "hi"
+    lang: Literal["hi", "ta", "gu", "en"] = "hi"
 
 
 VOICE_MAP = {
     "hi": "hi-IN-SwaraNeural",
+    "ta": "ta-IN-PallaviNeural",
+    "gu": "gu-IN-DhwaniNeural",
     "en": "en-IN-NeerjaNeural",
 }
 
@@ -110,59 +153,60 @@ def get_status() -> Dict[str, Any]:
     }
 
 
-@app.post("/api/draft")
+def _save_draft(transcript: str, result: Dict[str, Any]) -> int:
+    with sqlite3.connect(DB_PATH) as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO drafts (transcript, english_draft, hindi_readback, confirmed, mode, created_at, lang, entities)
+            VALUES (?, ?, ?, 0, ?, ?, ?, ?)
+            """,
+            (
+                transcript,
+                result["english_draft"],
+                result["local_readback"],
+                result["mode"],
+                datetime.now(timezone.utc).isoformat(),
+                result["lang"],
+                json.dumps(result.get("entities") or {}, ensure_ascii=False),
+            ),
+        )
+        conn.commit()
+        return cur.lastrowid
+
+
+@app.post("/api/draft", response_model=DraftResponse)
 async def create_draft(req: DraftRequest) -> Dict[str, Any]:
     transcript = req.transcript.strip()
     if not transcript:
         raise HTTPException(status_code=400, detail="Empty transcript")
 
-    result = await generate_b2b_draft(transcript)
+    result = await generate_b2b_draft(transcript, req.lang)
 
-    with sqlite3.connect(DB_PATH) as conn:
-        cur = conn.execute(
-            """
-            INSERT INTO drafts (transcript, english_draft, hindi_readback, confirmed, mode, created_at)
-            VALUES (?, ?, ?, 0, ?, ?)
-            """,
-            (
-                transcript,
-                result["english_draft"],
-                result["hindi_readback"],
-                result["mode"],
-                datetime.now(timezone.utc).isoformat(),
-            ),
-        )
-        draft_id = cur.lastrowid
-        conn.commit()
-
-    result["draft_id"] = draft_id
+    # A clarification request is not a quote: don't store it as a draft.
+    result["draft_id"] = None if result["needs_clarification"] else _save_draft(transcript, result)
     return result
 
 
-@app.post("/api/edit")
+@app.post("/api/edit", response_model=DraftResponse)
 async def edit_draft(req: EditRequest) -> Dict[str, Any]:
+    instruction = req.instruction.strip()
     result = await apply_voice_edit(
-        req.instruction.strip(),
+        instruction,
         req.previous_entities,
         req.previous_draft,
+        req.lang,
     )
-    with sqlite3.connect(DB_PATH) as conn:
-        cur = conn.execute(
-            """
-            INSERT INTO drafts (transcript, english_draft, hindi_readback, confirmed, mode, created_at)
-            VALUES (?, ?, ?, 0, ?, ?)
-            """,
-            (
-                f"[EDIT] {req.instruction.strip()}",
-                result["english_draft"],
-                result["hindi_readback"],
-                result["mode"],
-                datetime.now(timezone.utc).isoformat(),
-            ),
-        )
-        result["draft_id"] = cur.lastrowid
-        conn.commit()
+
+    result["draft_id"] = None if result["needs_clarification"] else _save_draft(f"[EDIT] {instruction}", result)
     return result
+
+
+@app.post("/api/readback")
+def readback(req: ReadbackRequest) -> Dict[str, Any]:
+    """Re-render the verification read-back for an existing draft in another language."""
+    text = render_readback(req.entities, req.lang)
+    lang = req.lang if req.lang in ("hi", "ta", "gu") else "hi"
+    return {"local_readback": text, "hindi_readback": text, "lang": lang}
 
 
 @app.post("/api/confirm")
@@ -173,14 +217,44 @@ def confirm_draft(req: ConfirmRequest) -> Dict[str, Any]:
     return {"confirmed": True, "draft_id": req.draft_id}
 
 
+HISTORY_LIMIT = 8
+
+
 @app.get("/api/history")
 def get_history() -> Dict[str, Any]:
+    """Newest 8 quotes, each with everything needed to reload it in the UI."""
     with sqlite3.connect(DB_PATH) as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
-            "SELECT id, transcript, english_draft, confirmed, mode, created_at FROM drafts ORDER BY id DESC LIMIT 5"
+            "SELECT id, transcript, english_draft, hindi_readback, lang, confirmed, mode, created_at, entities "
+            "FROM drafts ORDER BY id DESC LIMIT ?",
+            (HISTORY_LIMIT,),
         ).fetchall()
-    return {"items": [dict(r) for r in rows]}
+
+    items: List[Dict[str, Any]] = []
+    for row in rows:
+        item = dict(row)
+        stored = item.pop("entities", None)
+        entities: Optional[Dict[str, Any]] = None
+        glossary: List[str] = []
+        try:
+            parsed = json.loads(stored) if stored else None
+            entities = parsed if isinstance(parsed, dict) and parsed else None
+        except (TypeError, ValueError):
+            entities = None
+        if entities is None:  # saved before entities were stored: rebuild them
+            recovered = recover_history_context(item["transcript"], item["english_draft"])
+            entities, glossary = recovered["entities"], recovered["glossary_applied"]
+        elif not item["transcript"].startswith("[EDIT]"):
+            glossary = recover_history_context(item["transcript"], item["english_draft"])["glossary_applied"]
+
+        item["confirmed"] = bool(item["confirmed"])
+        item["local_readback"] = item["hindi_readback"]  # same text, language-neutral name
+        item["entities"] = entities
+        item["highlights"] = highlights_for(entities) if entities else []
+        item["glossary_applied"] = glossary
+        items.append(item)
+    return {"items": items}
 
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")

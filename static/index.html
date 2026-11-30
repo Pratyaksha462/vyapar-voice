@@ -30,6 +30,13 @@
 
     <!-- Main Jarvis Voice Control -->
     <section class="voice-hub">
+      <!-- Language switcher: sets mic language, read-back language and TTS voice -->
+      <div class="lang-switch" role="radiogroup" aria-label="Language / भाषा / மொழி / ભાષા">
+        <button type="button" class="lang-pill active" data-lang="hi" role="radio" aria-checked="true">हिंदी (HI)</button>
+        <button type="button" class="lang-pill" data-lang="ta" role="radio" aria-checked="false">தமிழ் (TA)</button>
+        <button type="button" class="lang-pill" data-lang="gu" role="radio" aria-checked="false">ગુજરાતી (GU)</button>
+      </div>
+
       <button id="micBtn" class="mic-btn state-idle" aria-label="Tap to Speak">
         <span class="mic-icon">🎙️</span>
         <span id="micLabel" class="mic-label">Tap to Speak (Bolein)</span>
@@ -58,6 +65,12 @@
         <button class="chip" data-sample="US buyer ko bolo Banarasi saree 100 pieces minimum order, 1500 rupees per piece, delivery 10 days">
           Banarasi Saree (₹)
         </button>
+        <button class="chip" data-sample="Buyer ko bolo 2 kodi zari silk saree hai, 1500 rupees per piece, 2 weeks lagega">
+          Trade Jargon (2 Kodi Zari)
+        </button>
+        <button class="chip chip-warn" data-sample="bhaiya woh jhakas wala patti bhej dena">
+          Unclear Slang Test
+        </button>
         <button id="noiseTestBtn" class="chip chip-warn">
           Simulate Loud Loom
         </button>
@@ -81,11 +94,12 @@
       </div>
 
       <div id="warningBanner" class="warning-banner hidden"></div>
+      <div id="glossaryBadge" class="glossary-badge hidden"></div>
       <div id="englishDraft" class="draft-box" contenteditable="true" spellcheck="false"></div>
       <p class="edit-hint">✏️ You can tap the English text above to tweak it, then press "Listen in English".</p>
 
       <div class="readback-box">
-        <strong>Audio Read-Back (Hindi Verification):</strong>
+        <strong id="readbackTitle">Audio Read-Back (Hindi Verification):</strong>
         <p id="hindiReadback"></p>
       </div>
 
@@ -123,6 +137,7 @@
     <!-- Recent History -->
     <section class="card">
       <div class="card-label">Recent Quotes (SQLite Saved)</div>
+      <p class="edit-hint">Tap a past quote to reload it, replay it, or change it by voice.</p>
       <ul id="historyList" class="history-list"></ul>
     </section>
   </main>

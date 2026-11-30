@@ -82,21 +82,40 @@ DEVANAGARI_TOKENS = {
     "छह": "6", "सात": "7", "आठ": "8", "नौ": "9", "दस": "10",
     "ग्यारह": "11", "बारह": "12", "तेरह": "13", "चौदह": "14", "पंद्रह": "15",
     "सोलह": "16", "सत्रह": "17", "अठारह": "18", "उन्नीस": "19",
-    "बीस": "20", "पच्चीस": "25", "तीस": "30", "चालीस": "40", "पचास": "50",
-    "साठ": "60", "सत्तर": "70", "अस्सी": "80", "नब्बे": "90",
+    "बीस": "20", "इक्कीस": "21", "बाईस": "22", "तेईस": "23", "चौबीस": "24",
+    "पच्चीस": "25", "छब्बीस": "26", "सत्ताईस": "27", "अट्ठाईस": "28", "उनतीस": "29",
+    "तीस": "30", "इकतीस": "31", "बत्तीस": "32", "तैंतीस": "33", "चौंतीस": "34",
+    "पैंतीस": "35", "छत्तीस": "36", "सैंतीस": "37", "अड़तीस": "38", "उनतालीस": "39",
+    "चालीस": "40", "इकतालीस": "41", "बयालीस": "42", "तैंतालीस": "43", "चवालीस": "44",
+    "पैंतालीस": "45", "छियालीस": "46", "सैंतालीस": "47", "अड़तालीस": "48", "उनचास": "49",
+    "पचास": "50", "इक्यावन": "51", "बावन": "52", "तिरपन": "53", "चौवन": "54",
+    "पचपन": "55", "छप्पन": "56", "सत्तावन": "57", "अट्ठावन": "58", "उनसठ": "59",
+    "साठ": "60", "इकसठ": "61", "बासठ": "62", "तिरसठ": "63", "चौंसठ": "64",
+    "पैंसठ": "65", "छियासठ": "66", "सड़सठ": "67", "अड़सठ": "68", "उनहत्तर": "69",
+    "सत्तर": "70", "इकहत्तर": "71", "बहत्तर": "72", "तिहत्तर": "73", "चौहत्तर": "74",
+    "पचहत्तर": "75", "छिहत्तर": "76", "सतहत्तर": "77", "अठहत्तर": "78", "उन्यासी": "79",
+    "अस्सी": "80", "इक्यासी": "81", "बयासी": "82", "तिरासी": "83", "चौरासी": "84",
+    "पचासी": "85", "छियासी": "86", "सत्तासी": "87", "अट्ठासी": "88", "नवासी": "89",
+    "नब्बे": "90", "इक्यानवे": "91", "बानवे": "92", "तिरानवे": "93", "चौरानवे": "94",
+    "पचानवे": "95", "छियानवे": "96", "सत्तानवे": "97", "अट्ठानवे": "98", "निन्यानवे": "99",
     "डेढ़": "1.5", "ढाई": "2.5",
     "पीस": "pieces", "पीसेस": "pieces", "पीसेज": "pieces", "नग": "pieces",
     "डॉलर": "dollars", "डालर": "dollars",
-    "रुपये": "rupees", "रुपए": "rupees", "रुपया": "rupees", "रु": "rupees",
+    "रुपये": "rupees", "रुपए": "rupees", "रुपया": "rupees", "रुपयों": "rupees",
+    "रूपये": "rupees", "रूपए": "rupees", "रु": "rupees",
     "हफ्ते": "weeks", "हफ़्ते": "weeks", "हफ्ता": "weeks", "हफ़्ता": "weeks",
-    "दिन": "days", "महीने": "months", "महीना": "months",
+    "हप्तों": "weeks", "सप्ताह": "weeks", "सप्ताहों": "weeks",
+    "दिन": "days", "दिनों": "days", "महीने": "months", "महीना": "months", "महीनों": "months",
     "कोड़ी": "kodi", "कोडी": "kodi", "दर्जन": "darjan", "पेटी": "peti",
     "गज": "gaj", "थान": "thaan", "ज़री": "zari", "जरी": "zari",
-    "सिल्क": "silk", "रेशम": "silk", "वीव": "weave",
-    "साड़ी": "saree", "साड़ियाँ": "saree", "साड़ियां": "saree",
-    "बनारसी": "banarasi", "कुर्ता": "kurta", "दुपट्टा": "dupatta",
-    "शॉल": "pashmina shawl", "कालीन": "carpet", "कपड़ा": "handloom fabric",
-    "कॉटन": "cotton", "ब्रास": "brass", "पीतल": "brassware",
+    "सिल्क": "silk", "रेशम": "silk", "रेशमी": "silk", "वीव": "weave",
+    "साड़ी": "saree", "साड़ियाँ": "saree", "साड़ियां": "saree", "साड़ियों": "saree",
+    "बनारसी": "banarasi", "कुर्ता": "kurta", "कुर्ते": "kurta",
+    "दुपट्टा": "dupatta", "दुपट्टे": "dupatta",
+    "शॉल": "pashmina shawl", "शॉलें": "pashmina shawl",
+    "कालीन": "carpet", "कालीनें": "carpet",
+    "कपड़ा": "handloom fabric", "कपड़े": "handloom fabric",
+    "कॉटन": "cotton", "सूती": "cotton", "ब्रास": "brass", "पीतल": "brassware",
     "किलो": "kg", "मीटर": "meters", "सेट": "sets",
 }
 
@@ -437,13 +456,36 @@ def _normalize_spoken_numbers(text: str) -> str:
             prev_from_tens = is_tens
         prev_stripped = stripped.lower()
 
-    scaled = _apply_scale_words(" ".join(converted))
+    joined = " ".join(converted)
+    # Handle "साढ़े 3 हजार" -> "3.5 हजार" / "साढ़े 3 हफ्ते" -> "3.5 हफ्ते" before scaling.
+    joined = re.sub(
+        r"साढ़े\s+(\d+(?:\.\d+)?)\b",
+        lambda m: f"{float(m.group(1)) + 0.5:g}",
+        joined,
+    )
+    scaled = _apply_scale_words(joined)
     # Any leftover standalone scale word (e.g. "हजार रुपए सौ पीस" -> "1000 ... 100 ...") becomes its unit value.
     final_tokens = [
         _STANDALONE_SCALES.get(t.strip(".,!?;:।\"'()[]").lower(), t)
         for t in scaled.split()
     ]
-    return " ".join(final_tokens)
+    folded = " ".join(final_tokens)
+    # Combine descending adjacent scale amounts like "दो हजार पांच सौ" ("2000 500" -> "2500")
+    # unless the trailing 100-multiple is directly counting a quantity unit ("पांच हजार सौ पीस").
+    _qty_guard = r"(?!\s*(?:pieces?|pcs?|units?|sarees?|meters?|metres?|sets?|पीस|नग|साड़|मीटर|सेट))"
+    folded = re.sub(
+        rf"\b([1-9]\d*00000)\s+([1-9]\d?000)\b{_qty_guard}",
+        lambda m: str(int(m.group(1)) + int(m.group(2))),
+        folded,
+        flags=re.I,
+    )
+    folded = re.sub(
+        rf"\b([1-9]\d*000)\s+([1-9]00)\b{_qty_guard}",
+        lambda m: str(int(m.group(1)) + int(m.group(2))),
+        folded,
+        flags=re.I,
+    )
+    return folded
 
 
 def _apply_trade_glossary(text: str) -> Tuple[str, List[str]]:
@@ -615,7 +657,7 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
     )
     rupee_match = re.search(
         rf"(?:₹\s*(\d+(?:\.\d+)?)|{_LETTER_BEFORE}rs\.?\s*(\d+(?:\.\d+)?)|"
-        rf"(\d+(?:\.\d+)?)\s*(?:रुपय[ेएािों]*|रुपया[ंच्तलमां]*|रुपि[याये]*|रु\.?|રૂપિ[યાયેનાનીનુંમાં]*|rupees?|rupaye|rs\.?|inr){_LETTER_AFTER})",
+        rf"(\d+(?:\.\d+)?)\s*(?:रुपय[ेएािों]*|रूपय[ेएािों]*|रुपया[ंच्तलमां]*|रुपि[याये]*|रु\.?|રૂપિ[યાયેનાનીનુંમાં]*|rupees?|rupaye|rs\.?|inr){_LETTER_AFTER})",
         lower,
     )
     price_kw_before = re.search(

@@ -169,6 +169,30 @@ class TestDevanagariAndImplicitPhrasing(unittest.TestCase):
         self.assertIn("सै", hr["local_readback"])
         self.assertFalse(re.search(r"[A-Za-z]", hr["local_readback"]))
 
+    def test_five_consecutive_pure_hindi_scenarios(self):
+        scenarios = [
+            ("पैंतीस बनारसी साड़ियां पंद्रह सौ रूपए तीन सप्ताह", "banarasi saree", "35 sarees", "₹1500", "3 weeks"),
+            ("हजार रुपए सौ पीस दस दिन", "handcrafted order", "100 pieces", "₹1000", "10 days"),
+            ("दो हजार पांच सौ रुपए पचास दुपट्टे साढ़े तीन हफ्ते", "dupatta", "50 pieces", "₹2500", "3.5 weeks"),
+            ("दो कोड़ी ज़री सिल्क साड़ी अठारह सौ रुपए दो हफ्ते", "silk saree", "40 pieces", "₹1800", "2 weeks"),
+            ("पचहत्तर कॉटन कुर्ते साढ़े तीन हजार रुपए एक महीने", "cotton kurta", "75 pieces", "₹3500", "1 month"),
+        ]
+        for spoken, exp_prod, exp_qty, exp_price, exp_time in scenarios:
+            res = _run(generate_b2b_draft(spoken, "hi"))
+            self.assertFalse(res["needs_clarification"], f"Failed on: {spoken}")
+            self.assertEqual(res["entities"]["product"], exp_prod)
+            self.assertEqual(res["entities"]["quantity"], exp_qty)
+            self.assertEqual(res["entities"]["price"], exp_price)
+            self.assertEqual(res["entities"]["timeline"], exp_time)
+            self.assertIsNone(res["confidence_warning"])
+            self.assertFalse(re.search(r"[A-Za-z]", res["local_readback"]))
+
+        # And a 6th voice edit in pure Hindi updates price cleanly while keeping everything else
+        edited = _run(apply_voice_edit("कीमत बाईस सौ कर दो", res["entities"], res["english_draft"], "hi"))
+        self.assertEqual(edited["entities"]["price"], "₹2200")
+        self.assertEqual(edited["entities"]["quantity"], "75 pieces")
+        self.assertEqual(edited["entities"]["timeline"], "1 month")
+
     def test_all_supported_readbacks_have_no_latin_letters(self):
         sample_entities = {
             "product": "banarasi saree",

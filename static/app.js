@@ -52,7 +52,7 @@ const TTS_LOCALES = { hi: "hi-IN", mr: "mr-IN", hr: "hi-IN", gu: "gu-IN", en: "e
 // Words that mean "yes, send it" in each language, in Latin and native script.
 const CONFIRM_WORDS = [
   "haan", "han", "theek", "thik", "yes", "ok", "confirm", "send", "bhej",
-  "हाँ", "हां", "ठीक", "सही", "भेज", "सै",
+  "हाँ", "हां", "ठीक", "सही", "भेज", "भेजो", "पक्का", "मंज़ूर", "मंजूर", "ओके", "सै",
   "हो", "होय", "बरोबर", "पाठवा",
   "હા", "બરાબર", "ઠીક", "મોકલ",
 ];

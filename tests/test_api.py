@@ -108,6 +108,50 @@ class TestAPIPrivacyAndRateLimiting(unittest.TestCase):
         finally:
             main_mod.RATE_LIMITS["llm"] = old_limit
 
+    def test_shop_profile_deals_and_transcribe_zero_key_fallback(self):
+        hdr = {"X-Device-Id": "device-round3"}
+        prof = self.client.put(
+            "/api/profile",
+            headers=hdr,
+            json={"shop_name": "Kashi Looms", "city": "Varanasi", "gst_percent": 5},
+        )
+        self.assertEqual(prof.status_code, 200)
+        self.assertEqual(prof.json()["shop_name"], "Kashi Looms")
+
+        buyer = self.client.post(
+            "/api/translate-buyer",
+            headers=hdr,
+            json={"message": "What is your MOQ and price for 40 pieces of banarasi silk?", "lang": "ta"},
+        )
+        self.assertEqual(buyer.status_code, 200)
+        deal_id = buyer.json()["deal_id"]
+
+        draft = self.client.post(
+            "/api/draft",
+            headers=hdr,
+            json={"transcript": "1500 rupees 2 weeks", "lang": "ta", "buyer_context": buyer.json()["buyer_entities"], "deal_id": deal_id},
+        )
+        self.assertEqual(draft.status_code, 200)
+        self.assertEqual(draft.json()["order_total"]["formatted_total"], "₹63,000")
+
+        conf = self.client.post(
+            "/api/confirm",
+            headers=hdr,
+            json={"draft_id": draft.json()["draft_id"], "deal_id": deal_id},
+        )
+        self.assertEqual(conf.status_code, 200)
+
+        deals = self.client.get("/api/deals", headers=hdr).json()
+        self.assertEqual(deals["confirmed_count"], 1)
+        self.assertEqual(deals["confirmed_total_inr"], 63000.0)
+
+        asr = self.client.post(
+            "/api/transcribe",
+            json={"audio_b64": "UklGRgAAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=", "mime_type": "audio/webm", "lang": "hi"},
+        )
+        self.assertEqual(asr.status_code, 200)
+        self.assertTrue(asr.json()["needs_key_fallback"])
+
 
 if __name__ == "__main__":
     unittest.main()

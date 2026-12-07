@@ -16,10 +16,12 @@ except ImportError:
     sys.modules["httpx"] = types.ModuleType("httpx")
 
 from app.engine import (  # noqa: E402
+    LANG_PACKS,
     SUPPORTED_LANGS,
     apply_voice_edit,
     generate_b2b_draft,
     render_readback,
+    transcribe_audio_bytes,
     translate_buyer_message,
 )
 
@@ -359,22 +361,64 @@ class TestHeadlineRiskReadback(unittest.TestCase):
         for lang in SUPPORTED_LANGS:
             inr = _run(generate_b2b_draft("silk saree 50 pieces 1500 rupees 2 weeks", lang))
             usd = _run(generate_b2b_draft("silk saree 50 pieces 1500 dollars 2 weeks", lang))
+            rupees_word = LANG_PACKS[lang]["rupees"]
+            dollars_word = LANG_PACKS[lang]["dollars"]
 
             self.assertEqual(inr["entities"]["price"], "₹1500")
             self.assertEqual(usd["entities"]["price"], "$1500")
             self.assertNotEqual(inr["local_readback"], usd["local_readback"])
             self.assertIn("1500", inr["local_readback"])
             self.assertIn("1500", usd["local_readback"])
-            if lang in ("hi", "mr", "hr"):
-                self.assertIn("रुपये", inr["local_readback"])
-                self.assertNotIn("डॉलर", inr["local_readback"])
-                self.assertIn("डॉलर", usd["local_readback"])
-                self.assertNotIn("रुपये", usd["local_readback"])
-            else:
-                self.assertIn("રૂપિયા", inr["local_readback"])
-                self.assertNotIn("ડૉલર", inr["local_readback"])
-                self.assertIn("ડૉલર", usd["local_readback"])
-                self.assertNotIn("રૂપિયા", usd["local_readback"])
+            self.assertIn(rupees_word, inr["local_readback"])
+            self.assertNotIn(dollars_word, inr["local_readback"])
+            self.assertIn(dollars_word, usd["local_readback"])
+            self.assertNotIn(rupees_word, usd["local_readback"])
+
+    def test_pan_india_south_and_east_languages(self):
+        cases = [
+            ("ta", "பனாரசி பட்டு 20 பீஸ் 1500 ரூபாய் 2 வாரம்", "banarasi silk", "20 pieces", "₹1500", "2 weeks"),
+            ("te", "పట్టు చీర 30 పీసులు 1200 రూపాయలు 2 వారాలు", "silk saree", "30 pieces", "₹1200", "2 weeks"),
+            ("bn", "বেনারসি শাড়ি 25 পিস 1500 টাকা 3 সপ্তাহ", "banarasi saree", "25 pieces", "₹1500", "3 weeks"),
+            ("kn", "ರೇಷ್ಮೆ ಸೀರೆ 40 ಪೀಸ್ 1000 ರೂಪಾಯಿ 2 ವಾರ", "silk saree", "40 pieces", "₹1000", "2 weeks"),
+            ("ml", "പട്ട് സാരി 15 പീസ് 2000 രൂപ 3 ആഴ്ച", "silk saree", "15 pieces", "₹2000", "3 weeks"),
+        ]
+        for lang, spoken, exp_prod, exp_qty, exp_price, exp_time in cases:
+            res = _run(generate_b2b_draft(spoken, lang))
+            self.assertFalse(res["needs_clarification"], f"Failed draft in {lang}")
+            self.assertEqual(res["entities"]["product"], exp_prod)
+            self.assertEqual(res["entities"]["quantity"], exp_qty)
+            self.assertEqual(res["entities"]["price"], exp_price)
+            self.assertEqual(res["entities"]["timeline"], exp_time)
+            self.assertFalse(re.search(r"[A-Za-z]", res["local_readback"]), f"Latin leaked in {lang}")
+
+            buyer = _run(translate_buyer_message("What is your MOQ and price in rupees for 50 pieces?", lang))
+            self.assertFalse(re.search(r"[A-Za-z]", buyer["translated_text"]), f"Latin in buyer {lang}")
+
+    def test_order_total_shop_profile_gst_and_whisper_zero_key_fallback(self):
+        profile = {
+            "shop_name": "Kashi Looms",
+            "city": "Varanasi",
+            "upi_id": "kashilooms@okicici",
+            "gstin": "09ABCDE1234F1Z5",
+            "gst_percent": 5.0,
+        }
+        res = _run(
+            generate_b2b_draft(
+                "2 kodi zari silk saree 1500 rupees 2 weeks bank details",
+                "hi",
+                shop_profile=profile,
+            )
+        )
+        self.assertEqual(res["order_total"]["formatted_subtotal"], "₹60,000")
+        self.assertEqual(res["order_total"]["formatted_total"], "₹63,000")
+        self.assertIn("₹63,000", res["english_draft"])
+        self.assertIn("Kashi Looms (Varanasi)", res["english_draft"])
+        self.assertIn("kashilooms@okicici", res["english_draft"])
+        self.assertIn("63000 रुपये", res["local_readback"])
+
+        asr_res = _run(transcribe_audio_bytes(b"RIFF0000WAVEfmt ", "audio/webm", "hi"))
+        self.assertFalse(asr_res["ok"])
+        self.assertTrue(asr_res["needs_key_fallback"])
 
     def test_missing_lead_time_triggers_double_check_warning(self):
         res = _run(generate_b2b_draft("fifteen pieces five hundred rupees", "hi"))

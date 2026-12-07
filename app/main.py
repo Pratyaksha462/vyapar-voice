@@ -1,5 +1,7 @@
+import base64
 import json
 import os
+import re
 import sqlite3
 import time
 from collections import defaultdict, deque
@@ -21,11 +23,12 @@ from app.engine import (
     highlights_for,
     recover_history_context,
     render_readback,
+    transcribe_audio_bytes,
     translate_buyer_message,
 )
+from app.languages import VOICE_MAP
 
-BASE_DIR = Path(__file__).resolve().parent.parent
-STATIC_DIR = BASE_DIR / "static"
+STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 DB_PATH = Path(os.getenv("DB_PATH", "/app/data/vyapar_voice.db"))
 
 
@@ -35,7 +38,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="Vyapar-Voice Prototype", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="Vyapar-Voice", version="2.0.0", lifespan=lifespan)
 
 
 def init_db() -> None:
@@ -53,32 +56,80 @@ def init_db() -> None:
                 created_at TEXT NOT NULL,
                 lang TEXT NOT NULL DEFAULT 'hi',
                 entities TEXT,
-                device_id TEXT NOT NULL DEFAULT ''
+                device_id TEXT NOT NULL DEFAULT '',
+                deal_id INTEGER
             )
             """
         )
-        # Clean migration for databases created before the language switcher:
-        # add the column once; existing rows become 'hi' via the default.
         columns = {row[1] for row in conn.execute("PRAGMA table_info(drafts)")}
         if "lang" not in columns:
             conn.execute("ALTER TABLE drafts ADD COLUMN lang TEXT NOT NULL DEFAULT 'hi'")
-        # Entities (JSON) let a past quote be reloaded and edited by voice. Older rows have
-        # NULL and are re-extracted on the fly by /api/history.
         if "entities" not in columns:
             conn.execute("ALTER TABLE drafts ADD COLUMN entities TEXT")
-        # Scope history per browser/device so public deployments don't leak quotes across visitors.
         if "device_id" not in columns:
             conn.execute("ALTER TABLE drafts ADD COLUMN device_id TEXT NOT NULL DEFAULT ''")
+        if "deal_id" not in columns:
+            conn.execute("ALTER TABLE drafts ADD COLUMN deal_id INTEGER")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_drafts_device ON drafts(device_id, id DESC)")
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS shop_profiles (
+                device_id TEXT PRIMARY KEY,
+                shop_name TEXT NOT NULL DEFAULT '',
+                owner_name TEXT NOT NULL DEFAULT '',
+                city TEXT NOT NULL DEFAULT '',
+                upi_id TEXT NOT NULL DEFAULT '',
+                gstin TEXT NOT NULL DEFAULT '',
+                gst_percent REAL NOT NULL DEFAULT 0,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS deals (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                device_id TEXT NOT NULL,
+                title TEXT NOT NULL DEFAULT 'New Buyer Deal',
+                status TEXT NOT NULL DEFAULT 'negotiating',
+                buyer_entities TEXT,
+                latest_entities TEXT,
+                latest_draft_id INTEGER,
+                total_inr REAL NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_deals_device ON deals(device_id, updated_at DESC)")
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS deal_turns (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                deal_id INTEGER NOT NULL,
+                device_id TEXT NOT NULL,
+                role TEXT NOT NULL,
+                lang TEXT NOT NULL DEFAULT 'hi',
+                primary_text TEXT NOT NULL,
+                secondary_text TEXT NOT NULL DEFAULT '',
+                confirmed INTEGER NOT NULL DEFAULT 0,
+                draft_id INTEGER,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_turns_deal ON deal_turns(deal_id, id ASC)")
         conn.commit()
-
-
 
 
 class DraftRequest(BaseModel):
     transcript: str = Field(..., min_length=2, max_length=2000)
-    lang: str = "hi"  # "hi" | "mr" | "hr" | "gu"; anything else falls back to "hi"
+    lang: str = "hi"
     buyer_context: Optional[Dict[str, Any]] = None
+    deal_id: Optional[int] = None
 
 
 class EditRequest(BaseModel):
@@ -86,6 +137,7 @@ class EditRequest(BaseModel):
     previous_draft: str
     previous_entities: Dict[str, Any]
     lang: str = "hi"
+    deal_id: Optional[int] = None
 
 
 class ReadbackRequest(BaseModel):
@@ -96,42 +148,54 @@ class ReadbackRequest(BaseModel):
 class TranslateBuyerRequest(BaseModel):
     message: str = Field(..., min_length=2, max_length=2000)
     lang: str = "hi"
+    deal_id: Optional[int] = None
 
 
 class ConfirmRequest(BaseModel):
     draft_id: int
+    deal_id: Optional[int] = None
+
+
+class TranscribeRequest(BaseModel):
+    audio_b64: str = Field(..., min_length=8, max_length=8_500_000)
+    mime_type: str = "audio/webm"
+    lang: str = "hi"
+
+
+class ShopProfileRequest(BaseModel):
+    shop_name: str = Field(default="", max_length=120)
+    owner_name: str = Field(default="", max_length=100)
+    city: str = Field(default="", max_length=80)
+    upi_id: str = Field(default="", max_length=80)
+    gstin: str = Field(default="", max_length=32)
+    gst_percent: float = Field(default=0.0, ge=0.0, le=28.0)
+
+
+class NewDealRequest(BaseModel):
+    title: str = Field(default="New Buyer Deal", max_length=140)
 
 
 class DraftResponse(BaseModel):
-    """One schema for /api/draft and /api/edit, in Zero-Key and OpenAI Live mode alike."""
-
     english_draft: str
-    local_readback: str  # spoken verification read-back in the artisan's own script
-    hindi_readback: str  # alias of local_readback (kept so existing clients don't break)
+    local_readback: str
+    hindi_readback: str
     highlights: List[str]
     entities: Dict[str, Any]
+    order_total: Optional[Dict[str, Any]] = None
     confidence_warning: Optional[str] = None
     mode: str
     glossary_applied: List[str]
     needs_clarification: bool
     lang: str = "hi"
     draft_id: Optional[int] = None
+    deal_id: Optional[int] = None
 
 
 class TTSRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=1500)
-    lang: Literal["hi", "mr", "hr", "gu", "en"] = "hi"
+    lang: Literal["hi", "mr", "hr", "gu", "ta", "te", "bn", "kn", "ml", "en"] = "hi"
 
 
-VOICE_MAP = {
-    "hi": "hi-IN-SwaraNeural",
-    "mr": "mr-IN-AarohiNeural",
-    "hr": "hi-IN-SwaraNeural",
-    "gu": "gu-IN-DhwaniNeural",
-    "en": "en-IN-NeerjaNeural",
-}
-
-# Lightweight per-IP sliding-window rate limits to protect /api/tts and optional OpenAI calls.
 RATE_LIMITS: Dict[str, Tuple[int, int]] = {
     "tts": (int(os.getenv("RATE_LIMIT_TTS", "120")), 60),
     "llm": (int(os.getenv("RATE_LIMIT_LLM", "100")), 60),
@@ -142,8 +206,6 @@ _last_rate_prune = 0.0
 
 
 def _client_ip(request: Request) -> str:
-    # Reverse proxies (Render / Cloudflare) append the true connecting IP at the end of
-    # X-Forwarded-For; trusting the first entry lets a client spoof it to dodge limits.
     parts = [p.strip() for p in (request.headers.get("x-forwarded-for") or "").split(",") if p.strip()]
     if parts:
         return parts[-1]
@@ -191,11 +253,115 @@ def _clean_device_id(raw: Optional[str]) -> str:
     return (raw or "").strip()[:64]
 
 
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _get_shop_profile(device_id: str) -> Dict[str, Any]:
+    empty = {
+        "shop_name": "",
+        "owner_name": "",
+        "city": "",
+        "upi_id": "",
+        "gstin": "",
+        "gst_percent": 0.0,
+    }
+    if not device_id:
+        return empty
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            "SELECT shop_name, owner_name, city, upi_id, gstin, gst_percent FROM shop_profiles WHERE device_id = ?",
+            (device_id,),
+        ).fetchone()
+    return dict(row) if row else empty
+
+
+def _deal_title_from_entities(entities: Optional[Dict[str, Any]], fallback: str = "Buyer Negotiation") -> str:
+    if not entities:
+        return fallback
+    parts = []
+    prod = (entities.get("product") or "").strip()
+    if prod and prod != "handcrafted order":
+        parts.append(prod.title())
+    if entities.get("quantity"):
+        parts.append(str(entities["quantity"]))
+    if entities.get("formatted_total"):
+        parts.append(str(entities["formatted_total"]))
+    elif entities.get("price"):
+        parts.append(str(entities["price"]))
+    return " • ".join(parts) if parts else fallback
+
+
+def _ensure_deal(
+    conn: sqlite3.Connection,
+    device_id: str,
+    deal_id: Optional[int],
+    title: str = "Buyer Negotiation",
+) -> int:
+    if deal_id:
+        row = conn.execute(
+            "SELECT id FROM deals WHERE id = ? AND device_id = ?",
+            (deal_id, device_id),
+        ).fetchone()
+        if row:
+            return int(row[0])
+    now = _now_iso()
+    cur = conn.execute(
+        """
+        INSERT INTO deals (device_id, title, status, buyer_entities, latest_entities, latest_draft_id, total_inr, created_at, updated_at)
+        VALUES (?, ?, 'negotiating', NULL, NULL, NULL, 0, ?, ?)
+        """,
+        (device_id, title, now, now),
+    )
+    return int(cur.lastrowid)
+
+
+def _append_deal_turn(
+    conn: sqlite3.Connection,
+    *,
+    deal_id: int,
+    device_id: str,
+    role: str,
+    lang: str,
+    primary_text: str,
+    secondary_text: str = "",
+    confirmed: int = 0,
+    draft_id: Optional[int] = None,
+) -> None:
+    last = conn.execute(
+        "SELECT id, role, primary_text FROM deal_turns WHERE deal_id = ? ORDER BY id DESC LIMIT 1",
+        (deal_id,),
+    ).fetchone()
+    if last and last[1] == role and last[2] == primary_text:
+        conn.execute(
+            "UPDATE deal_turns SET secondary_text = ?, lang = ?, draft_id = COALESCE(?, draft_id) WHERE id = ?",
+            (secondary_text, lang, draft_id, last[0]),
+        )
+        return
+    conn.execute(
+        """
+        INSERT INTO deal_turns (deal_id, device_id, role, lang, primary_text, secondary_text, confirmed, draft_id, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (deal_id, device_id, role, lang, primary_text, secondary_text, confirmed, draft_id, _now_iso()),
+    )
+
+
+def _extract_total_inr(entities: Optional[Dict[str, Any]]) -> float:
+    if not entities:
+        return 0.0
+    total_str = str(entities.get("total_price") or entities.get("price") or "")
+    if not total_str.startswith("₹"):
+        return 0.0
+    m = re.search(r"(\d+(?:\.\d+)?)", total_str.replace(",", ""))
+    return float(m.group(1)) if m else 0.0
+
+
 @app.post("/api/tts")
 async def synthesize_speech(req: TTSRequest, request: Request):
     _enforce_rate_limit(request, "tts")
     voice = VOICE_MAP.get(req.lang, "hi-IN-SwaraNeural")
-
     communicate = edge_tts.Communicate(req.text, voice=voice, rate="-5%")
 
     async def audio_chunks():
@@ -203,9 +369,6 @@ async def synthesize_speech(req: TTSRequest, request: Request):
             if chunk["type"] == "audio":
                 yield chunk["data"]
 
-    # Pull the first audio chunk before responding so an upstream failure
-    # becomes a real HTTP error (the browser then falls back to speechSynthesis)
-    # instead of a 200 with an empty body.
     chunks = audio_chunks()
     try:
         first = await chunks.__anext__()
@@ -220,40 +383,153 @@ async def synthesize_speech(req: TTSRequest, request: Request):
     return StreamingResponse(audio_stream(), media_type="audio/mpeg")
 
 
+@app.post("/api/transcribe")
+async def transcribe_audio(req: TranscribeRequest, request: Request) -> Dict[str, Any]:
+    _enforce_rate_limit(request, "llm")
+    try:
+        raw_b64 = req.audio_b64.split(",", 1)[-1]
+        audio_bytes = base64.b64decode(raw_b64, validate=True)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid base64 audio payload")
+    if len(audio_bytes) < 64:
+        raise HTTPException(status_code=400, detail="Audio recording too short")
+    if len(audio_bytes) > 6_000_000:
+        raise HTTPException(status_code=413, detail="Audio recording too large")
+    return await transcribe_audio_bytes(audio_bytes, mime_type=req.mime_type, lang=req.lang)
+
+
 @app.get("/api/status")
 def get_status() -> Dict[str, Any]:
-    has_key = bool(os.getenv("OPENAI_API_KEY", "").strip())
+    has_key = bool((os.getenv("OPENAI_API_KEY") or os.getenv("LLM_API_KEY") or "").strip())
+    has_asr = bool((os.getenv("ASR_API_KEY") or os.getenv("OPENAI_API_KEY") or "").strip())
     return {
         "status": "ok",
         "openai_key_set": has_key,
+        "asr_key_set": has_asr,
+        "supported_languages": list(SUPPORTED_LANGS),
         "engine_label": (
-            "Live LLM Mode (OpenAI)"
+            "Live LLM Mode (with Zero-Key fallback)"
             if has_key
-            else "API key not set — Running Local Zero-Key Engine"
+            else "Zero-Key Local Engine (9 Indian Languages)"
         ),
     }
 
 
-def _save_draft(transcript: str, result: Dict[str, Any], device_id: str = "") -> int:
+@app.get("/api/profile")
+def get_profile(
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
+    _enforce_rate_limit(request, "general")
+    device_id = _clean_device_id(x_device_id)
+    return _get_shop_profile(device_id)
+
+
+@app.put("/api/profile")
+def update_profile(
+    req: ShopProfileRequest,
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
+    _enforce_rate_limit(request, "general")
+    device_id = _clean_device_id(x_device_id)
+    if not device_id:
+        raise HTTPException(status_code=400, detail="Missing X-Device-Id header")
+    now = _now_iso()
     with sqlite3.connect(DB_PATH) as conn:
+        conn.execute(
+            """
+            INSERT INTO shop_profiles (device_id, shop_name, owner_name, city, upi_id, gstin, gst_percent, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(device_id) DO UPDATE SET
+                shop_name = excluded.shop_name,
+                owner_name = excluded.owner_name,
+                city = excluded.city,
+                upi_id = excluded.upi_id,
+                gstin = excluded.gstin,
+                gst_percent = excluded.gst_percent,
+                updated_at = excluded.updated_at
+            """,
+            (
+                device_id,
+                req.shop_name.strip(),
+                req.owner_name.strip(),
+                req.city.strip(),
+                req.upi_id.strip(),
+                req.gstin.strip().upper(),
+                float(req.gst_percent),
+                now,
+            ),
+        )
+        conn.commit()
+    return _get_shop_profile(device_id)
+
+
+def _save_draft_and_deal(
+    transcript: str,
+    result: Dict[str, Any],
+    device_id: str = "",
+    deal_id: Optional[int] = None,
+    is_edit: bool = False,
+) -> Tuple[int, Optional[int]]:
+    now = _now_iso()
+    entities_json = json.dumps(result.get("entities") or {}, ensure_ascii=False)
+    with sqlite3.connect(DB_PATH) as conn:
+        resolved_deal_id: Optional[int] = None
+        if device_id:
+            resolved_deal_id = _ensure_deal(
+                conn,
+                device_id,
+                deal_id,
+                title=_deal_title_from_entities(result.get("entities"), "Buyer Negotiation"),
+            )
         cur = conn.execute(
             """
-            INSERT INTO drafts (transcript, english_draft, hindi_readback, confirmed, mode, created_at, lang, entities, device_id)
-            VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?)
+            INSERT INTO drafts (transcript, english_draft, hindi_readback, confirmed, mode, created_at, lang, entities, device_id, deal_id)
+            VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?)
             """,
             (
                 transcript,
                 result["english_draft"],
                 result["local_readback"],
                 result["mode"],
-                datetime.now(timezone.utc).isoformat(),
+                now,
                 result["lang"],
-                json.dumps(result.get("entities") or {}, ensure_ascii=False),
+                entities_json,
                 device_id,
+                resolved_deal_id,
             ),
         )
+        draft_id = int(cur.lastrowid)
+        if resolved_deal_id is not None:
+            new_title = _deal_title_from_entities(result.get("entities"), "")
+            total_inr = _extract_total_inr(result.get("entities"))
+            conn.execute(
+                """
+                UPDATE deals
+                SET latest_entities = ?,
+                    latest_draft_id = ?,
+                    total_inr = CASE WHEN ? > 0 THEN ? ELSE total_inr END,
+                    title = CASE WHEN ? != '' THEN ? ELSE title END,
+                    status = CASE WHEN status = 'confirmed' THEN 'negotiating' ELSE status END,
+                    updated_at = ?
+                WHERE id = ? AND device_id = ?
+                """,
+                (entities_json, draft_id, total_inr, total_inr, new_title, new_title, now, resolved_deal_id, device_id),
+            )
+            _append_deal_turn(
+                conn,
+                deal_id=resolved_deal_id,
+                device_id=device_id,
+                role="artisan",
+                lang=result["lang"],
+                primary_text=result["english_draft"],
+                secondary_text=transcript,
+                confirmed=0,
+                draft_id=draft_id,
+            )
         conn.commit()
-        return cur.lastrowid
+        return draft_id, resolved_deal_id
 
 
 @app.post("/api/draft", response_model=DraftResponse)
@@ -268,10 +544,23 @@ async def create_draft(
         raise HTTPException(status_code=400, detail="Empty transcript")
 
     device_id = _clean_device_id(x_device_id)
-    result = await generate_b2b_draft(transcript, req.lang, buyer_context=req.buyer_context)
+    profile = _get_shop_profile(device_id)
+    result = await generate_b2b_draft(
+        transcript,
+        req.lang,
+        buyer_context=req.buyer_context,
+        shop_profile=profile,
+    )
 
-    # A clarification request is not a quote: don't store it as a draft.
-    result["draft_id"] = None if result["needs_clarification"] else _save_draft(transcript, result, device_id=device_id)
+    if result["needs_clarification"]:
+        result["draft_id"] = None
+        result["deal_id"] = req.deal_id
+    else:
+        draft_id, resolved_deal_id = _save_draft_and_deal(
+            transcript, result, device_id=device_id, deal_id=req.deal_id, is_edit=False
+        )
+        result["draft_id"] = draft_id
+        result["deal_id"] = resolved_deal_id
     return result
 
 
@@ -284,34 +573,86 @@ async def edit_draft(
     _enforce_rate_limit(request, "llm")
     instruction = req.instruction.strip()
     device_id = _clean_device_id(x_device_id)
+    profile = _get_shop_profile(device_id)
     result = await apply_voice_edit(
         instruction,
         req.previous_entities,
         req.previous_draft,
         req.lang,
+        shop_profile=profile,
     )
 
-    result["draft_id"] = None if result["needs_clarification"] else _save_draft(f"[EDIT] {instruction}", result, device_id=device_id)
+    if result["needs_clarification"]:
+        result["draft_id"] = None
+        result["deal_id"] = req.deal_id
+    else:
+        draft_id, resolved_deal_id = _save_draft_and_deal(
+            f"[EDIT] {instruction}", result, device_id=device_id, deal_id=req.deal_id, is_edit=True
+        )
+        result["draft_id"] = draft_id
+        result["deal_id"] = resolved_deal_id
     return result
 
 
 @app.post("/api/readback")
-def readback(req: ReadbackRequest, request: Request) -> Dict[str, Any]:
-    """Re-render the verification read-back for an existing draft in another language."""
+def readback(
+    req: ReadbackRequest,
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
     _enforce_rate_limit(request, "general")
-    text = render_readback(req.entities, req.lang)
+    device_id = _clean_device_id(x_device_id)
+    profile = _get_shop_profile(device_id)
+    text = render_readback(req.entities, req.lang, gst_percent=float(profile.get("gst_percent") or 0.0))
     lang = req.lang if req.lang in SUPPORTED_LANGS else "hi"
     return {"local_readback": text, "hindi_readback": text, "lang": lang}
 
 
 @app.post("/api/translate-buyer")
-async def translate_buyer(req: TranslateBuyerRequest, request: Request) -> Dict[str, Any]:
-    """Translate/summarize an incoming English buyer message into the artisan's language."""
+async def translate_buyer(
+    req: TranslateBuyerRequest,
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
     _enforce_rate_limit(request, "llm")
     message = req.message.strip()
     if not message:
         raise HTTPException(status_code=400, detail="Empty buyer message")
-    return await translate_buyer_message(message, req.lang)
+
+    res = await translate_buyer_message(message, req.lang)
+    device_id = _clean_device_id(x_device_id)
+    if device_id:
+        with sqlite3.connect(DB_PATH) as conn:
+            deal_id = _ensure_deal(
+                conn,
+                device_id,
+                req.deal_id,
+                title=_deal_title_from_entities(res.get("buyer_entities"), "Buyer Inquiry"),
+            )
+            buyer_ent_json = json.dumps(res.get("buyer_entities") or {}, ensure_ascii=False)
+            new_title = _deal_title_from_entities(res.get("buyer_entities"), "")
+            conn.execute(
+                """
+                UPDATE deals
+                SET buyer_entities = ?,
+                    title = CASE WHEN ? != '' THEN ? ELSE title END,
+                    updated_at = ?
+                WHERE id = ? AND device_id = ?
+                """,
+                (buyer_ent_json, new_title, new_title, _now_iso(), deal_id, device_id),
+            )
+            _append_deal_turn(
+                conn,
+                deal_id=deal_id,
+                device_id=device_id,
+                role="buyer",
+                lang=req.lang,
+                primary_text=message,
+                secondary_text=res.get("translated_text") or "",
+            )
+            conn.commit()
+            res["deal_id"] = deal_id
+    return res
 
 
 @app.post("/api/confirm")
@@ -325,10 +666,124 @@ def confirm_draft(
     with sqlite3.connect(DB_PATH) as conn:
         if device_id:
             conn.execute("UPDATE drafts SET confirmed = 1 WHERE id = ? AND device_id = ?", (req.draft_id, device_id))
+            row = conn.execute(
+                "SELECT deal_id, entities FROM drafts WHERE id = ? AND device_id = ?",
+                (req.draft_id, device_id),
+            ).fetchone()
+            target_deal_id = req.deal_id or (row[0] if row else None)
+            if target_deal_id:
+                ent = None
+                if row and row[1]:
+                    try:
+                        ent = json.loads(row[1])
+                    except Exception:
+                        ent = None
+                total_inr = _extract_total_inr(ent)
+                conn.execute(
+                    """
+                    UPDATE deals
+                    SET status = 'confirmed',
+                        total_inr = CASE WHEN ? > 0 THEN ? ELSE total_inr END,
+                        updated_at = ?
+                    WHERE id = ? AND device_id = ?
+                    """,
+                    (total_inr, total_inr, _now_iso(), target_deal_id, device_id),
+                )
+                conn.execute(
+                    "UPDATE deal_turns SET confirmed = 1 WHERE draft_id = ? AND device_id = ?",
+                    (req.draft_id, device_id),
+                )
         else:
             conn.execute("UPDATE drafts SET confirmed = 1 WHERE id = ? AND device_id = ''", (req.draft_id,))
         conn.commit()
     return {"confirmed": True, "draft_id": req.draft_id}
+
+
+@app.get("/api/deals")
+def list_deals(
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
+    _enforce_rate_limit(request, "general")
+    device_id = _clean_device_id(x_device_id)
+    if not device_id:
+        return {"deals": [], "confirmed_count": 0, "confirmed_total_inr": 0}
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            """
+            SELECT id, title, status, total_inr, latest_draft_id, created_at, updated_at,
+                   (SELECT COUNT(*) FROM deal_turns WHERE deal_id = deals.id) AS turn_count
+            FROM deals
+            WHERE device_id = ?
+            ORDER BY updated_at DESC, id DESC
+            LIMIT 12
+            """,
+            (device_id,),
+        ).fetchall()
+        stats = conn.execute(
+            "SELECT COUNT(*), COALESCE(SUM(total_inr), 0) FROM deals WHERE device_id = ? AND status = 'confirmed'",
+            (device_id,),
+        ).fetchone()
+    return {
+        "deals": [dict(r) for r in rows],
+        "confirmed_count": int(stats[0]) if stats else 0,
+        "confirmed_total_inr": float(stats[1]) if stats else 0.0,
+    }
+
+
+@app.post("/api/deals")
+def create_deal(
+    req: NewDealRequest,
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
+    _enforce_rate_limit(request, "general")
+    device_id = _clean_device_id(x_device_id)
+    if not device_id:
+        raise HTTPException(status_code=400, detail="Missing X-Device-Id header")
+    with sqlite3.connect(DB_PATH) as conn:
+        deal_id = _ensure_deal(conn, device_id, None, title=req.title.strip() or "New Buyer Deal")
+        conn.commit()
+    return {"deal_id": deal_id}
+
+
+@app.get("/api/deals/{deal_id}")
+def get_deal(
+    deal_id: int,
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
+    _enforce_rate_limit(request, "general")
+    device_id = _clean_device_id(x_device_id)
+    if not device_id:
+        raise HTTPException(status_code=400, detail="Missing X-Device-Id header")
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        deal_row = conn.execute(
+            "SELECT * FROM deals WHERE id = ? AND device_id = ?",
+            (deal_id, device_id),
+        ).fetchone()
+        if not deal_row:
+            raise HTTPException(status_code=404, detail="Deal not found")
+        turn_rows = conn.execute(
+            "SELECT id, role, lang, primary_text, secondary_text, confirmed, draft_id, created_at "
+            "FROM deal_turns WHERE deal_id = ? AND device_id = ? ORDER BY id ASC",
+            (deal_id, device_id),
+        ).fetchall()
+    deal = dict(deal_row)
+    for key in ("buyer_entities", "latest_entities"):
+        raw = deal.get(key)
+        try:
+            deal[key] = json.loads(raw) if raw else None
+        except Exception:
+            deal[key] = None
+    turns = []
+    for t in turn_rows:
+        item = dict(t)
+        item["confirmed"] = bool(item["confirmed"])
+        turns.append(item)
+    return {"deal": deal, "turns": turns}
 
 
 HISTORY_LIMIT = 8
@@ -345,10 +800,13 @@ def get_history(
     if not device_id:
         return {"items": []}
 
+    profile = _get_shop_profile(device_id)
+    gst_percent = float(profile.get("gst_percent") or 0.0)
+
     with sqlite3.connect(DB_PATH) as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
-            "SELECT id, transcript, english_draft, hindi_readback, lang, confirmed, mode, created_at, entities "
+            "SELECT id, transcript, english_draft, hindi_readback, lang, confirmed, mode, created_at, entities, deal_id "
             "FROM drafts WHERE device_id = ? ORDER BY id DESC LIMIT ?",
             (device_id, HISTORY_LIMIT),
         ).fetchall()
@@ -364,16 +822,16 @@ def get_history(
             entities = parsed if isinstance(parsed, dict) and parsed else None
         except (TypeError, ValueError):
             entities = None
-        if entities is None:  # saved before entities were stored: rebuild them
+        if entities is None:
             recovered = recover_history_context(item["transcript"], item["english_draft"])
             entities, glossary = recovered["entities"], recovered["glossary_applied"]
         elif not item["transcript"].startswith("[EDIT]"):
             glossary = recover_history_context(item["transcript"], item["english_draft"])["glossary_applied"]
 
         item["confirmed"] = bool(item["confirmed"])
-        item["local_readback"] = item["hindi_readback"]  # same text, language-neutral name
+        item["local_readback"] = item["hindi_readback"]
         item["entities"] = entities
-        item["highlights"] = highlights_for(entities) if entities else []
+        item["highlights"] = highlights_for(entities, gst_percent=gst_percent) if entities else []
         item["glossary_applied"] = glossary
         items.append(item)
     return {"items": items}
@@ -397,7 +855,6 @@ def serve_home() -> FileResponse:
 
 @app.get("/sw.js", include_in_schema=False)
 def serve_service_worker() -> FileResponse:
-    # Served from the site root so the service worker's scope is "/" (not "/static/").
     return FileResponse(
         STATIC_DIR / "sw.js",
         media_type="application/javascript",

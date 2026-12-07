@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#0f172a" />
-  <meta name="description" content="Voice-first B2B English reply assistant for Indian artisans." />
-  <title>Vyapar-Voice — Voice-First B2B Assistant</title>
+  <meta name="description" content="Voice-first pan-India B2B negotiation, quote & verification assistant for artisans." />
+  <title>Vyapar-Voice — Voice-First B2B Trade Desk</title>
 
   <!-- PWA -->
   <link rel="manifest" href="/static/manifest.json" />
@@ -16,197 +16,321 @@
   <meta name="apple-mobile-web-app-title" content="VyaparVoice" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 
-  <link rel="stylesheet" href="/static/styles.css?v=6" />
+  <link rel="stylesheet" href="/static/styles.css?v=7" />
 </head>
 <body>
-  <main class="container">
+  <main class="container app-shell">
     <header class="header">
       <div>
         <h1>Vyapar-Voice</h1>
-        <p class="subtitle">Bolkar B2B English reply banayein • Voice-in, Voice-out</p>
+        <p class="subtitle">Bolkar B2B deal finalize karein • 9 Indian languages</p>
       </div>
-      <span id="engineBadge" class="badge">Checking engine...</span>
+      <div class="header-badges">
+        <button id="installAppBtn" type="button" class="badge badge-install hidden">📲 Install App</button>
+        <span id="pipelineBadge" class="badge badge-pipeline">Deals: 0 • ₹0</span>
+        <span id="engineBadge" class="badge">Checking engine...</span>
+      </div>
     </header>
 
-    <!-- 1. Incoming Buyer Message Reader (English Buyer -> Local Audio) -->
-    <details class="card buyer-card" open>
-      <summary class="buyer-summary">
-        <span class="card-label">1. Buyer's English Message (ग्राहक का संदेश)</span>
-        <span class="buyer-toggle-hint">Tap to fold</span>
-      </summary>
-      <div class="buyer-body">
-        <textarea
-          id="buyerMsgInput"
-          class="buyer-textarea"
-          rows="2"
-          placeholder="Paste buyer's English WhatsApp/email message here..."
-        ></textarea>
-        <div class="buyer-actions">
-          <button id="listenBuyerBtn" type="button" class="btn btn-primary btn-buyer">
-            🔊 Listen in My Language
+    <!-- App Navigation Tabs -->
+    <nav class="app-tabs" role="tablist" aria-label="Workspace Sections">
+      <button type="button" class="app-tab active" data-tab="negotiate" role="tab" aria-selected="true">💬 Negotiate</button>
+      <button type="button" class="app-tab" data-tab="deals" role="tab" aria-selected="false">📋 Deals & History</button>
+      <button type="button" class="app-tab" data-tab="shop" role="tab" aria-selected="false">🏪 My Shop</button>
+    </nav>
+
+    <!-- TAB 1: NEGOTIATE WORKSPACE -->
+    <section id="tab-negotiate" class="tab-panel">
+      <!-- Incoming Buyer Message (English -> Local Audio Summary) -->
+      <details class="card buyer-card" open>
+        <summary class="buyer-summary">
+          <span class="card-label">1. Buyer's English Message (ग्राहक का संदेश)</span>
+          <span class="buyer-toggle-hint">Tap to fold</span>
+        </summary>
+        <div class="buyer-body">
+          <textarea
+            id="buyerMsgInput"
+            class="buyer-textarea"
+            rows="2"
+            placeholder="Paste buyer's English WhatsApp/email message here..."
+          ></textarea>
+          <div class="buyer-actions">
+            <button id="listenBuyerBtn" type="button" class="btn btn-primary btn-buyer">
+              🔊 Listen in My Language
+            </button>
+          </div>
+          <div class="buyer-samples">
+            <span class="demo-title">Sample Buyer Inquiries:</span>
+            <button
+              type="button"
+              class="chip buyer-chip"
+              data-buyer-sample="Hi, we love your Banarasi silk sarees. What is your MOQ, price per piece in rupees, and delivery time for 50 pieces?"
+            >
+              Boutique Inquiry (₹)
+            </button>
+            <button
+              type="button"
+              class="chip buyer-chip"
+              data-buyer-sample="Hello, can you send 5 samples of zari fabric to Bengaluru? Need urgent delivery in 1 week. Please share cost in rupees."
+            >
+              Urgent Sample Request
+            </button>
+            <button
+              type="button"
+              class="chip buyer-chip"
+              data-buyer-sample="Price is a bit high. Can you do ₹3,500 per piece if we order 100 pieces with delivery in 10 days?"
+            >
+              Counter-Offer
+            </button>
+          </div>
+          <div id="buyerTranslationBox" class="readback-box buyer-result hidden">
+            <strong id="buyerTranslationTitle">Buyer Message Summary:</strong>
+            <p id="buyerTranslatedText"></p>
+            <ul id="buyerSummaryPoints" class="buyer-points hidden"></ul>
+          </div>
+        </div>
+      </details>
+
+      <!-- Main Voice Control -->
+      <section class="voice-hub">
+        <div class="deal-bar">
+          <span id="activeDealLabel" class="deal-badge">Active Deal: New Negotiation</span>
+          <button id="newDealBtn" type="button" class="btn-mini">+ New Deal</button>
+        </div>
+
+        <!-- 9 Pan-India Language Pills -->
+        <div class="lang-switch" role="radiogroup" aria-label="Language">
+          <button type="button" class="lang-pill active" data-lang="hi" role="radio" aria-checked="true">हिंदी (HI)</button>
+          <button type="button" class="lang-pill" data-lang="mr" role="radio" aria-checked="false">मराठी (MR)</button>
+          <button type="button" class="lang-pill" data-lang="hr" role="radio" aria-checked="false">हरियाणवी (HR)</button>
+          <button type="button" class="lang-pill" data-lang="gu" role="radio" aria-checked="false">ગુજરાતી (GU)</button>
+          <button type="button" class="lang-pill" data-lang="ta" role="radio" aria-checked="false">தமிழ் (TA)</button>
+          <button type="button" class="lang-pill" data-lang="te" role="radio" aria-checked="false">తెలుగు (TE)</button>
+          <button type="button" class="lang-pill" data-lang="bn" role="radio" aria-checked="false">বাংলা (BN)</button>
+          <button type="button" class="lang-pill" data-lang="kn" role="radio" aria-checked="false">ಕನ್ನಡ (KN)</button>
+          <button type="button" class="lang-pill" data-lang="ml" role="radio" aria-checked="false">മലയാളം (ML)</button>
+        </div>
+
+        <div id="buyerContextPill" class="buyer-context-pill hidden">
+          <span id="buyerContextText"></span>
+          <button id="clearBuyerCtxBtn" type="button" class="ctx-clear" aria-label="Clear buyer context">×</button>
+        </div>
+
+        <button id="micBtn" class="mic-btn state-idle" aria-label="Tap to Speak">
+          <span class="mic-icon">🎙️</span>
+          <span id="micLabel" class="mic-label">Tap to Speak (Bolein)</span>
+        </button>
+
+        <div class="venue-row">
+          <button id="venueMicBtn" type="button" class="btn-small btn-venue" title="Records raw audio via MediaRecorder for Whisper/ASR when configured">
+            🎙️ Venue Audio Backup
           </button>
+          <span id="venueMicHint" class="venue-hint">Works offline-keyless with Chrome Web Speech; Whisper audio backup ready if key set.</span>
         </div>
-        <div class="buyer-samples">
-          <span class="demo-title">Sample Buyer Inquiries:</span>
-          <button
-            type="button"
-            class="chip buyer-chip"
-            data-buyer-sample="Hi, we love your Banarasi silk sarees. What is your MOQ, price per piece in rupees, and delivery time for 50 pieces?"
-          >
-            Boutique Inquiry (₹)
-          </button>
-          <button
-            type="button"
-            class="chip buyer-chip"
-            data-buyer-sample="Hello, can you send 5 samples of zari fabric to Bengaluru? Need urgent delivery in 1 week. Please share cost in rupees."
-          >
-            Urgent Sample Request
-          </button>
-          <button
-            type="button"
-            class="chip buyer-chip"
-            data-buyer-sample="Price is a bit high. Can you do ₹3,500 per piece if we order 100 pieces with delivery in 10 days?"
-          >
-            Counter-Offer
-          </button>
+
+        <div class="noise-wrap">
+          <div class="noise-header">
+            <span>Ambient Room Noise</span>
+            <span id="noiseStatus">Calm</span>
+          </div>
+          <div class="noise-bar-bg">
+            <div id="noiseBar" class="noise-bar"></div>
+          </div>
         </div>
-        <div id="buyerTranslationBox" class="readback-box buyer-result hidden">
-          <strong id="buyerTranslationTitle">Buyer Message Summary:</strong>
-          <p id="buyerTranslatedText"></p>
-          <ul id="buyerSummaryPoints" class="buyer-points hidden"></ul>
-        </div>
-      </div>
-    </details>
 
-    <!-- Main Jarvis Voice Control -->
-    <section class="voice-hub">
-      <!-- Language switcher: sets mic language, read-back language and TTS voice -->
-      <div class="lang-switch" role="radiogroup" aria-label="Language / भाषा / ભાષા">
-        <button type="button" class="lang-pill active" data-lang="hi" role="radio" aria-checked="true">हिंदी (HI)</button>
-        <button type="button" class="lang-pill" data-lang="mr" role="radio" aria-checked="false">मराठी (MR)</button>
-        <button type="button" class="lang-pill" data-lang="hr" role="radio" aria-checked="false">हरियाणवी (HR)</button>
-        <button type="button" class="lang-pill" data-lang="gu" role="radio" aria-checked="false">ગુજરાતી (GU)</button>
-      </div>
-
-      <div id="buyerContextPill" class="buyer-context-pill hidden">
-        <span id="buyerContextText"></span>
-        <button id="clearBuyerCtxBtn" type="button" class="ctx-clear" aria-label="Clear buyer context">×</button>
-      </div>
-
-      <button id="micBtn" class="mic-btn state-idle" aria-label="Tap to Speak">
-        <span class="mic-icon">🎙️</span>
-        <span id="micLabel" class="mic-label">Tap to Speak (Bolein)</span>
-      </button>
-
-      <div class="noise-wrap">
-        <div class="noise-header">
-          <span>Ambient Room Noise</span>
-          <span id="noiseStatus">Calm</span>
-        </div>
-        <div class="noise-bar-bg">
-          <div id="noiseBar" class="noise-bar"></div>
-        </div>
-      </div>
-
-      <p id="statusText" class="status-text">
-        Ready. Speak in Hindi, Hinglish, or regional English.
-      </p>
-
-      <!-- One-Tap Judge / Demo Scenarios -->
-      <div class="demo-bar">
-        <span class="demo-title">Quick Test (No Mic Needed):</span>
-        <button class="chip" data-sample="Buyer ko bol do ki silk weave mein two weeks lagega, minimum order 50 pieces hai, aur price 800 rupees each">
-          Silk Weave Quote
-        </button>
-        <button class="chip" data-sample="Buyer ko bolo Banarasi saree 100 pieces minimum order, 1500 rupees per piece, delivery 10 days">
-          Banarasi Saree (₹)
-        </button>
-        <button class="chip" data-sample="Buyer ko bolo 2 kodi zari silk saree hai, 1500 rupees per piece, 2 weeks lagega">
-          Trade Jargon (2 Kodi Zari)
-        </button>
-        <button class="chip chip-warn" data-sample="bhaiya woh jhakas wala patti bhej dena">
-          Unclear Slang Test
-        </button>
-        <button id="noiseTestBtn" class="chip chip-warn">
-          Simulate Loud Loom
-        </button>
-      </div>
-    </section>
-
-    <!-- Spoken Transcript -->
-    <section id="transcriptCard" class="card hidden">
-      <div class="card-label">Aapne Kaha (Heard Input)</div>
-      <p id="heardText" class="heard-text"></p>
-    </section>
-
-    <!-- Generated Draft + Mandatory Verification -->
-    <section id="draftCard" class="card hidden">
-      <div class="card-header">
-        <span class="card-label">B2B English Reply</span>
-        <div class="audio-row">
-          <button id="replayAudioBtn" class="btn-small">🔊 हिंदी में सुनें</button>
-          <button id="playEnglishBtn" class="btn-small">🔊 Listen in English (IN)</button>
-        </div>
-      </div>
-
-      <div id="warningBanner" class="warning-banner hidden"></div>
-      <div id="glossaryBadge" class="glossary-badge hidden"></div>
-      <div id="englishDraft" class="draft-box" contenteditable="true" spellcheck="false"></div>
-      <p class="edit-hint">✏️ You can tap the English text above to tweak it, then press "Listen in English".</p>
-
-      <div class="readback-box">
-        <strong id="readbackTitle">Audio Read-Back (Hindi Verification):</strong>
-        <p id="hindiReadback"></p>
-      </div>
-
-      <!-- Verification Gate -->
-      <div id="verifyGate" class="verify-gate">
-        <p class="gate-hint">
-          ⚠️ Numbers highlighted in yellow must be verified before sending.
-          Say <strong>"Haan, theek hai"</strong> or tap Confirm.
+        <p id="statusText" class="status-text">
+          Ready. Speak in Hindi, Hinglish, or your regional language.
         </p>
-        <div class="action-row">
-          <button id="confirmBtn" class="btn btn-confirm">✅ Haan, Theek Hai (Confirm)</button>
-          <button id="voiceEditBtn" class="btn btn-secondary">✏️ Edit by Voice</button>
+
+        <!-- One-Tap Judge / Demo Scenarios -->
+        <div class="demo-bar">
+          <span class="demo-title">Quick Test (No Mic Needed):</span>
+          <button class="chip" data-sample="Buyer ko bol do ki silk weave mein two weeks lagega, minimum order 50 pieces hai, aur price 800 rupees each">
+            Silk Weave Quote
+          </button>
+          <button class="chip" data-sample="Buyer ko bolo Banarasi saree 100 pieces minimum order, 1500 rupees per piece, delivery 10 days">
+            Banarasi Saree (₹)
+          </button>
+          <button class="chip" data-sample="Buyer ko bolo 2 kodi zari silk saree hai, 1500 rupees per piece, 2 weeks lagega">
+            Trade Jargon (2 Kodi Zari)
+          </button>
+          <button class="chip chip-warn" data-sample="bhaiya woh jhakas wala patti bhej dena">
+            Unclear Slang Test
+          </button>
+          <button id="noiseTestBtn" class="chip chip-warn">
+            Simulate Loud Loom
+          </button>
         </div>
-      </div>
+      </section>
 
-      <!-- Unlocked Actions -->
-      <div id="sendActions" class="action-row hidden">
-        <button id="copyBtn" class="btn btn-primary">📋 Copy Reply</button>
-        <a id="whatsappBtn" class="btn btn-whatsapp" target="_blank" rel="noopener">
-          💬 Send on WhatsApp
-        </a>
-        <button id="newOrderBtn" class="btn btn-secondary">🔄 New Quote</button>
-      </div>
+      <!-- Spoken Transcript -->
+      <section id="transcriptCard" class="card hidden">
+        <div class="card-label">Aapne Kaha (Heard Input)</div>
+        <p id="heardText" class="heard-text"></p>
+      </section>
+
+      <!-- Generated Draft + Mandatory Verification -->
+      <section id="draftCard" class="card hidden">
+        <div class="card-header">
+          <span class="card-label">B2B English Reply</span>
+          <div class="audio-row">
+            <button id="replayAudioBtn" class="btn-small">🔊 हिंदी में सुनें</button>
+            <button id="playEnglishBtn" class="btn-small">🔊 Listen in English (IN)</button>
+          </div>
+        </div>
+
+        <div id="warningBanner" class="warning-banner hidden"></div>
+        <div id="glossaryBadge" class="glossary-badge hidden"></div>
+        <div id="orderTotalPill" class="total-pill hidden"></div>
+        <div id="englishDraft" class="draft-box" contenteditable="true" spellcheck="false"></div>
+        <p class="edit-hint">✏️ You can tap the English text above to tweak it, then press "Listen in English".</p>
+
+        <div class="readback-box">
+          <strong id="readbackTitle">Audio Read-Back (Hindi Verification):</strong>
+          <p id="hindiReadback"></p>
+        </div>
+
+        <!-- Verification Gate -->
+        <div id="verifyGate" class="verify-gate">
+          <p class="gate-hint">
+            ⚠️ Numbers highlighted in yellow (including Order Total) must be verified before sending.
+            Say <strong>"Haan, theek hai"</strong> or tap Confirm.
+          </p>
+          <div class="action-row">
+            <button id="confirmBtn" class="btn btn-confirm">✅ Haan, Theek Hai (Confirm)</button>
+            <button id="voiceEditBtn" class="btn btn-secondary">✏️ Edit by Voice</button>
+          </div>
+        </div>
+
+        <!-- Unlocked Actions -->
+        <div id="sendActions" class="action-row hidden">
+          <button id="copyBtn" class="btn btn-primary">📋 Copy Reply</button>
+          <a id="whatsappBtn" class="btn btn-whatsapp" target="_blank" rel="noopener">
+            💬 Send on WhatsApp
+          </a>
+          <button id="quoteSheetBtn" type="button" class="btn btn-quote">📄 Quote Sheet / PDF</button>
+          <button id="newOrderBtn" class="btn btn-secondary">🔄 New Quote</button>
+        </div>
+      </section>
+
+      <!-- Manual Fallback Input -->
+      <section class="card manual-card">
+        <div class="card-label">Manual Fallback Input (If browser mic is unavailable)</div>
+        <div class="manual-row">
+          <input id="manualInput" type="text" placeholder="Type Hinglish/Hindi e.g. 'silk saree 50 pieces 1200 rupees 2 weeks'" />
+          <button id="manualSubmit" class="btn btn-secondary">Draft</button>
+        </div>
+      </section>
+
+      <!-- Negotiation Thread (persisted 2-way conversation log) -->
+      <section id="threadCard" class="card thread-card hidden" aria-labelledby="threadHeading">
+        <div class="card-header">
+          <span id="threadHeading" class="card-label">Negotiation Conversation (Saved)</span>
+          <button id="clearThreadBtn" type="button" class="btn-small">New Deal</button>
+        </div>
+        <ul id="threadList" class="thread-list"></ul>
+      </section>
     </section>
 
-    <!-- Manual Fallback Input (for browsers without Web Speech API) -->
-    <section class="card manual-card">
-      <div class="card-label">Manual Fallback Input (If browser mic is unavailable)</div>
-      <div class="manual-row">
-        <input id="manualInput" type="text" placeholder="Type Hinglish e.g. 'silk saree 50 pieces 1200 rupees 2 weeks'" />
-        <button id="manualSubmit" class="btn btn-secondary">Draft</button>
-      </div>
+    <!-- TAB 2: DEALS & HISTORY -->
+    <section id="tab-deals" class="tab-panel hidden">
+      <section class="card">
+        <div class="card-header">
+          <span class="card-label">Active & Confirmed Buyer Deals</span>
+          <button id="startFreshDealBtn" type="button" class="btn-small">+ Start New Deal</button>
+        </div>
+        <p id="dealsSummaryText" class="edit-hint">Loading saved deals...</p>
+        <ul id="dealsList" class="history-list"></ul>
+      </section>
+
+      <section class="card">
+        <div class="card-label">Recent Quotes (SQLite Saved)</div>
+        <p class="edit-hint">Tap a past quote to reload it, replay it, or change it by voice.</p>
+        <ul id="historyList" class="history-list"></ul>
+      </section>
     </section>
 
-    <!-- Negotiation Thread (2-way conversation log) -->
-    <section id="threadCard" class="card thread-card hidden" aria-labelledby="threadHeading">
-      <div class="card-header">
-        <span id="threadHeading" class="card-label">Negotiation Conversation</span>
-        <button id="clearThreadBtn" type="button" class="btn-small">Clear Thread</button>
-      </div>
-      <ul id="threadList" class="thread-list"></ul>
-    </section>
-
-    <!-- Recent History -->
-    <section class="card">
-      <div class="card-label">Recent Quotes (SQLite Saved)</div>
-      <p class="edit-hint">Tap a past quote to reload it, replay it, or change it by voice.</p>
-      <ul id="historyList" class="history-list"></ul>
+    <!-- TAB 3: MY SHOP PROFILE -->
+    <section id="tab-shop" class="tab-panel hidden">
+      <section class="card">
+        <div class="card-label">My Artisan Business Profile</div>
+        <p class="edit-hint">Saved locally for your device. Used automatically to sign B2B replies, UPI payment replies, and printable PDF quote sheets.</p>
+        <form id="shopProfileForm" class="shop-form">
+          <label class="field-label">
+            Shop / Atelier Name
+            <input id="shopNameInput" type="text" maxlength="120" placeholder="e.g. Kashi Handloom & Zari Works" />
+          </label>
+          <label class="field-label">
+            Artisan / Owner Name
+            <input id="ownerNameInput" type="text" maxlength="100" placeholder="e.g. Ramesh Maurya" />
+          </label>
+          <label class="field-label">
+            City / Craft Cluster
+            <input id="shopCityInput" type="text" maxlength="80" placeholder="e.g. Varanasi, UP" />
+          </label>
+          <label class="field-label">
+            UPI ID (optional, for confirmed orders)
+            <input id="shopUpiInput" type="text" maxlength="80" placeholder="e.g. kashilooms@okicici" />
+          </label>
+          <div class="shop-row-2">
+            <label class="field-label">
+              GSTIN (optional)
+              <input id="shopGstinInput" type="text" maxlength="32" placeholder="e.g. 09ABCDE1234F1Z5" />
+            </label>
+            <label class="field-label">
+              GST Rate (%)
+              <select id="shopGstSelect">
+                <option value="0">0% (No GST added)</option>
+                <option value="5">5% (Handloom / Apparel)</option>
+                <option value="12">12% (Craft / Textile)</option>
+                <option value="18">18% (Standard B2B)</option>
+              </select>
+            </label>
+          </div>
+          <div class="action-row">
+            <button type="submit" class="btn btn-primary">💾 Save Shop Profile</button>
+          </div>
+          <p id="profileSaveStatus" class="edit-hint"></p>
+        </form>
+      </section>
     </section>
   </main>
 
-  <script src="/static/app.js?v=6"></script>
+  <!-- Formal Printable B2B Quote Sheet / PDF Modal -->
+  <div id="quoteModal" class="quote-modal hidden" role="dialog" aria-modal="true" aria-labelledby="quoteSheetHeading">
+    <div class="quote-sheet-wrap">
+      <div class="quote-sheet" id="quoteSheetContent">
+        <div class="qs-head">
+          <div>
+            <h2 id="quoteSheetHeading">B2B COMMERCIAL QUOTATION</h2>
+            <p id="qsShopLine" class="qs-shop"></p>
+          </div>
+          <div class="qs-meta">
+            <div id="qsNumber"></div>
+            <div id="qsDate"></div>
+          </div>
+        </div>
+        <table class="qs-table">
+          <thead>
+            <tr>
+              <th>Item / Specification</th>
+              <th>MOQ</th>
+              <th>Unit Price</th>
+              <th>Total</th>
+            </tr>
+          </thead>
+          <tbody id="qsTableBody"></tbody>
+        </table>
+        <div id="qsFooterNotes" class="qs-footer"></div>
+        <div id="qsStamp" class="qs-stamp">✅ VOICE-VERIFIED BY ARTISAN</div>
+      </div>
+      <div class="qs-actions no-print">
+        <button id="printQuoteBtn" type="button" class="btn btn-primary">🖨️ Print / Save PDF</button>
+        <button id="closeQuoteModalBtn" type="button" class="btn btn-secondary">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=7"></script>
 </body>
 </html>

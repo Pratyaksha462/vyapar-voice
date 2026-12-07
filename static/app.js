@@ -1,6 +1,5 @@
-// Supported artisan languages: speech-recognition locale, TTS voice key and all
-// spoken / labelled strings. Spoken prompts are in native script so the
-// regional neural voices (and the browser fallback) pronounce them properly.
+// Supported pan-India artisan languages: speech-recognition locale, TTS voice key,
+// and spoken/labelled prompts in native script.
 const LANGS = {
   hi: {
     rec: "hi-IN",
@@ -46,15 +45,83 @@ const LANGS = {
     thanks: "આભાર. સંદેશ વોટ્સએપ પર મોકલવા માટે તૈયાર છે.",
     copied: "સંદેશ કૉપિ થઈ ગયો છે.",
   },
+  ta: {
+    rec: "ta-IN",
+    tts: "ta-IN",
+    ready: "Ready. Speak in Tamil (or Tanglish / English).",
+    replay: "🔊 தமிழில் கேளுங்கள்",
+    readbackTitle: "Audio Read-Back (Tamil Verification):",
+    sayConfirm: "Say 'சரி' or Tap Confirm",
+    noise: "சத்தம் அதிகமாக உள்ளது, மைக் அருகே வந்து மீண்டும் பேசுங்கள்.",
+    thanks: "நன்றி. செய்தி வாட்ஸ்அப்பில் அனுப்ப தயாராக உள்ளது.",
+    copied: "செய்தி நகலெடுக்கப்பட்டது.",
+  },
+  te: {
+    rec: "te-IN",
+    tts: "te-IN",
+    ready: "Ready. Speak in Telugu (or Tenglish / English).",
+    replay: "🔊 తెలుగులో వినండి",
+    readbackTitle: "Audio Read-Back (Telugu Verification):",
+    sayConfirm: "Say 'సరే' or Tap Confirm",
+    noise: "చాలా శబ్దం ఉంది, మైక్ దగ్గరకు వచ్చి మళ్లీ మాట్లాడండి.",
+    thanks: "ధన్యవాదాలు. సందేశం వాట్సాప్‌లో పంపడానికి సిద్ధంగా ఉంది.",
+    copied: "సందేశం కాపీ చేయబడింది.",
+  },
+  bn: {
+    rec: "bn-IN",
+    tts: "bn-IN",
+    ready: "Ready. Speak in Bengali (or Banglish / English).",
+    replay: "🔊 বাংলায় শুনুন",
+    readbackTitle: "Audio Read-Back (Bengali Verification):",
+    sayConfirm: "Say 'হ্যাঁ ঠিক আছে' or Tap Confirm",
+    noise: "চারপাশে খুব শব্দ হচ্ছে, মাইকের কাছে এসে আবার বলুন।",
+    thanks: "ধন্যবাদ। বার্তাটি হোয়াটসঅ্যাপে পাঠানোর জন্য প্রস্তুত।",
+    copied: "বার্তা কপি করা হয়েছে।",
+  },
+  kn: {
+    rec: "kn-IN",
+    tts: "kn-IN",
+    ready: "Ready. Speak in Kannada (or Kanglish / English).",
+    replay: "🔊 ಕನ್ನಡದಲ್ಲಿ ಕೇಳಿ",
+    readbackTitle: "Audio Read-Back (Kannada Verification):",
+    sayConfirm: "Say 'ಹೌದು ಸರಿ' or Tap Confirm",
+    noise: "ಹೆಚ್ಚು ಶಬ್ದವಿದೆ, ಮೈಕ್ ಹತ್ತಿರ ಬಂದು ಮತ್ತೆ ಮಾತನಾಡಿ.",
+    thanks: "ಧನ್ಯವಾದಗಳು. ಸಂದೇಶ ವಾಟ್ಸ್‌ಆ್ಯಪ್‌ನಲ್ಲಿ ಕಳುಹಿಸಲು ಸಿದ್ಧವಾಗಿದೆ.",
+    copied: "ಸಂದೇಶ ಕಾಪಿ ಆಗಿದೆ.",
+  },
+  ml: {
+    rec: "ml-IN",
+    tts: "ml-IN",
+    ready: "Ready. Speak in Malayalam (or Manglish / English).",
+    replay: "🔊 മലയാളത്തിൽ കേൾക്കൂ",
+    readbackTitle: "Audio Read-Back (Malayalam Verification):",
+    sayConfirm: "Say 'ശരി' or Tap Confirm",
+    noise: "ശബ്ദം കൂടുതലാണ്, മൈക്കിനടുത്ത് വന്ന് വീണ്ടും പറയുക.",
+    thanks: "നന്ദി. സന്ദേശം വാട്ട്‌സ്ആപ്പിൽ അയക്കാൻ തയ്യാറാണ്.",
+    copied: "സന്ദേശം പകർത്തി.",
+  },
 };
-const TTS_LOCALES = { hi: "hi-IN", mr: "mr-IN", hr: "hi-IN", gu: "gu-IN", en: "en-IN" };
 
-// Words that mean "yes, send it" in each language, in Latin and native script.
+const TTS_LOCALES = {
+  hi: "hi-IN", mr: "mr-IN", hr: "hi-IN", gu: "gu-IN",
+  ta: "ta-IN", te: "te-IN", bn: "bn-IN", kn: "kn-IN", ml: "ml-IN", en: "en-IN",
+};
+
+const LANG_TAGS = {
+  hi: "HI", mr: "MR", hr: "HR", gu: "GU",
+  ta: "TA", te: "TE", bn: "BN", kn: "KN", ml: "ML",
+};
+
 const CONFIRM_WORDS = [
   "haan", "han", "theek", "thik", "yes", "ok", "confirm", "send", "bhej",
   "हाँ", "हां", "ठीक", "सही", "भेज", "भेजो", "पक्का", "मंज़ूर", "मंजूर", "ओके", "सै",
   "हो", "होय", "बरोबर", "पाठवा",
   "હા", "બરાબર", "ઠીક", "મોકલ",
+  "சரி", "ஆமாம்", "ஓகே",
+  "సరే", "అవును",
+  "হ্যাঁ", "ঠিক",
+  "ಹೌದು", "ಸರಿ",
+  "ശരി", "അതെ",
 ];
 
 function getOrCreateDeviceId() {
@@ -82,20 +149,46 @@ function loadSavedLang() {
   }
 }
 
+function loadSavedDealId() {
+  try {
+    const raw = localStorage.getItem("vyaparActiveDealId");
+    const n = raw ? parseInt(raw, 10) : NaN;
+    return Number.isFinite(n) && n > 0 ? n : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveActiveDealId(dealId) {
+  try {
+    if (dealId) {
+      localStorage.setItem("vyaparActiveDealId", String(dealId));
+    } else {
+      localStorage.removeItem("vyaparActiveDealId");
+    }
+  } catch {}
+}
+
 const state = {
-  lang: loadSavedLang(), // "hi" | "mr" | "hr" | "gu"
+  lang: loadSavedLang(),
   deviceId: getOrCreateDeviceId(),
   phase: "IDLE", // IDLE | LISTENING | PROCESSING | VERIFYING | CONFIRMED
   editMode: false,
   currentDraftId: null,
+  currentDealId: loadSavedDealId(),
+  currentDealTitle: "New Negotiation",
   currentEnglish: "",
   currentReadback: "",
   readbackLang: "hi",
   currentEntities: null,
+  currentOrderTotal: null,
+  verifiedAt: null,
   activeHistoryId: null,
   historyItems: [],
+  dealsList: [],
   activeBuyerContext: null,
   conversationThread: [],
+  shopProfile: { shop_name: "", owner_name: "", city: "", upi_id: "", gstin: "", gst_percent: 0 },
   isSpeaking: false,
   speechToken: 0,
   ttsAbortController: null,
@@ -109,12 +202,29 @@ const state = {
   audioStream: null,
   audioCtx: null,
   noiseInterval: null,
+  mediaRecorder: null,
+  mediaChunks: [],
+  mediaStream: null,
+  deferredInstallPrompt: null,
 };
 
 const els = {
   engineBadge: document.getElementById("engineBadge"),
+  pipelineBadge: document.getElementById("pipelineBadge"),
+  installAppBtn: document.getElementById("installAppBtn"),
+  appTabs: document.querySelectorAll(".app-tab"),
+  tabPanels: {
+    negotiate: document.getElementById("tab-negotiate"),
+    deals: document.getElementById("tab-deals"),
+    shop: document.getElementById("tab-shop"),
+  },
+  activeDealLabel: document.getElementById("activeDealLabel"),
+  newDealBtn: document.getElementById("newDealBtn"),
+  startFreshDealBtn: document.getElementById("startFreshDealBtn"),
   micBtn: document.getElementById("micBtn"),
   micLabel: document.getElementById("micLabel"),
+  venueMicBtn: document.getElementById("venueMicBtn"),
+  venueMicHint: document.getElementById("venueMicHint"),
   noiseBar: document.getElementById("noiseBar"),
   noiseStatus: document.getElementById("noiseStatus"),
   statusText: document.getElementById("statusText"),
@@ -124,7 +234,8 @@ const els = {
   warningBanner: document.getElementById("warningBanner"),
   englishDraft: document.getElementById("englishDraft"),
   glossaryBadge: document.getElementById("glossaryBadge"),
-  hindiReadback: document.getElementById("hindiReadback"), // shows the read-back in the chosen language
+  orderTotalPill: document.getElementById("orderTotalPill"),
+  hindiReadback: document.getElementById("hindiReadback"),
   readbackTitle: document.getElementById("readbackTitle"),
   langPills: document.querySelectorAll(".lang-pill"),
   verifyGate: document.getElementById("verifyGate"),
@@ -134,6 +245,7 @@ const els = {
   replayAudioBtn: document.getElementById("replayAudioBtn"),
   copyBtn: document.getElementById("copyBtn"),
   whatsappBtn: document.getElementById("whatsappBtn"),
+  quoteSheetBtn: document.getElementById("quoteSheetBtn"),
   newOrderBtn: document.getElementById("newOrderBtn"),
   noiseTestBtn: document.getElementById("noiseTestBtn"),
   manualInput: document.getElementById("manualInput"),
@@ -141,7 +253,6 @@ const els = {
   buyerMsgInput: document.getElementById("buyerMsgInput"),
   listenBuyerBtn: document.getElementById("listenBuyerBtn"),
   buyerTranslationBox: document.getElementById("buyerTranslationBox"),
-  buyerTranslationTitle: document.getElementById("buyerTranslationTitle"),
   buyerTranslatedText: document.getElementById("buyerTranslatedText"),
   buyerSummaryPoints: document.getElementById("buyerSummaryPoints"),
   buyerContextPill: document.getElementById("buyerContextPill"),
@@ -150,23 +261,240 @@ const els = {
   threadCard: document.getElementById("threadCard"),
   threadList: document.getElementById("threadList"),
   clearThreadBtn: document.getElementById("clearThreadBtn"),
+  dealsList: document.getElementById("dealsList"),
+  dealsSummaryText: document.getElementById("dealsSummaryText"),
   historyList: document.getElementById("historyList"),
+  shopProfileForm: document.getElementById("shopProfileForm"),
+  shopNameInput: document.getElementById("shopNameInput"),
+  ownerNameInput: document.getElementById("ownerNameInput"),
+  shopCityInput: document.getElementById("shopCityInput"),
+  shopUpiInput: document.getElementById("shopUpiInput"),
+  shopGstinInput: document.getElementById("shopGstinInput"),
+  shopGstSelect: document.getElementById("shopGstSelect"),
+  profileSaveStatus: document.getElementById("profileSaveStatus"),
+  quoteModal: document.getElementById("quoteModal"),
+  qsShopLine: document.getElementById("qsShopLine"),
+  qsNumber: document.getElementById("qsNumber"),
+  qsDate: document.getElementById("qsDate"),
+  qsTableBody: document.getElementById("qsTableBody"),
+  qsFooterNotes: document.getElementById("qsFooterNotes"),
+  qsStamp: document.getElementById("qsStamp"),
+  printQuoteBtn: document.getElementById("printQuoteBtn"),
+  closeQuoteModalBtn: document.getElementById("closeQuoteModalBtn"),
 };
 
-// 1. Check backend status (Zero-Key vs Live LLM)
+// 0. App Tabs + PWA Install Prompt
+function switchTab(tabName) {
+  Object.entries(els.tabPanels).forEach(([key, panel]) => {
+    if (panel) panel.classList.toggle("hidden", key !== tabName);
+  });
+  els.appTabs.forEach((btn) => {
+    const active = btn.dataset.tab === tabName;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-selected", String(active));
+  });
+  if (tabName === "deals") {
+    loadDeals();
+    loadHistory();
+  } else if (tabName === "shop") {
+    loadShopProfile();
+  }
+}
+
+els.appTabs.forEach((btn) => {
+  btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+});
+
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  state.deferredInstallPrompt = e;
+  if (els.installAppBtn) els.installAppBtn.classList.remove("hidden");
+});
+
+if (els.installAppBtn) {
+  els.installAppBtn.addEventListener("click", async () => {
+    if (!state.deferredInstallPrompt) return;
+    state.deferredInstallPrompt.prompt();
+    try { await state.deferredInstallPrompt.userChoice; } catch {}
+    state.deferredInstallPrompt = null;
+    els.installAppBtn.classList.add("hidden");
+  });
+}
+
+// 1. Backend Status, Shop Profile & Persistent Deals
 async function loadStatus() {
   try {
     const res = await fetch("/api/status");
     const data = await res.json();
     els.engineBadge.textContent = data.engine_label;
+    if (els.venueMicHint) {
+      els.venueMicHint.textContent = data.asr_key_set
+        ? "Venue Audio Backup active (Whisper ASR ready alongside Web Speech)."
+        : "Zero-Key Chrome Web Speech ready (Whisper backup activates automatically if ASR key is set).";
+    }
   } catch {
     els.engineBadge.textContent = "Backend Offline";
   }
 }
 
-const LANG_TAGS = { hi: "HI", mr: "MR", hr: "HR", gu: "GU" };
-const SNIPPET_MAX = 70;
+function formatInrCompact(val) {
+  const num = Math.round(Number(val) || 0);
+  return `₹${num.toLocaleString("en-IN")}`;
+}
 
+async function loadShopProfile() {
+  try {
+    const res = await fetch("/api/profile", { headers: { "X-Device-Id": state.deviceId } });
+    if (!res.ok) return;
+    const data = await res.json();
+    state.shopProfile = data;
+    if (els.shopNameInput) els.shopNameInput.value = data.shop_name || "";
+    if (els.ownerNameInput) els.ownerNameInput.value = data.owner_name || "";
+    if (els.shopCityInput) els.shopCityInput.value = data.city || "";
+    if (els.shopUpiInput) els.shopUpiInput.value = data.upi_id || "";
+    if (els.shopGstinInput) els.shopGstinInput.value = data.gstin || "";
+    if (els.shopGstSelect) els.shopGstSelect.value = String(Math.round(Number(data.gst_percent || 0)));
+  } catch {}
+}
+
+if (els.shopProfileForm) {
+  els.shopProfileForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const payload = {
+      shop_name: (els.shopNameInput.value || "").trim(),
+      owner_name: (els.ownerNameInput.value || "").trim(),
+      city: (els.shopCityInput.value || "").trim(),
+      upi_id: (els.shopUpiInput.value || "").trim(),
+      gstin: (els.shopGstinInput.value || "").trim().toUpperCase(),
+      gst_percent: Number(els.shopGstSelect.value || 0),
+    };
+    try {
+      const res = await fetch("/api/profile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", "X-Device-Id": state.deviceId },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      state.shopProfile = await res.json();
+      if (els.profileSaveStatus) {
+        els.profileSaveStatus.textContent = "✅ Shop profile saved! All new B2B replies & Quote Sheets will include it.";
+      }
+    } catch {
+      if (els.profileSaveStatus) els.profileSaveStatus.textContent = "Could not save profile.";
+    }
+  });
+}
+
+function updateActiveDealBadge(title) {
+  if (title) state.currentDealTitle = title;
+  if (els.activeDealLabel) {
+    els.activeDealLabel.textContent = state.currentDealId
+      ? `Deal #${state.currentDealId}: ${state.currentDealTitle}`
+      : "Active Deal: New Negotiation";
+  }
+}
+
+async function loadDeals() {
+  try {
+    const res = await fetch("/api/deals", { headers: { "X-Device-Id": state.deviceId } });
+    if (!res.ok) return;
+    const data = await res.json();
+    state.dealsList = data.deals || [];
+    const confirmedCount = data.confirmed_count || 0;
+    const confirmedTotal = data.confirmed_total_inr || 0;
+    if (els.pipelineBadge) {
+      els.pipelineBadge.textContent = `Confirmed: ${confirmedCount} • ${formatInrCompact(confirmedTotal)}`;
+    }
+    if (els.dealsSummaryText) {
+      els.dealsSummaryText.textContent = `${state.dealsList.length} saved negotiation thread(s) • ${confirmedCount} confirmed (${formatInrCompact(confirmedTotal)} total). Tap any deal to resume.`;
+    }
+    renderDealsList();
+  } catch {}
+}
+
+function renderDealsList() {
+  if (!els.dealsList) return;
+  els.dealsList.innerHTML = "";
+  if (!state.dealsList.length) {
+    els.dealsList.innerHTML = '<li class="history-empty">No buyer negotiation threads yet. Start in the Negotiate tab!</li>';
+    return;
+  }
+  state.dealsList.forEach((deal) => {
+    const li = document.createElement("li");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "history-item" + (deal.id === state.currentDealId ? " active" : "");
+
+    const meta = document.createElement("span");
+    meta.className = "history-meta";
+    const st = document.createElement("span");
+    st.className = "history-status " + (deal.status === "confirmed" ? "confirmed" : "draft");
+    st.textContent = deal.status === "confirmed" ? "✅ Confirmed" : "💬 Negotiating";
+    const turns = document.createElement("span");
+    turns.className = "history-lang";
+    turns.textContent = `${deal.turn_count || 0} turn(s)`;
+    meta.append(st, turns);
+
+    const text = document.createElement("span");
+    text.className = "history-text";
+    text.textContent = `#${deal.id} — ${deal.title}`;
+
+    btn.append(meta, text);
+    btn.addEventListener("click", () => resumeDeal(deal.id));
+    li.appendChild(btn);
+    els.dealsList.appendChild(li);
+  });
+}
+
+async function resumeDeal(dealId) {
+  try {
+    const res = await fetch(`/api/deals/${dealId}`, { headers: { "X-Device-Id": state.deviceId } });
+    if (!res.ok) return;
+    const data = await res.json();
+    const deal = data.deal;
+    state.currentDealId = deal.id;
+    saveActiveDealId(deal.id);
+    updateActiveDealBadge(deal.title);
+    setBuyerContext(deal.buyer_entities || null);
+    state.conversationThread = (data.turns || []).map((t) => ({
+      role: t.role,
+      primary: t.primary_text,
+      sub: t.role === "buyer" ? t.secondary_text : `Spoken: "${t.secondary_text}"`,
+      confirmed: Boolean(t.confirmed),
+    }));
+    renderThread();
+    switchTab("negotiate");
+    els.statusText.textContent = `Resumed Deal #${deal.id} (${deal.title}).`;
+  } catch {}
+}
+
+function startNewDealSession() {
+  stopSpeaking();
+  state.editMode = false;
+  state.currentDealId = null;
+  saveActiveDealId(null);
+  updateActiveDealBadge("New Negotiation");
+  state.conversationThread = [];
+  renderThread();
+  setBuyerContext(null);
+  if (els.buyerTranslationBox) els.buyerTranslationBox.classList.add("hidden");
+  if (els.buyerMsgInput) els.buyerMsgInput.value = "";
+  els.draftCard.classList.add("hidden");
+  els.transcriptCard.classList.add("hidden");
+  state.currentEntities = null;
+  state.currentOrderTotal = null;
+  setPhase("IDLE", "Started a fresh buyer deal. Paste a buyer message or tap Speak.");
+}
+
+if (els.newDealBtn) els.newDealBtn.addEventListener("click", startNewDealSession);
+if (els.startFreshDealBtn) {
+  els.startFreshDealBtn.addEventListener("click", () => {
+    startNewDealSession();
+    switchTab("negotiate");
+  });
+}
+
+const SNIPPET_MAX = 70;
 function historySnippet(item) {
   const isEdit = item.transcript.startsWith("[EDIT]");
   const text = item.transcript.replace(/^\[EDIT\]\s*/, "").trim();
@@ -200,10 +528,13 @@ function renderHistory() {
 
     const text = document.createElement("span");
     text.className = "history-text";
-    text.textContent = historySnippet(item); // textContent: never interpret transcript as HTML
+    text.textContent = historySnippet(item);
 
     btn.append(meta, text);
-    btn.addEventListener("click", () => loadHistoryItem(item));
+    btn.addEventListener("click", () => {
+      loadHistoryItem(item);
+      switchTab("negotiate");
+    });
     li.appendChild(btn);
     els.historyList.appendChild(li);
   });
@@ -211,9 +542,7 @@ function renderHistory() {
 
 async function loadHistory() {
   try {
-    const res = await fetch("/api/history", {
-      headers: { "X-Device-Id": state.deviceId },
-    });
+    const res = await fetch("/api/history", { headers: { "X-Device-Id": state.deviceId } });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     state.historyItems = data.items || [];
@@ -223,18 +552,10 @@ async function loadHistory() {
   }
 }
 
-// Tap a past quote: put it back on screen as the active draft, ready to replay or edit by voice.
 function loadHistoryItem(item) {
-  // Stop anything still talking / listening from the previous quote.
-  if (currentAudio) { currentAudio.pause(); currentAudio = null; }
-  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  stopSpeaking();
   if (state.phase === "LISTENING" && state.abortListeningFn) {
     state.abortListeningFn();
-  } else if (state.phase === "LISTENING" && state.recognition) {
-    const rec = state.recognition;
-    rec.onresult = rec.onerror = rec.onend = null; // drop any late result from the old session
-    rec.abort();
-    stopNoiseMeter();
   }
 
   const lang = LANGS[item.lang] ? item.lang : "hi";
@@ -243,14 +564,19 @@ function loadHistoryItem(item) {
   state.editMode = false;
   state.activeHistoryId = item.id;
   state.currentDraftId = item.id;
+  if (item.deal_id) {
+    state.currentDealId = item.deal_id;
+    saveActiveDealId(item.deal_id);
+  }
   state.currentEnglish = item.english_draft;
   state.currentReadback = readback;
   state.readbackLang = lang;
   state.currentEntities = item.entities || null;
+  state.currentOrderTotal = item.entities && item.entities.formatted_total
+    ? { formatted_total: item.entities.formatted_total, formatted_subtotal: item.entities.formatted_total, gst_percent: 0 }
+    : null;
 
-  // Speak / listen in the language the quote was made in (no re-render: we already have its read-back).
   setLang(lang, { rerender: false });
-
   els.transcriptCard.classList.remove("hidden");
   els.heardText.textContent = `"${item.transcript.replace(/^\[EDIT\]\s*/, "")}"`;
 
@@ -259,20 +585,15 @@ function loadHistoryItem(item) {
     local_readback: readback,
     highlights: item.highlights || [],
     glossary_applied: item.glossary_applied || [],
+    order_total: state.currentOrderTotal,
     confidence_warning: null,
   });
 
   const tip = item.entities
-    ? 'Quote loaded. Tap 🔊 Replay, or ✏️ Edit by Voice (e.g. "Change quantity to 100 pieces").'
-    : "Quote loaded for replay. Its details couldn't be recovered, so voice edit is off. Draft a new quote instead.";
+    ? 'Quote loaded. Tap 🔊 Replay, or ✏️ Edit by Voice.'
+    : "Quote loaded for replay. Its details couldn't be recovered, so voice edit is off.";
   setPhase("VERIFYING", tip);
-
-  renderHistory(); // move the "active" marker
-  const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  els.draftCard.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
-  els.draftCard.classList.remove("flash");
-  void els.draftCard.offsetWidth; // restart the highlight animation
-  els.draftCard.classList.add("flash");
+  renderHistory();
 }
 
 // 2. UI State Machine
@@ -297,7 +618,7 @@ function setPhase(phase, message) {
   if (message) els.statusText.textContent = message;
 }
 
-// 3. Text-to-Speech (Neural Hindi / Marathi / Haryanvi / Gujarati / Indian English via /api/tts, with browser fallback)
+// 3. Text-to-Speech + Half-Duplex Echo Guard
 let currentAudio = null;
 
 function stopSpeaking() {
@@ -312,9 +633,7 @@ function stopSpeaking() {
     try { currentAudio.pause(); } catch {}
     currentAudio = null;
   }
-  if ("speechSynthesis" in window) {
-    window.speechSynthesis.cancel();
-  }
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
   if (state.isSpeaking) {
     state.isSpeaking = false;
     state.lastSpeechEndedAt = Date.now();
@@ -331,7 +650,6 @@ function stripSpokenEcho(rawText, spokenRef) {
   const refWords = ref.split(/\s+/).map(norm).filter(Boolean);
   if (capWords.length < 5 || refWords.length < 5) return cleanText;
 
-  // Build lookup of 5-word n-grams from the app's own spoken TTS output.
   const ngrams = new Set();
   for (let i = 0; i <= refWords.length - 5; i++) {
     ngrams.add(refWords.slice(i, i + 5).join(" "));
@@ -348,7 +666,6 @@ function stripSpokenEcho(rawText, spokenRef) {
 }
 
 async function speakText(text, lang = "hi", onDone = null) {
-  // Strict half-duplex: never keep the mic open while the computer starts speaking.
   if (state.phase === "LISTENING" && state.abortListeningFn) {
     state.abortListeningFn();
     setPhase("IDLE");
@@ -396,7 +713,6 @@ async function speakText(text, lang = "hi", onDone = null) {
   } catch (err) {
     if (myToken !== state.speechToken || state.phase === "LISTENING") return;
     if (err && err.name === "AbortError") return;
-    // Graceful offline fallback to browser speechSynthesis
     if (!("speechSynthesis" in window)) {
       finishSpeech();
       return;
@@ -414,10 +730,10 @@ async function speakText(text, lang = "hi", onDone = null) {
   }
 }
 
-// Speak in the artisan's currently selected language.
 function speakLocal(text, onDone) {
   return speakText(text, state.lang, onDone);
 }
+
 // 4. Web Audio Ambient Noise Monitor
 async function startNoiseMeter() {
   try {
@@ -483,13 +799,13 @@ function triggerNoiseWarning() {
   });
 }
 
-// 5. Speech Recognition (Browser Native — Zero API Key)
+// 5. Speech Recognition (Web Speech API) + Venue Audio Backup (MediaRecorder)
 const MIC_ERROR_HINTS = {
-  "not-allowed": "Microphone blocked. Click the 🔒 icon in the address bar, allow Microphone, then reload.",
-  "service-not-allowed": "Speech service blocked. Use Chrome (not an embedded/IDE browser) and allow the microphone.",
-  network: "Chrome's speech service can't be reached (it needs internet; office Wi-Fi/VPN often blocks it). Try a phone hotspot.",
-  "audio-capture": "No microphone found. Check that a mic is connected and selected in system settings.",
-  "language-not-supported": "This browser has no speech model for the selected language. Try Hindi or use the manual box.",
+  "not-allowed": "Microphone blocked. Allow Microphone permission in the address bar, then reload.",
+  "service-not-allowed": "Browser speech service blocked. Try Venue Audio Backup or manual input.",
+  network: "Chrome speech service unreachable on this network. Use Venue Audio Backup, Quick Test, or manual box.",
+  "audio-capture": "No microphone found. Check that a mic is connected.",
+  "language-not-supported": "Browser lacks speech model for this language. Try Venue Audio Backup or Hindi.",
 };
 
 function clearSilenceTimer() {
@@ -503,16 +819,14 @@ function startListening(confirmOnly = false) {
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRec) {
     els.statusText.textContent =
-      "Speech recognition isn't available in this browser. Open the app in Google Chrome, or use the Quick Test buttons below.";
+      "Web Speech API unavailable in this browser. Tap 'Venue Audio Backup' or use Chrome / Quick Test.";
     return;
   }
   if (!window.isSecureContext) {
-    els.statusText.textContent =
-      "The mic only works on http://localhost or HTTPS. Open http://localhost:8000 (not an IP address).";
+    els.statusText.textContent = "The mic only works on http://localhost or HTTPS.";
     return;
   }
 
-  // Strict half-duplex: stop any playing TTS audio before opening the mic so the speaker is never transcribed.
   const wasSpeaking =
     state.isSpeaking ||
     Boolean(currentAudio) ||
@@ -526,7 +840,7 @@ function startListening(confirmOnly = false) {
     state.startDelayTimer = null;
   }
   const rec = new SpeechRec();
-  rec.lang = LANGS[state.lang].rec; // hi-IN | mr-IN | gu-IN
+  rec.lang = LANGS[state.lang].rec;
   rec.continuous = true;
   rec.interimResults = true;
   rec.maxAlternatives = 1;
@@ -553,17 +867,12 @@ function startListening(confirmOnly = false) {
     const rawText = finalTranscript.trim() || interimTranscript.trim();
     const text = stripSpokenEcho(rawText, state.lastSpokenText);
     if (!text) {
-      if (state.phase === "LISTENING") {
-        setPhase("IDLE", "Stopped listening.");
-      }
+      if (state.phase === "LISTENING") setPhase("IDLE", "Stopped listening.");
       return;
     }
     submitted = true;
-    if (confirmOnly) {
-      handleVoiceConfirmation(text);
-    } else {
-      processTranscript(text);
-    }
+    if (confirmOnly) handleVoiceConfirmation(text);
+    else processTranscript(text);
   };
 
   const stopAndSubmit = () => {
@@ -575,11 +884,7 @@ function startListening(confirmOnly = false) {
       state.startDelayTimer = null;
     }
     stopNoiseMeter();
-    try {
-      rec.stop();
-    } catch {
-      submitCaptured();
-    }
+    try { rec.stop(); } catch { submitCaptured(); }
   };
 
   state.stopListeningFn = stopAndSubmit;
@@ -595,30 +900,24 @@ function startListening(confirmOnly = false) {
     state.stopListeningFn = null;
     state.abortListeningFn = null;
     rec.onresult = rec.onerror = rec.onend = null;
-    try {
-      rec.abort();
-    } catch {}
+    try { rec.abort(); } catch {}
   };
 
   setPhase(
     "LISTENING",
     confirmOnly
-      ? "Listening for 'Haan, theek hai'..."
+      ? "Listening for confirmation..."
       : "Listening... Speak freely (auto-submits after 3.5s pause or tap mic to send)."
   );
   startNoiseMeter();
 
   rec.onresult = (event) => {
-    // Safety net: ignore results if TTS somehow started playing.
     if (state.isSpeaking) return;
     let interim = "";
     for (let i = event.resultIndex; i < event.results.length; i++) {
       const piece = event.results[i][0].transcript;
-      if (event.results[i].isFinal) {
-        finalTranscript = `${finalTranscript} ${piece}`.trim();
-      } else {
-        interim += piece;
-      }
+      if (event.results[i].isFinal) finalTranscript = `${finalTranscript} ${piece}`.trim();
+      else interim += piece;
     }
     interimTranscript = interim.trim();
 
@@ -630,9 +929,7 @@ function startListening(confirmOnly = false) {
     }
 
     clearSilenceTimer();
-    state.silenceTimer = setTimeout(() => {
-      stopAndSubmit();
-    }, 3500);
+    state.silenceTimer = setTimeout(() => stopAndSubmit(), 3500);
   };
 
   rec.onerror = (err) => {
@@ -644,33 +941,27 @@ function startListening(confirmOnly = false) {
     stopNoiseMeter();
     if (err.error === "no-speech") {
       const captured = stripSpokenEcho(finalTranscript.trim() || interimTranscript.trim(), state.lastSpokenText);
-      if (captured) {
-        submitCaptured();
-      } else {
+      if (captured) submitCaptured();
+      else {
         cancelled = true;
         state.recognition = null;
         state.stopListeningFn = null;
         state.abortListeningFn = null;
         triggerNoiseWarning();
       }
-    } else if (err.error === "aborted") {
-      // We stopped it ourselves (e.g. language switch); onend resets the state.
-    } else {
+    } else if (err.error !== "aborted") {
       cancelled = true;
       state.recognition = null;
       state.stopListeningFn = null;
       state.abortListeningFn = null;
       const hint = MIC_ERROR_HINTS[err.error] || "Unexpected microphone error.";
-      setPhase("IDLE", `🎤 ${hint} (${err.error}) You can still use the Quick Test buttons or the manual box below.`);
+      setPhase("IDLE", `🎤 ${hint} (${err.error})`);
     }
   };
 
-  rec.onend = () => {
-    submitCaptured();
-  };
+  rec.onend = () => submitCaptured();
 
   if (wasSpeaking) {
-    // Allow hardware speaker buffer (~220ms) to drain before opening recognition.
     state.startDelayTimer = setTimeout(() => {
       state.startDelayTimer = null;
       if (!cancelled && !stopping) {
@@ -682,12 +973,82 @@ function startListening(confirmOnly = false) {
   }
 }
 
+async function toggleVenueRecorder() {
+  if (state.mediaRecorder && state.mediaRecorder.state === "recording") {
+    state.mediaRecorder.stop();
+    return;
+  }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
+    els.statusText.textContent = "MediaRecorder is not supported in this browser.";
+    return;
+  }
+  stopSpeaking();
+  if (state.phase === "LISTENING" && state.abortListeningFn) state.abortListeningFn();
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    state.mediaStream = stream;
+    state.mediaChunks = [];
+    const mr = new MediaRecorder(stream);
+    state.mediaRecorder = mr;
+
+    mr.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) state.mediaChunks.push(e.data);
+    };
+    mr.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop());
+      state.mediaStream = null;
+      state.mediaRecorder = null;
+      if (els.venueMicBtn) {
+        els.venueMicBtn.classList.remove("recording");
+        els.venueMicBtn.textContent = "🎙️ Venue Audio Backup";
+      }
+      const blob = new Blob(state.mediaChunks, { type: mr.mimeType || "audio/webm" });
+      state.mediaChunks = [];
+      if (blob.size < 100) return;
+      setPhase("PROCESSING", "Transcribing recorded audio...");
+      const reader = new FileReader();
+      reader.onloadend = async () => {
+        try {
+          const res = await fetch("/api/transcribe", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              audio_b64: String(reader.result || ""),
+              mime_type: blob.type || "audio/webm",
+              lang: state.lang,
+            }),
+          });
+          const data = await res.json();
+          if (data.ok && data.transcript) {
+            processTranscript(data.transcript);
+          } else {
+            setPhase("IDLE", `ℹ️ ${data.message || "Use Chrome Web Speech, Quick Test, or manual input."}`);
+          }
+        } catch {
+          setPhase("IDLE", "Could not reach /api/transcribe.");
+        }
+      };
+      reader.readAsDataURL(blob);
+    };
+
+    mr.start();
+    if (els.venueMicBtn) {
+      els.venueMicBtn.classList.add("recording");
+      els.venueMicBtn.textContent = "⏹️ Stop Venue Recording";
+    }
+    setPhase("IDLE", "Recording raw audio... Tap 'Stop Venue Recording' when finished.");
+  } catch {
+    els.statusText.textContent = "Microphone access denied for Venue Audio Backup.";
+  }
+}
+
+if (els.venueMicBtn) els.venueMicBtn.addEventListener("click", toggleVenueRecorder);
+
 function handleVoiceConfirmation(spoken) {
-  // Whole-word match: short native words like "હા" also occur inside longer words ("હાથશાળ").
   const words = spoken.toLowerCase().split(/[\s,.!?।"'()]+/).filter(Boolean);
-  if (words.some((w) => CONFIRM_WORDS.includes(w))) {
-    confirmDraft();
-  } else {
+  if (words.some((w) => CONFIRM_WORDS.includes(w))) confirmDraft();
+  else {
     state.editMode = true;
     processTranscript(spoken);
   }
@@ -708,8 +1069,14 @@ async function processTranscript(transcript) {
             previous_draft: getEnglishText(),
             previous_entities: state.currentEntities,
             lang: state.lang,
+            deal_id: state.currentDealId,
           }
-        : { transcript, lang: state.lang, buyer_context: state.activeBuyerContext };
+        : {
+            transcript,
+            lang: state.lang,
+            buyer_context: state.activeBuyerContext,
+            deal_id: state.currentDealId,
+          };
 
     const res = await fetch(endpoint, {
       method: "POST",
@@ -726,7 +1093,6 @@ async function processTranscript(transcript) {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
 
-    // Unclear / unknown slang: no quote was drafted. Ask again, keep any existing draft intact.
     if (data.needs_clarification) {
       state.editMode = false;
       const hasDraft = !els.draftCard.classList.contains("hidden");
@@ -742,10 +1108,22 @@ async function processTranscript(transcript) {
     const wasEdit = endpoint === "/api/edit";
     state.editMode = false;
     state.currentDraftId = data.draft_id;
+    if (data.deal_id) {
+      state.currentDealId = data.deal_id;
+      saveActiveDealId(data.deal_id);
+      const ent = data.entities || {};
+      const titleParts = [];
+      if (ent.product && ent.product !== "handcrafted order") titleParts.push(ent.product);
+      if (ent.quantity) titleParts.push(ent.quantity);
+      if (ent.formatted_total || ent.price) titleParts.push(ent.formatted_total || ent.price);
+      updateActiveDealBadge(titleParts.join(" • ") || state.currentDealTitle);
+    }
     state.currentEnglish = data.english_draft;
     state.currentReadback = readback;
     state.readbackLang = data.lang || state.lang;
     state.currentEntities = data.entities;
+    state.currentOrderTotal = data.order_total || null;
+    state.verifiedAt = null;
 
     recordArtisanTurn({
       spoken: transcript,
@@ -756,11 +1134,12 @@ async function processTranscript(transcript) {
 
     renderDraft(data);
     loadHistory();
+    loadDeals();
 
     setPhase("VERIFYING", "Reading back the details in your language for confirmation...");
     speakLocal(readback);
   } catch {
-    setPhase("IDLE", "Error reaching backend. Check that Docker container is running.");
+    setPhase("IDLE", "Error reaching backend. Check that server is running.");
   }
 }
 
@@ -768,7 +1147,6 @@ function escapeHtml(str) {
   return str.replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
 }
 
-// The English draft is editable, so always send/copy what is currently on screen.
 function getEnglishText() {
   const edited = els.englishDraft.innerText.trim();
   return edited || state.currentEnglish;
@@ -795,13 +1173,25 @@ function renderDraft(data) {
   els.englishDraft.innerHTML = safeHtml;
   els.hindiReadback.textContent = data.local_readback || data.hindi_readback;
 
-  // Show which Indian trade terms were auto-converted so the artisan can verify them.
   const notes = data.glossary_applied || [];
   if (notes.length) {
     els.glossaryBadge.textContent = `Trade Glossary: ${notes.join(" • ")}`;
     els.glossaryBadge.classList.remove("hidden");
   } else {
     els.glossaryBadge.classList.add("hidden");
+  }
+
+  if (els.orderTotalPill) {
+    const tot = data.order_total;
+    if (tot && tot.formatted_total) {
+      els.orderTotalPill.textContent =
+        tot.gst_percent > 0
+          ? `Order Total: ${tot.formatted_total} (incl. ${tot.gst_percent}% GST)`
+          : `Order Total: ${tot.formatted_total}`;
+      els.orderTotalPill.classList.remove("hidden");
+    } else {
+      els.orderTotalPill.classList.add("hidden");
+    }
   }
 }
 
@@ -813,22 +1203,80 @@ async function confirmDraft() {
         "Content-Type": "application/json",
         "X-Device-Id": state.deviceId,
       },
-      body: JSON.stringify({ draft_id: state.currentDraftId }),
+      body: JSON.stringify({ draft_id: state.currentDraftId, deal_id: state.currentDealId }),
     });
   }
 
+  state.verifiedAt = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   els.verifyGate.classList.add("hidden");
   els.sendActions.classList.remove("hidden");
   const finalEnglish = getEnglishText();
   els.whatsappBtn.href = `https://wa.me/?text=${encodeURIComponent(finalEnglish)}`;
 
   markLatestArtisanTurnConfirmed(finalEnglish);
-  setPhase("CONFIRMED", "Verified! Message is ready to copy or send on WhatsApp.");
+  setPhase("CONFIRMED", "Verified! Message is ready to copy, WhatsApp, or export as PDF Quote Sheet.");
   speakLocal(LANGS[state.lang].thanks);
   loadHistory();
+  loadDeals();
 }
 
-// 7a. Language switcher (Hindi / Tamil / Gujarati)
+// Formal B2B Quote Sheet / PDF Modal
+function openQuoteSheet() {
+  if (!els.quoteModal || !els.qsTableBody) return;
+  const e = state.currentEntities || {};
+  const p = state.shopProfile || {};
+  const tot = state.currentOrderTotal;
+
+  const shopParts = [];
+  if (p.shop_name) shopParts.push(p.shop_name);
+  if (p.city) shopParts.push(p.city);
+  if (p.owner_name) shopParts.push(`Prop. ${p.owner_name}`);
+  els.qsShopLine.textContent = shopParts.length ? shopParts.join(" • ") : "Vyapar-Voice Verified Artisan Quotation";
+  els.qsNumber.textContent = `Quote #VV-${state.currentDraftId || "DRAFT"}`;
+  els.qsDate.textContent = new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+
+  const itemTitle = e.product && e.product !== "handcrafted order"
+    ? e.product.replace(/\b\w/g, (c) => c.toUpperCase())
+    : "Handcrafted Order";
+  const specsText = Array.isArray(e.specs) && e.specs.length ? ` (${e.specs.join(", ")})` : "";
+  const totalCell = tot ? tot.formatted_total : (e.price || "To be finalized");
+
+  els.qsTableBody.innerHTML = "";
+  const tr = document.createElement("tr");
+  [
+    `${itemTitle}${specsText}`,
+    e.quantity || "—",
+    e.price || "—",
+    totalCell,
+  ].forEach((val) => {
+    const td = document.createElement("td");
+    td.textContent = val;
+    tr.appendChild(td);
+  });
+  els.qsTableBody.appendChild(tr);
+
+  const notes = [];
+  if (e.timeline) notes.push(`Estimated Lead Time: ${e.timeline}`);
+  if (tot && tot.gst_percent > 0) notes.push(`Subtotal: ${tot.formatted_subtotal} + GST (${tot.gst_percent}%): ${tot.formatted_total}`);
+  if (p.upi_id) notes.push(`UPI Payment ID: ${p.upi_id}`);
+  if (p.gstin) notes.push(`GSTIN: ${p.gstin}`);
+  els.qsFooterNotes.innerHTML = "";
+  notes.forEach((n) => {
+    const div = document.createElement("div");
+    div.textContent = n;
+    els.qsFooterNotes.appendChild(div);
+  });
+
+  const langTag = LANG_TAGS[state.readbackLang || state.lang] || "HI";
+  els.qsStamp.textContent = `✅ VOICE-VERIFIED (${langTag})${state.verifiedAt ? ` AT ${state.verifiedAt}` : ""}`;
+  els.quoteModal.classList.remove("hidden");
+}
+
+if (els.quoteSheetBtn) els.quoteSheetBtn.addEventListener("click", openQuoteSheet);
+if (els.closeQuoteModalBtn) els.closeQuoteModalBtn.addEventListener("click", () => els.quoteModal.classList.add("hidden"));
+if (els.printQuoteBtn) els.printQuoteBtn.addEventListener("click", () => window.print());
+
+// 7a. Language switcher
 async function setLang(lang, { rerender = true } = {}) {
   if (!LANGS[lang]) return;
   const changed = lang !== state.lang;
@@ -848,7 +1296,6 @@ async function setLang(lang, { rerender = true } = {}) {
 
   if (!changed || !rerender) return;
 
-  // Mic is open in the old language: cancel it so the next tap listens in the new one.
   if (state.phase === "LISTENING" && state.abortListeningFn) {
     state.abortListeningFn();
     setPhase("IDLE", cfg.ready);
@@ -856,13 +1303,15 @@ async function setLang(lang, { rerender = true } = {}) {
     state.recognition.stop();
   }
 
-  // A draft is already on screen: re-render its read-back in the new language and speak it.
   const draftVisible = !els.draftCard.classList.contains("hidden");
   if (draftVisible && state.currentEntities) {
     try {
       const res = await fetch("/api/readback", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "X-Device-Id": state.deviceId,
+        },
         body: JSON.stringify({ entities: state.currentEntities, lang }),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -871,15 +1320,11 @@ async function setLang(lang, { rerender = true } = {}) {
       state.readbackLang = data.lang;
       els.hindiReadback.textContent = data.local_readback;
       if (!els.verifyGate.classList.contains("hidden")) {
-        // Replace any stale status (e.g. an earlier clarification prompt in the old language).
         els.statusText.textContent = "Reading back the details in your language for confirmation...";
         speakLocal(data.local_readback);
       }
-    } catch {
-      /* keep the previous read-back; replay still uses the language it was written in */
-    }
+    } catch {}
   }
-  // If a buyer translation is visible, re-render it in the new language too.
   const buyerVisible = els.buyerTranslationBox && !els.buyerTranslationBox.classList.contains("hidden");
   const buyerMsg = els.buyerMsgInput ? els.buyerMsgInput.value.trim() : "";
   if (buyerVisible && buyerMsg) {
@@ -892,9 +1337,7 @@ function setBuyerContext(entities) {
   state.activeBuyerContext = entities || null;
   if (!els.buyerContextPill || !els.buyerContextText) return;
   const parts = [];
-  if (entities && entities.product && entities.product !== "handcrafted order") {
-    parts.push(entities.product);
-  }
+  if (entities && entities.product && entities.product !== "handcrafted order") parts.push(entities.product);
   if (entities && entities.quantity) parts.push(entities.quantity);
   if (entities && entities.price) parts.push(entities.price);
   if (parts.length) {
@@ -945,11 +1388,7 @@ function recordBuyerTurn(englishMessage, translatedText) {
   if (last && last.role === "buyer" && last.primary === englishMessage) {
     last.sub = translatedText;
   } else {
-    state.conversationThread.push({
-      role: "buyer",
-      primary: englishMessage,
-      sub: translatedText,
-    });
+    state.conversationThread.push({ role: "buyer", primary: englishMessage, sub: translatedText });
   }
   renderThread();
 }
@@ -981,7 +1420,7 @@ function markLatestArtisanTurnConfirmed(finalEnglish) {
   }
 }
 
-// 6b. Incoming Buyer Message Reader (English Buyer -> Local Audio)
+// 6b. Incoming Buyer Message Reader
 async function translateBuyerMessage(rawMessage, { speak = true, isRerender = false } = {}) {
   const message = (rawMessage || "").trim();
   if (!message) {
@@ -998,8 +1437,11 @@ async function translateBuyerMessage(rawMessage, { speak = true, isRerender = fa
   try {
     const res = await fetch("/api/translate-buyer", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message, lang: state.lang }),
+      headers: {
+        "Content-Type": "application/json",
+        "X-Device-Id": state.deviceId,
+      },
+      body: JSON.stringify({ message, lang: state.lang, deal_id: state.currentDealId }),
     });
     if (res.status === 429) {
       els.statusText.textContent = "Too many requests in a short time. Please wait a few seconds and try again.";
@@ -1023,6 +1465,18 @@ async function translateBuyerMessage(rawMessage, { speak = true, isRerender = fa
     }
     els.buyerTranslationBox.classList.remove("hidden");
 
+    if (data.deal_id) {
+      state.currentDealId = data.deal_id;
+      saveActiveDealId(data.deal_id);
+      const ent = data.buyer_entities || {};
+      const titleParts = [];
+      if (ent.product && ent.product !== "handcrafted order") titleParts.push(ent.product);
+      if (ent.quantity) titleParts.push(ent.quantity);
+      if (ent.price) titleParts.push(ent.price);
+      updateActiveDealBadge(titleParts.join(" • ") || state.currentDealTitle);
+      loadDeals();
+    }
+
     setBuyerContext(data.buyer_entities || null);
     if (!isRerender) {
       state.editMode = false;
@@ -1034,9 +1488,7 @@ async function translateBuyerMessage(rawMessage, { speak = true, isRerender = fa
       recordBuyerTurn(message, data.translated_text || "");
     }
 
-    if (speak && data.translated_text) {
-      speakText(data.translated_text, state.lang);
-    }
+    if (speak && data.translated_text) speakText(data.translated_text, state.lang);
   } catch {
     els.statusText.textContent = "Could not translate buyer message. Check that the backend is running.";
   } finally {
@@ -1057,9 +1509,8 @@ els.micBtn.addEventListener("click", () => {
     state.recognition.stop();
     return;
   }
-  if (state.phase === "VERIFYING") {
-    startListening(true);
-  } else {
+  if (state.phase === "VERIFYING") startListening(true);
+  else {
     state.editMode = false;
     startListening(false);
   }
@@ -1097,6 +1548,7 @@ els.copyBtn.addEventListener("click", async () => {
 els.newOrderBtn.addEventListener("click", () => {
   state.editMode = false;
   state.currentEntities = null;
+  state.currentOrderTotal = null;
   setBuyerContext(null);
   els.draftCard.classList.add("hidden");
   els.transcriptCard.classList.add("hidden");
@@ -1108,10 +1560,7 @@ if (els.clearBuyerCtxBtn) {
 }
 
 if (els.clearThreadBtn) {
-  els.clearThreadBtn.addEventListener("click", () => {
-    state.conversationThread = [];
-    renderThread();
-  });
+  els.clearThreadBtn.addEventListener("click", startNewDealSession);
 }
 
 els.noiseTestBtn.addEventListener("click", triggerNoiseWarning);
@@ -1157,13 +1606,20 @@ document.querySelectorAll(".buyer-chip[data-buyer-sample]").forEach((btn) => {
   });
 });
 
-// 8. PWA: register the service worker (only available on https:// or localhost)
+// 8. PWA: register service worker & boot workspace
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   });
 }
 
-setLang(state.lang); // sync pills / labels with the saved language
+setLang(state.lang);
 loadStatus();
+loadShopProfile();
+loadDeals();
 loadHistory();
+if (state.currentDealId) {
+  resumeDeal(state.currentDealId);
+} else {
+  updateActiveDealBadge("New Negotiation");
+}

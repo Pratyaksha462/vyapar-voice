@@ -1,8 +1,8 @@
 # 🎙️ Vyapar-Voice
 
-**A voice-in, voice-out B2B assistant that lets low-literacy Indian artisans speak in Hindi, Marathi, Haryanvi-aware Hindi, or Gujarati and send a polished English quote to global buyers, after hearing every price and deadline read back in their own language.**
+**A voice-in, voice-out B2B trade desk that lets Indian artisans negotiate in 9 regional languages (Hindi, Marathi, Haryanvi-aware Hindi, Gujarati, Tamil, Telugu, Bengali, Kannada, Malayalam), hear unit prices + total order values read back aloud before sending, and export verified English quotes to WhatsApp or PDF.**
 
-Built for the **Scaler x Wispr Flow** hackathon (with specs, prompts, and workflows dictated using **Wispr Flow**). Installable PWA · Mobile-first · **Works with zero API keys.**
+Built for the **Scaler × Wispr Flow – India Runs on Voice (Round 3 Grand Finale)** (with specs, prompts, and workflows dictated using **Wispr Flow**). Installable Mobile-First PWA · Persistent Deal Threads · **Works with zero API keys (with optional Whisper/LLM live upgrade + automatic Zero-Key fallback).**
 
 - **🌐 Live Demo:** https://vyapar-voice.onrender.com/
 - **🎬 Demo Video (3 min):** https://youtu.be/vwILFdDneSI?si=kMzadt8fIaMxDgwc
@@ -66,29 +66,29 @@ Artisans negotiating with overseas buyers risk a costly misquote: a wrong price,
 
 ```mermaid
 flowchart LR
-    A["🎙️ Artisan & Buyer<br/>Hindi / Marathi / Haryanvi / Gujarati / English"] -->|"Web Speech API / Buyer Input"| B["PWA frontend<br/>static/ vanilla JS"]
-    B -->|"/api/translate-buyer · /api/draft · /api/edit · /api/readback (hi, mr, hr, gu)"| C["FastAPI backend"]
-    C --> E["Zero-Key Local Engine<br/>entities, glossary, negotiation"]
-    E --> G["English quote +<br/>native-script summary & read-back"]
-    C <--> H[("SQLite<br/>per-device history")]
+    A["🎙️ Artisan & Buyer<br/>9 Indian Languages + English"] -->|"Web Speech API / Venue Audio / Buyer Input"| B["Installable PWA<br/>Negotiate · Deals · My Shop"]
+    B -->|"/api/translate-buyer · /api/draft · /api/edit · /api/transcribe"| C["FastAPI backend"]
+    C --> E["Zero-Key Local Engine<br/>9-lang parser, Order Total, GST, glossary"]
+    E --> G["English quote + Order Total +<br/>native-script summary & read-back"]
+    C <--> H[("SQLite<br/>per-device deals, quotes & shop profile")]
     G --> B
-    B -->|"/api/tts"| I["edge-tts<br/>Swara · Aarohi · Dhwani · Neerja"]
+    B -->|"/api/tts"| I["edge-tts<br/>9 Indian Neural Voices + en-IN"]
     I -->|"audio/mpeg"| B
     I -. "offline" .-> J["Browser speechSynthesis<br/>fallback"]
-    B --> K{"Verification gate<br/>numbers highlighted"}
-    K -->|Confirm| L["Copy / WhatsApp share"]
+    B --> K{"Verification gate<br/>MOQ, Price & Order Total highlighted"}
+    K -->|Confirm| L["Copy / WhatsApp / Quote Sheet PDF"]
 ```
 
 | Layer | Tech | Notes |
 |-------|------|-------|
-| API | **FastAPI** | `/api/translate-buyer`, `/api/draft`, `/api/edit`, `/api/readback`, `/api/confirm`, `/api/history` (last 8 quotes, **scoped per device** via `X-Device-Id`), `/api/tts`, `/api/status` (`hi` default, `mr`, `hr`, `gu`), plus per-IP sliding-window rate limiting (`120/min` TTS, `100/min` draft/translate) |
-| Storage | **SQLite** | Draft/edit/confirmation history logged in a Docker volume (`vyapar_data`) and isolated per `X-Device-Id` |
-| Understanding | **Zero-Key Local Parser** | Handles spoken numbers (*do, das, be, pachas…*), native digits & Indian commas (`10,00,00,000`), scales (`सौ` to `करोड़`/`अरब`), implicit rate/quantity phrasing (`रेट`, `कीमत`, `दाम`, `भाव`, `दर`, `10000 की 5 साड़ियां`), ₹/$ pricing, MOQ, lead times and trade jargon with **no OpenAI URL or key required** across Hindi, Marathi, Haryanvi-aware Hindi, and Gujarati |
-| Voice out | **edge-tts** Indian neural voices | Hindi & Haryanvi-aware Hindi `hi-IN-SwaraNeural`, Marathi `mr-IN-AarohiNeural`, Gujarati `gu-IN-DhwaniNeural`, English `en-IN-NeerjaNeural`; auto-falls back to the browser's voice if offline |
-| Voice in | Browser **Web Speech API** (`hi-IN` for HI/HR, `mr-IN` for MR, `gu-IN` for GU) | Continuous listening with live interim transcript, 3.5s silence auto-submit timer, half-duplex mic/speaker lock, zero keys, plus live ambient-noise meter (Web Audio) |
-| Client | Mobile-first **PWA** | Manifest + service worker, 44px+ tap targets, no build step |
+| API | **FastAPI** | `/api/translate-buyer`, `/api/draft`, `/api/edit`, `/api/readback`, `/api/confirm`, `/api/deals`, `/api/history`, `/api/profile`, `/api/transcribe`, `/api/tts`, `/api/status` across 9 languages (`hi, mr, hr, gu, ta, te, bn, kn, ml`), scoped per `X-Device-Id`, with per-IP rate limiting (`120/min` TTS, `100/min` LLM/draft) |
+| Storage | **SQLite** | Per-device persistent **Buyer Deals**, **Negotiation Turns**, **Draft History**, and **Shop Profile** (Shop Name, City, UPI ID, GSTIN, GST %) stored in `vyapar_data` |
+| Understanding | **Zero-Key Pan-India Parser** | Handles spoken numbers (*do, das, be, pachas…*), native digits across 7 Indian scripts, scales (`सौ` to `करोड़`/`अरब`), trade jargon (`2 kodi`, `zari`), MOQ × Unit Price = **Order Total** (+ optional GST), with automatic fallback if optional live LLM/Whisper keys are unset or fail |
+| Voice out | **edge-tts** Indian neural voices | `hi-IN-SwaraNeural` (HI/HR), `mr-IN-AarohiNeural` (MR), `gu-IN-DhwaniNeural` (GU), `ta-IN-PallaviNeural` (TA), `te-IN-ShrutiNeural` (TE), `bn-IN-TanishaaNeural` (BN), `kn-IN-SapnaNeural` (KN), `ml-IN-SobhanaNeural` (ML), `en-IN-NeerjaNeural` (EN); browser fallback if offline |
+| Voice in | **Web Speech API + Venue Audio Backup** | Primary zero-key Web Speech (`hi-IN`, `mr-IN`, `gu-IN`, `ta-IN`, `te-IN`, `bn-IN`, `kn-IN`, `ml-IN`), plus `MediaRecorder` → `/api/transcribe` Whisper backup when `ASR_API_KEY`/`OPENAI_API_KEY` is configured |
+| Client | Installable Mobile **PWA** | 3-tab Trade Desk (*Negotiate*, *Deals & History*, *My Shop*), `beforeinstallprompt` **Install App**, formal printable **Quote Sheet / PDF** (`@media print`) |
 
-> ℹ️ **No external LLM / OpenAI URL in default or live deployment:** https://vyapar-voice.onrender.com/ runs strictly on the Zero-Key Local Engine (`openai_key_set: false`). `app/engine.py` retains an optional `OPENAI_API_KEY` hook only if you explicitly supply a key in a local `.env` (`.env` is git-ignored and not required).
+> ℹ️ **Zero-Key default with seamless fallback:** https://vyapar-voice.onrender.com/ runs strictly on the Zero-Key Local Engine (`openai_key_set: false`). If optional LLM/Whisper keys are ever supplied in `.env`, Vyapar-Voice automatically falls back to the Zero-Key engine on any network error or timeout.
 
 ### 🎙️ How Wispr Flow was used & Production roadmap
 
@@ -112,14 +112,15 @@ vyapar-voice/
 ├── requirements.txt
 ├── LICENSE                   # MIT License
 ├── app/
-│   ├── engine.py             # Zero-Key parser & buyer reader (plus optional OPENAI_API_KEY hook, inactive by default)
-│   └── main.py               # FastAPI routes, per-device SQLite, rate limiting, /api/tts
+│   ├── languages.py          # 9 Indian language packs, native tokens & neural voice map
+│   ├── engine.py             # Zero-Key parser, Order Total, buyer reader & optional ASR/LLM fallback
+│   └── main.py               # FastAPI routes, SQLite deals/history/profiles, rate limiting, /api/tts
 ├── docs/                     # Walkthrough GIF and live UI screenshots
 ├── static/                   # PWA: index.html, styles.css, app.js, manifest.json, sw.js, icons/
 └── tests/                    # Unit & API tests (unittest)
 ```
 
-> 🗣️ **Language review note:** Hindi, Marathi, and Haryanvi-aware Hindi read-back templates were authored and reviewed by the team (with Haryanvi-aware Hindi using `hi-IN` recognition and `hi-IN-SwaraNeural` TTS); Gujarati templates are included for prototype coverage and should be reviewed by a native speaker before production use.
+> 🗣️ **Language review note:** Hindi, Marathi, and Haryanvi-aware Hindi read-back templates were authored and reviewed by the team (with Haryanvi-aware Hindi using `hi-IN` recognition and `hi-IN-SwaraNeural` TTS); Gujarati, Tamil, Telugu, Bengali, Kannada, and Malayalam templates provide pan-India prototype coverage with verified neural voices and should be reviewed by native speakers before production rollout.
 
 ## 🩺 Troubleshooting
 

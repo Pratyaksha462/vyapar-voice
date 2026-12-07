@@ -4,6 +4,25 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 import httpx
 
+from app.languages import (  # noqa: F401
+    BENGALI_TOKENS,
+    BUYER_PACKS as _BUYER_PACKS,
+    DEFAULT_LANG,
+    DEVANAGARI_TOKENS,
+    GUJARATI_TOKENS,
+    HARYANVI_TOKENS,
+    KANNADA_TOKENS,
+    LANG_PACKS,
+    MALAYALAM_TOKENS,
+    MARATHI_TOKENS,
+    NATIVE_DIGIT_TRANS as _NATIVE_DIGITS,
+    NATIVE_PHRASES as DEVANAGARI_PHRASES,
+    NATIVE_TOKENS,
+    SUPPORTED_LANGS,
+    TAMIL_TOKENS,
+    TELUGU_TOKENS,
+)
+
 WORD_NUMBERS = {
     "ek": "1", "one": "1",
     "do": "2", "two": "2",
@@ -49,11 +68,7 @@ PRODUCT_KEYWORDS = [
     "metallic zari thread",
 ]
 
-# ---------------------------------------------------------------------------
-# Indian craft-trade glossary
-# ---------------------------------------------------------------------------
-# "multiply": "<n> <term>" becomes "<n * multiply> <replace>"   (e.g. 2 kodi -> 40 pieces)
-# otherwise : the term is swapped for "replace" (or "plural" when preceded by a count > 1)
+# "multiply": "<n> <term>" becomes "<n * multiply> <replace>" (e.g. 2 kodi -> 40 pieces)
 TRADE_GLOSSARY: Dict[str, Dict[str, Any]] = {
     "kodi": {"multiply": 20, "replace": "pieces"},
     "darjan": {"multiply": 12, "replace": "pieces"},
@@ -64,289 +79,9 @@ TRADE_GLOSSARY: Dict[str, Dict[str, Any]] = {
     "tana bana": {"replace": "warp and weft"},
 }
 
-# ---------------------------------------------------------------------------
-# Native-script INPUT understanding (best effort, Zero-Key Local Engine)
-# ---------------------------------------------------------------------------
-# Chrome's SpeechRecognition returns Devanagari / Tamil / Gujarati script for
-# hi-IN / ta-IN / gu-IN. These maps turn the common commercial words back into
-# the canonical Latin tokens the parser understands. Anything outside this
-# vocabulary is simply not recognised (and triggers the clarification prompt).
-DEVANAGARI_TOKENS = {
-    "एक": "1", "दो": "2", "बे": "2", "दू": "2", "तीन": "3", "चार": "4", "पांच": "5", "पाँच": "5",
-    "छह": "6", "सात": "7", "आठ": "8", "नौ": "9", "दस": "10",
-    "ग्यारह": "11", "बारह": "12", "तेरह": "13", "चौदह": "14", "पंद्रह": "15",
-    "सोलह": "16", "सत्रह": "17", "अठारह": "18", "उन्नीस": "19",
-    "बीस": "20", "इक्कीस": "21", "बाईस": "22", "तेईस": "23", "चौबीस": "24",
-    "पच्चीस": "25", "छब्बीस": "26", "सत्ताईस": "27", "अट्ठाईस": "28", "उनतीस": "29",
-    "तीस": "30", "इकतीस": "31", "बत्तीस": "32", "तैंतीस": "33", "चौंतीस": "34",
-    "पैंतीस": "35", "छत्तीस": "36", "सैंतीस": "37", "अड़तीस": "38", "उनतालीस": "39",
-    "चालीस": "40", "इकतालीस": "41", "बयालीस": "42", "तैंतालीस": "43", "चवालीस": "44",
-    "पैंतालीस": "45", "छियालीस": "46", "सैंतालीस": "47", "अड़तालीस": "48", "उनचास": "49",
-    "पचास": "50", "इक्यावन": "51", "बावन": "52", "तिरपन": "53", "चौवन": "54",
-    "पचपन": "55", "छप्पन": "56", "सत्तावन": "57", "अट्ठावन": "58", "उनसठ": "59",
-    "साठ": "60", "इकसठ": "61", "बासठ": "62", "तिरसठ": "63", "चौंसठ": "64",
-    "पैंसठ": "65", "छियासठ": "66", "सड़सठ": "67", "अड़सठ": "68", "उनहत्तर": "69",
-    "सत्तर": "70", "इकहत्तर": "71", "बहत्तर": "72", "तिहत्तर": "73", "चौहत्तर": "74",
-    "पचहत्तर": "75", "छिहत्तर": "76", "सतहत्तर": "77", "अठहत्तर": "78", "उन्यासी": "79",
-    "अस्सी": "80", "इक्यासी": "81", "बयासी": "82", "तिरासी": "83", "चौरासी": "84",
-    "पचासी": "85", "छियासी": "86", "सत्तासी": "87", "अट्ठासी": "88", "नवासी": "89",
-    "नब्बे": "90", "इक्यानवे": "91", "बानवे": "92", "तिरानवे": "93", "चौरानवे": "94",
-    "पचानवे": "95", "छियानवे": "96", "सत्तानवे": "97", "अट्ठानवे": "98", "निन्यानवे": "99",
-    "डेढ़": "1.5", "ढाई": "2.5",
-    "पीस": "pieces", "पीसेस": "pieces", "पीसेज": "pieces", "नग": "pieces",
-    "डॉलर": "dollars", "डालर": "dollars",
-    "रुपये": "rupees", "रुपए": "rupees", "रुपया": "rupees", "रुपयों": "rupees",
-    "रूपये": "rupees", "रूपए": "rupees", "रु": "rupees",
-    "हफ्ते": "weeks", "हफ़्ते": "weeks", "हफ्ता": "weeks", "हफ़्ता": "weeks",
-    "हप्तों": "weeks", "सप्ताह": "weeks", "सप्ताहों": "weeks",
-    "दिन": "days", "दिनों": "days", "महीने": "months", "महीना": "months", "महीनों": "months",
-    "कोड़ी": "kodi", "कोडी": "kodi", "दर्जन": "darjan", "पेटी": "peti",
-    "गज": "gaj", "थान": "thaan", "ज़री": "zari", "जरी": "zari",
-    "सिल्क": "silk", "रेशम": "silk", "रेशमी": "silk", "वीव": "weave",
-    "साड़ी": "saree", "साड़ियाँ": "saree", "साड़ियां": "saree", "साड़ियों": "saree",
-    "बनारसी": "banarasi", "कुर्ता": "kurta", "कुर्ते": "kurta",
-    "दुपट्टा": "dupatta", "दुपट्टे": "dupatta",
-    "शॉल": "pashmina shawl", "शॉलें": "pashmina shawl",
-    "कालीन": "carpet", "कालीनें": "carpet",
-    "कपड़ा": "handloom fabric", "कपड़े": "handloom fabric",
-    "कॉटन": "cotton", "सूती": "cotton", "ब्रास": "brass", "पीतल": "brassware",
-    "किलो": "kg", "मीटर": "meters", "सेट": "sets",
-}
-
-# Multi-word Devanagari (Hindi / Marathi / Haryanvi) product phrases replaced before token-by-token mapping
-DEVANAGARI_PHRASES = [
-    ("ब्लॉक प्रिंट कपड़ा", "block print fabric"),
-    ("ब्लॉक प्रिंट कापड", "block print fabric"),
-    ("हथकरघा कपड़ा", "handloom fabric"),
-    ("हातमाग कापड", "handloom fabric"),
-    ("हथकरघा साड़ी", "handloom saree"),
-    ("हातमाग साडी", "handloom saree"),
-    ("पश्मीना शॉल", "pashmina shawl"),
-    ("बनारसी सिल्क", "banarasi silk"),
-    ("बनारसी साड़ी", "banarasi saree"),
-    ("बनारसी साडी", "banarasi saree"),
-    ("सिल्क साड़ी", "silk saree"),
-    ("सिल्क साडी", "silk saree"),
-    ("रेशम साड़ी", "silk saree"),
-    ("रेशीम साडी", "silk saree"),
-    ("सिल्क वीव", "silk weave"),
-    ("कॉटन कुर्ता", "cotton kurta"),
-]
-
-MARATHI_TOKENS = {
-    "दोन": "2", "पाच": "5", "सहा": "6", "नऊ": "9", "दहा": "10",
-    "अकरा": "11", "बारा": "12", "तेरा": "13", "चौदा": "14", "पंधरा": "15",
-    "सोळा": "16", "सतरा": "17", "अठरा": "18", "वीस": "20", "पंचवीस": "25",
-    "तीस": "30", "चाळीस": "40", "पन्नास": "50", "साठ": "60", "सत्तर": "70", "ऐंशी": "80", "नव्वद": "90",
-    "दीड": "1.5", "अडीच": "2.5",
-    "एकशे": "100", "दोनशे": "200", "तीनशे": "300", "चारशे": "400", "पाचशे": "500",
-    "सहाशे": "600", "सातशे": "700", "आठशे": "800", "नऊशे": "900",
-    "आठवडा": "weeks", "आठवडे": "weeks", "आठवड्यात": "weeks",
-    "महिना": "months", "महिन्यात": "months", "महिन्यांत": "months",
-    "रुपया": "rupees", "रुपयात": "rupees", "रुपयांत": "rupees", "रुपयांची": "rupees",
-    "साडी": "saree", "साड्या": "saree", "कापड": "handloom fabric",
-    "पितळ": "brassware", "रेशीम": "silk", "हातमाग": "handloom",
-    "कोडी": "kodi", "डझन": "darjan", "पेटी": "peti", "थान": "thaan",
-}
-
-HARYANVI_TOKENS = {
-    "इक": "1", "तिन": "3",
-    "रुपिया": "rupees", "रुपिये": "rupees", "टका": "rupees",
-    "साल": "months", "महीना": "months", "महीने": "months",
-    "लुगड़ी": "saree", "लत्ता": "handloom fabric",
-}
-
-GUJARATI_TOKENS = {
-    "એક": "1", "બે": "2", "ત્રણ": "3", "ચાર": "4", "પાંચ": "5", "છ": "6",
-    "સાત": "7", "આઠ": "8", "નવ": "9", "દસ": "10", "અગિયાર": "11", "બાર": "12",
-    "પંદર": "15", "વીસ": "20", "પચીસ": "25", "ત્રીસ": "30", "ચાલીસ": "40",
-    "પચાસ": "50", "સાઠ": "60", "સિત્તેર": "70", "એંસી": "80", "નેવું": "90",
-    "પીસ": "pieces", "ડૉલર": "dollars", "ડોલર": "dollars",
-    "રૂપિયા": "rupees", "રૂપિયે": "rupees",
-    "અઠવાડિયા": "weeks", "અઠવાડિયું": "weeks", "દિવસ": "days", "દિવસો": "days",
-    "મહિના": "months", "મહિનો": "months",
-    "કોડી": "kodi", "ડઝન": "darjan", "દર્જન": "darjan", "પેટી": "peti",
-    "ગજ": "gaj", "થાન": "thaan", "ઝરી": "zari",
-    "સાડી": "saree", "સાડીઓ": "saree", "સિલ્ક": "silk", "બનારસી": "banarasi",
-    "વીવ": "weave", "કોટન": "cotton", "કાપડ": "fabric", "પિત્તળ": "brass",
-    "ગાલીચો": "carpet", "કુર્તા": "kurta", "દુપટ્ટો": "dupatta", "શાલ": "shawl",
-    "હાથશાળ": "handloom", "કિલો": "kg", "મીટર": "meters", "સેટ": "sets",
-}
-
-NATIVE_TOKENS = {**DEVANAGARI_TOKENS, **MARATHI_TOKENS, **HARYANVI_TOKENS, **GUJARATI_TOKENS}
-_NATIVE_DIGITS = str.maketrans("०१२३४५६७८९૦૧૨૩૪૫૬૭૮૯", "0123456789" * 2)
-
 # Explicit "I could not hear / understand this" markers from the speech layer.
 _UNCLEAR_MARKER = re.compile(r"\[(?:inaudible|unclear)\]|\binaudible\b|\bunclear\b|\?{3,}", re.I)
 
-# ---------------------------------------------------------------------------
-# OUTPUT language packs: spoken read-back + clarification prompt per language.
-# Everything an artisan HEARS is in their own script (no Latin words), so the
-# regional neural voices can pronounce it.
-# ---------------------------------------------------------------------------
-SUPPORTED_LANGS = ("hi", "mr", "hr", "gu")
-DEFAULT_LANG = "hi"
-
-LANG_PACKS: Dict[str, Dict[str, Any]] = {
-    "hi": {
-        "name": "Hindi",
-        "script": "Devanagari",
-        "intro": "मैंने आपके ग्राहक के लिए यह संदेश तैयार किया है: {joined}। ",
-        "sep": "। ",
-        "product": "उत्पाद {} है",
-        "spec": "विशेषता {} है",
-        "qty": "न्यूनतम ऑर्डर {} है",
-        "price": "कीमत {} प्रति पीस है",
-        "time": "तैयार होने में {} लगेंगे",
-        "confirm": "क्या यह बिल्कुल सही है? भेजने के लिए 'हाँ, ठीक है' बोलें, या बदलाव बताएँ।",
-        "no_parts": (
-            "मैंने आपका संदेश इंग्लिश में तैयार कर दिया है। "
-            "कृपया सुनकर जाँच लें और सही होने पर 'हाँ, ठीक है' बोलें।"
-        ),
-        "clarify": (
-            "मुझे आपका पूरा संदेश समझ नहीं आया। "
-            "कृपया उत्पाद, मात्रा और कीमत आसान शब्दों में दोबारा बताएँ।"
-        ),
-        "dollars": "डॉलर",
-        "rupees": "रुपये",
-        "units": {
-            "piece": "पीस", "unit": "यूनिट", "saree": "साड़ी", "meter": "मीटर", "set": "सेट",
-            "kg": "किलो", "export carton": "एक्सपोर्ट कार्टन", "yard": "यार्ड", "fabric bolt": "कपड़े का थान",
-        },
-        "time_units": {  # (singular, plural)
-            "week": ("हफ्ता", "हफ्ते"), "day": ("दिन", "दिन"), "month": ("महीना", "महीने"),
-        },
-        "products": {
-            "silk weave": "सिल्क वीव", "banarasi silk": "बनारसी सिल्क", "banarasi saree": "बनारसी साड़ी",
-            "silk saree": "सिल्क साड़ी", "handloom saree": "हथकरघा साड़ी", "cotton kurta": "कॉटन कुर्ता",
-            "brass lamp": "पीतल का दीया", "brassware": "पीतल के बर्तन", "pashmina shawl": "पश्मीना शॉल",
-            "block print fabric": "ब्लॉक प्रिंट कपड़ा", "handloom fabric": "हथकरघा कपड़ा", "carpet": "कालीन",
-            "rug": "दरी", "dupatta": "दुपट्टा", "kurta": "कुर्ता", "saree": "साड़ी", "silk": "सिल्क",
-            "cotton": "कॉटन", "fabric": "कपड़ा", "brass": "पीतल", "shawl": "शॉल", "scarf": "स्कार्फ़",
-            "cushion cover": "कुशन कवर", "metallic zari thread": "ज़री का धागा",
-        },
-        "specs": {"Metallic zari thread": "ज़री का धागा", "Warp and weft construction": "ताना-बाना बुनाई"},
-    },
-    "mr": {
-        "name": "Marathi",
-        "script": "Devanagari",
-        "intro": "मी तुमच्या ग्राहकासाठी हा संदेश तयार केला आहे: {joined}. ",
-        "sep": ". ",
-        "product": "उत्पादन {} आहे",
-        "spec": "वैशिष्ट्य {} आहे",
-        "qty": "किमान ऑर्डर {} आहे",
-        "price": "किंमत प्रति पीस {} आहे",
-        "time": "तयार होण्यासाठी {} लागतील",
-        "confirm": "हे बरोबर आहे का? पाठवण्यासाठी 'हो, बरोबर आहे' बोला, किंवा बदल सांगा.",
-        "no_parts": (
-            "मी तुमचा संदेश इंग्रजीत तयार केला आहे. "
-            "कृपया ऐकून तपासा आणि बरोबर असल्यास 'हो, बरोबर आहे' बोला."
-        ),
-        "clarify": (
-            "मला तुमचा पूर्ण संदेश समजला नाही. "
-            "कृपया उत्पादन, संख्या आणि किंमत सोप्या शब्दांत पुन्हा सांगा."
-        ),
-        "dollars": "डॉलर",
-        "rupees": "रुपये",
-        "units": {
-            "piece": "पीस", "unit": "युनिट", "saree": "साडी", "meter": "मीटर", "set": "सेट",
-            "kg": "किलो", "export carton": "एक्सपोर्ट कार्टन", "yard": "यार्ड", "fabric bolt": "कापडाचा तागा",
-        },
-        "time_units": {
-            "week": ("आठवडा", "आठवडे"), "day": ("दिवस", "दिवस"), "month": ("महिना", "महिने"),
-        },
-        "products": {
-            "silk weave": "सिल्क वीव", "banarasi silk": "बनारसी सिल्क", "banarasi saree": "बनारसी साडी",
-            "silk saree": "सिल्क साडी", "handloom saree": "हातमाग साडी", "cotton kurta": "कॉटन कुर्ता",
-            "brass lamp": "पितळेचा दिवा", "brassware": "पितळेची भांडी", "pashmina shawl": "पश्मीना शाल",
-            "block print fabric": "ब्लॉक प्रिंट कापड", "handloom fabric": "हातमाग कापड", "carpet": "गालिचा",
-            "rug": "सतरंजी", "dupatta": "दुपट्टा", "kurta": "कुर्ता", "saree": "साडी", "silk": "सिल्क",
-            "cotton": "कॉटन", "fabric": "कापड", "brass": "पितळ", "shawl": "शाल", "scarf": "स्कार्फ",
-            "cushion cover": "कुशन कव्हर", "metallic zari thread": "जरीचा धागा",
-        },
-        "specs": {"Metallic zari thread": "जरीचा धागा", "Warp and weft construction": "ताना-बाना विणकाम"},
-    },
-    "hr": {
-        "name": "Haryanvi-aware Hindi",
-        "script": "Devanagari",
-        "intro": "मैंनैं थारे ग्राहक खातर यो संदेश बणाया सै: {joined}। ",
-        "sep": "। ",
-        "product": "सामान {} सै",
-        "spec": "खासियत {} सै",
-        "qty": "कम तै कम ऑर्डर {} सै",
-        "price": "एक पीस का भाव {} सै",
-        "time": "तैयार होण म {} लागैंगे",
-        "confirm": "यो बिल्कुल ठीक सै के? भेजण खातर 'हाँ, ठीक सै' बोलो, या बदलाव बताओ।",
-        "no_parts": (
-            "मैंनैं थारा संदेश इंग्लिश म तैयार कर दिया सै। "
-            "सुणकै देख ल्यो अर ठीक होवै तो 'हाँ, ठीक सै' बोलो।"
-        ),
-        "clarify": (
-            "मनैं थारी पूरी बात समझ कोनी आई। "
-            "कृपा करकै सामान, गिनती अर भाव सादा बातां म दोबारा बताओ।"
-        ),
-        "dollars": "डॉलर",
-        "rupees": "रुपये",
-        "units": {
-            "piece": "पीस", "unit": "यूनिट", "saree": "साड़ी", "meter": "मीटर", "set": "सेट",
-            "kg": "किलो", "export carton": "एक्सपोर्ट कार्टन", "yard": "गज", "fabric bolt": "कपड़े का थान",
-        },
-        "time_units": {
-            "week": ("हफ्ता", "हफ्ते"), "day": ("दिन", "दिन"), "month": ("महीना", "महीने"),
-        },
-        "products": {
-            "silk weave": "सिल्क वीव", "banarasi silk": "बनारसी सिल्क", "banarasi saree": "बनारसी साड़ी",
-            "silk saree": "सिल्क साड़ी", "handloom saree": "हथकरघा साड़ी", "cotton kurta": "कॉटन कुर्ता",
-            "brass lamp": "पीतल का दीया", "brassware": "पीतल के बर्तन", "pashmina shawl": "पश्मीना शॉल",
-            "block print fabric": "ब्लॉक प्रिंट कपड़ा", "handloom fabric": "हथकरघा कपड़ा", "carpet": "कालीन",
-            "rug": "दरी", "dupatta": "दुपट्टा", "kurta": "कुर्ता", "saree": "साड़ी", "silk": "सिल्क",
-            "cotton": "कॉटन", "fabric": "कपड़ा", "brass": "पीतल", "shawl": "शॉल", "scarf": "स्कार्फ",
-            "cushion cover": "कुशन कवर", "metallic zari thread": "जरी का धागा",
-        },
-        "specs": {"Metallic zari thread": "जरी का धागा", "Warp and weft construction": "ताना-बाना बुनाई"},
-    },
-    "gu": {
-        "name": "Gujarati",
-        "script": "Gujarati",
-        "intro": "તમારા ગ્રાહક માટે સંદેશ તૈયાર છે: {joined}. ",
-        "sep": ". ",
-        "product": "ઉત્પાદન {}",
-        "spec": "વિશેષતા {}",
-        "qty": "ઓછામાં ઓછો ઓર્ડર {}",
-        "price": "પ્રતિ પીસ કિંમત {}",
-        "time": "તૈયાર થવામાં {} લાગશે",
-        "confirm": "શું આ બરાબર છે? મોકલવા માટે 'હા, બરાબર છે' બોલો, અથવા ફેરફાર જણાવો.",
-        "no_parts": (
-            "મેં તમારો સંદેશ અંગ્રેજીમાં તૈયાર કરી દીધો છે. "
-            "કૃપા કરીને સાંભળીને તપાસો અને બરાબર હોય તો 'હા, બરાબર છે' બોલો."
-        ),
-        "clarify": (
-            "મને તમારો પૂરો સંદેશ સમજાયો નથી. "
-            "કૃપા કરીને ઉત્પાદન, જથ્થો અને કિંમત સરળ શબ્દોમાં ફરીથી જણાવો."
-        ),
-        "dollars": "ડૉલર",
-        "rupees": "રૂપિયા",
-        "units": {
-            "piece": "પીસ", "unit": "યુનિટ", "saree": "સાડી", "meter": "મીટર", "set": "સેટ",
-            "kg": "કિલો", "export carton": "એક્સપોર્ટ કાર્ટન", "yard": "યાર્ડ", "fabric bolt": "કાપડનો તાકો",
-        },
-        "time_units": {
-            "week": ("અઠવાડિયું", "અઠવાડિયા"), "day": ("દિવસ", "દિવસ"), "month": ("મહિનો", "મહિના"),
-        },
-        "products": {
-            "silk weave": "સિલ્ક વીવ", "banarasi silk": "બનારસી સિલ્ક", "banarasi saree": "બનારસી સાડી",
-            "silk saree": "સિલ્ક સાડી", "handloom saree": "હાથશાળ સાડી", "cotton kurta": "કોટન કુર્તા",
-            "brass lamp": "પિત્તળનો દીવો", "brassware": "પિત્તળના વાસણો", "pashmina shawl": "પશ્મિના શાલ",
-            "block print fabric": "બ્લોક પ્રિન્ટ કાપડ", "handloom fabric": "હાથશાળ કાપડ", "carpet": "ગાલીચો",
-            "rug": "ગાલીચો", "dupatta": "દુપટ્ટો", "kurta": "કુર્તા", "saree": "સાડી", "silk": "સિલ્ક",
-            "cotton": "કોટન", "fabric": "કાપડ", "brass": "પિત્તળ", "shawl": "શાલ", "scarf": "સ્કાર્ફ",
-            "cushion cover": "કુશન કવર", "metallic zari thread": "ઝરીનો દોરો",
-        },
-        "specs": {"Metallic zari thread": "ઝરીનો દોરો", "Warp and weft construction": "તાણા-વાણા વણાટ"},
-    },
-}
-
-# Back-compat names (Hindi)
 CLARIFY_HINDI = LANG_PACKS["hi"]["clarify"]
 CLARIFY_ENGLISH = (
     "I couldn't understand that message. Please repeat the product, "
@@ -360,7 +95,20 @@ def _normalize_lang(lang: Optional[str]) -> str:
 
 
 def _active_mode() -> str:
-    return "openai_live" if os.getenv("OPENAI_API_KEY", "").strip() else "local_fallback"
+    return "openai_live" if _llm_api_key() else "local_fallback"
+
+
+def _llm_api_key() -> str:
+    return (os.getenv("OPENAI_API_KEY") or os.getenv("LLM_API_KEY") or "").strip()
+
+
+def _asr_api_key() -> str:
+    return (os.getenv("ASR_API_KEY") or os.getenv("OPENAI_API_KEY") or "").strip()
+
+
+def _openai_base_url(env_var: str = "OPENAI_BASE_URL") -> str:
+    raw = (os.getenv(env_var) or os.getenv("OPENAI_BASE_URL") or "https://api.openai.com/v1").strip()
+    return raw.rstrip("/")
 
 
 # ---------------------------------------------------------------------------
@@ -371,39 +119,41 @@ _DO_VERB_STEMS = {
     "कर", "बोल", "भेज", "दे", "रख", "लिख", "बना", "करवा", "बता",
 }
 
+_INDIC_BLOCK = r"\u0900-\u0DFF"
+_LETTER_BEFORE = rf"(?<![A-Za-z{_INDIC_BLOCK}\d])"
+_LETTER_AFTER = rf"(?![A-Za-z{_INDIC_BLOCK}])"
 
 _SCALE_TIERS = [
     (
         re.compile(
-            r"(\d+(?:\.\d+)?)\s*(?:सौ|शंभर|સો|sau|hundreds?|hundred)"
-            r"(च्या|ची|चे|चा|त|मध्ये|ના|ની|નું|માં)?(?![A-Za-z\u0900-\u097F\u0A80-\u0AFF])",
+            rf"(\d+(?:\.\d+)?)\s*(?:सौ|शंभर|સો|நூறு|వంద|వందల|শো|নೂರು|നൂറ്|sau|hundreds?|hundred)"
+            rf"(च्या|ची|चे|चा|त|मध्ये|ના|ની|નું|માં)?(?![A-Za-z{_INDIC_BLOCK}])",
             re.I,
         ),
-        {"sau", "hundred", "सौ", "शंभर", "સો"},
+        {"sau", "hundred", "सौ", "शंभर", "સો", "நூறு", "వంద", "নೂರು", "നൂറ്"},
         100,
     ),
     (
         re.compile(
-            r"(\d+(?:\.\d+)?)\s*(?:हजारां|हजारा|हजार|हज़ार|હજાર|hajar|hazar|thousands?|thousand)"
-            r"(च्या|ची|चे|चा|ला|त|मध्ये|ों|ो|ના|ની|નું|માં)?(?![A-Za-z\u0900-\u097F\u0A80-\u0AFF])",
+            rf"(\d+(?:\.\d+)?)\s*(?:हजारां|हजारा|हजार|हज़ार|હજાર|ஆயிரம்|వెయ్యి|వేయి|వేల|হাজার|ಸಾವಿರ|ആയിരം|hajar|hazar|thousands?|thousand)"
+            rf"(च्या|ची|चे|चा|ला|त|मध्ये|ों|ो|ના|ની|નું|માં)?(?![A-Za-z{_INDIC_BLOCK}])",
             re.I,
         ),
-        {"hajar", "hazar", "thousand", "हजार", "हज़ार", "હજાર"},
+        {"hajar", "hazar", "thousand", "हजार", "हज़ार", "હજાર", "ஆயிரம்", "వెయ్యి", "వేయి", "হাজার", "ಸಾವಿರ", "ആയിരം"},
         1_000,
     ),
     (
         re.compile(
-            r"(\d+(?:\.\d+)?)\s*(?:लाखां|लाखा|लाख|લાખ|lakhs?|lakh)"
-            r"(च्या|ची|चे|चा|ला|त|मध्ये|ों|ो|ના|ની|નું|માં)?(?![A-Za-z\u0900-\u097F\u0A80-\u0AFF])",
+            rf"(\d+(?:\.\d+)?)\s*(?:लाखां|लाखा|लाख|લાખ|லட்சம்|లక్ష|లక్షల|লক্ষ|লাখ|ಲಕ್ಷ|ലക്ഷം|lakhs?|lakh)"
+            rf"(च्या|ची|चे|चा|ला|त|मध्ये|ों|ो|ના|ની|નું|માં)?(?![A-Za-z{_INDIC_BLOCK}])",
             re.I,
         ),
-        {"lakh", "lakhs", "लाख", "લાખ"},
+        {"lakh", "lakhs", "लाख", "લાખ", "லட்சம்", "లక్ష", "লক্ষ", "লাখ", "ಲಕ್ಷ", "ലക്ഷം"},
         100_000,
     ),
     (
         re.compile(
-            r"(\d+(?:\.\d+)?)\s*(?:millions?|million)"
-            r"(?![A-Za-z\u0900-\u097F\u0A80-\u0AFF])",
+            rf"(\d+(?:\.\d+)?)\s*(?:millions?|million)(?![A-Za-z{_INDIC_BLOCK}])",
             re.I,
         ),
         {"million", "millions"},
@@ -411,17 +161,17 @@ _SCALE_TIERS = [
     ),
     (
         re.compile(
-            r"(\d+(?:\.\d+)?)\s*(?:करोड़ों|करोड़|करोड़|करोड|करोडा|કરોડ|crores?|crore|karod)"
-            r"(च्या|ची|चे|चा|ला|त|मध्ये|ों|ो|ના|ની|નું|માં)?(?![A-Za-z\u0900-\u097F\u0A80-\u0AFF])",
+            rf"(\d+(?:\.\d+)?)\s*(?:करोड़ों|करोड़|करोड़|करोड|करोडा|કરોડ|கோடி|కోటి|కోట్లు|কোটি|ಕೋಟಿ|കോടി|crores?|crore|karod)"
+            rf"(च्या|ची|चे|चा|ला|त|मध्ये|ों|ो|ના|ની|નું|માં)?(?![A-Za-z{_INDIC_BLOCK}])",
             re.I,
         ),
-        {"crore", "crores", "karod", "करोड़", "करोड़", "करोड", "કરોડ"},
+        {"crore", "crores", "karod", "करोड़", "करोड़", "करोड", "કરોડ", "கோடி", "కోటి", "কোটি", "ಕೋಟಿ", "കോടി"},
         10_000_000,
     ),
     (
         re.compile(
-            r"(\d+(?:\.\d+)?)\s*(?:अरबों|अरब|અરબ|arabs?|arab|billions?|billion)"
-            r"(च्या|ची|चे|चा|ला|त|मध्ये|ों|ो|ના|ની|નું|માં)?(?![A-Za-z\u0900-\u097F\u0A80-\u0AFF])",
+            rf"(\d+(?:\.\d+)?)\s*(?:अरबों|अरब|અરબ|arabs?|arab|billions?|billion)"
+            rf"(च्या|ची|चे|चा|ला|त|मध्ये|ों|ो|ના|ની|નું|માં)?(?![A-Za-z{_INDIC_BLOCK}])",
             re.I,
         ),
         {"arab", "billion", "billions", "अरब", "અરબ"},
@@ -433,7 +183,9 @@ _DESC_SCALE_QTY_GUARD = (
     r"(?!\s*(?:pieces?|pcs?|units?|sarees?|meters?|metres?|sets?|kg|yards?|export|fabric|"
     r"weeks?|wks?|days?|months?|hafte|hafta|hafton|din|dinon|mahine|mahinon|"
     r"पीस|नग|साड़|साड|मीटर|सेट|हफ्ते|हफ़्ते|हफ्ता|हप्ते|आठवड|दिन|दिवस|महीने|महीना|"
-    r"પીસ|નંગ|સાડી|મીટર|સેટ|અઠવાડિયા|દિવસ|મહિના))"
+    r"પીસ|નંગ|સાડી|મીટર|સેટ|અઠવાડિયા|દિવસ|મહિના|"
+    r"பீஸ்|சேலை|மீட்டர்|வாரம்|நாள்|மாதம்|పీసులు|చీర|వారాలు|రోజులు|"
+    r"পিস|শাড়ি|সপ্তাহ|দিন|মাস|ಪೀಸ್|ಸೀರೆ|ವಾರ|ದಿನ|പീസ്|സാരി|ആഴ്ച|ദിവസം))"
 )
 _DESC_SCALE_PAIR_PAT = re.compile(rf"\b([1-9]\d*00)\s+([1-9]\d*00)\b{_DESC_SCALE_QTY_GUARD}", re.I)
 
@@ -484,7 +236,6 @@ def _apply_scale_words(text: str, *, expand_standalone: bool = False) -> str:
 
 def _normalize_spoken_numbers(text: str) -> str:
     text = text.translate(_NATIVE_DIGITS)
-    # Strip Indian / standard numeric commas (e.g. 25,000 or 10,00,00,000 -> 25000 / 100000000)
     text = re.sub(r"(?<=\d),(?=\d)", "", text)
     text = re.sub(r"ताना[\s\-]*बाना", "tana bana", text)
     # Regional Hindi/Gujarati-accented "be" (= 2) when used directly before an Indian scale/unit.
@@ -541,7 +292,6 @@ def _apply_trade_glossary(text: str) -> Tuple[str, List[str]]:
     applied: List[str] = []
 
     for term, rule in TRADE_GLOSSARY.items():
-        # "tana bana", "tana-bana" and "tana  bana" are all the same term
         pat = r"[\s\-]+".join(re.escape(part) for part in term.split())
 
         if "multiply" in rule:
@@ -569,7 +319,7 @@ def _apply_trade_glossary(text: str) -> Tuple[str, List[str]]:
         text = re.sub(rf"\b(\d+)\s*{pat}\b", counted, text, flags=re.I)
         text = re.sub(rf"\b{pat}\b", bare, text, flags=re.I)
 
-    unique = list(dict.fromkeys(applied))  # de-duplicate, keep order
+    unique = list(dict.fromkeys(applied))
     return text, unique
 
 
@@ -581,25 +331,21 @@ def _preprocess_transcript(transcript: str) -> Tuple[str, List[str]]:
 # ---------------------------------------------------------------------------
 # Entity extraction (expects pre-processed text)
 # ---------------------------------------------------------------------------
-_LETTER_BEFORE = r"(?<![A-Za-z\u0900-\u097F\u0B80-\u0BFF\u0A80-\u0AFF\d])"
-_LETTER_AFTER = r"(?![A-Za-z\u0900-\u097F\u0B80-\u0BFF\u0A80-\u0AFF])"
-
 _CANONICAL_QTY_UNITS = {
-    "पीस": ("piece", "pieces"),
-    "पीसेस": ("piece", "pieces"),
-    "नग": ("piece", "pieces"),
+    "पीस": ("piece", "pieces"), "पीसेस": ("piece", "pieces"), "नग": ("piece", "pieces"),
     "પીસ": ("piece", "pieces"),
-    "સાડી": ("saree", "sarees"),
-    "સાડીઓ": ("saree", "sarees"),
-    "साड़ी": ("saree", "sarees"),
-    "साड़ियाँ": ("saree", "sarees"),
-    "साड़ियां": ("saree", "sarees"),
-    "साडी": ("saree", "sarees"),
-    "साड्या": ("saree", "sarees"),
-    "मीटर": ("meter", "meters"),
-    "મીટર": ("meter", "meters"),
-    "सेट": ("set", "sets"),
-    "સેટ": ("set", "sets"),
+    "பீஸ்": ("piece", "pieces"), "பீஸ்கள்": ("piece", "pieces"),
+    "పీస్": ("piece", "pieces"), "పీసులు": ("piece", "pieces"),
+    "পিস": ("piece", "pieces"), "ಪೀಸ್": ("piece", "pieces"), "പീസ്": ("piece", "pieces"),
+    "સાડી": ("saree", "sarees"), "સાડીઓ": ("saree", "sarees"),
+    "साड़ी": ("saree", "sarees"), "साड़ियाँ": ("saree", "sarees"), "साड़ियां": ("saree", "sarees"),
+    "साडी": ("saree", "sarees"), "साड्या": ("saree", "sarees"),
+    "சேலை": ("saree", "sarees"), "சேலைகள்": ("saree", "sarees"),
+    "చీర": ("saree", "sarees"), "చీరలు": ("saree", "sarees"),
+    "শাড়ি": ("saree", "sarees"), "ಸೀರೆ": ("saree", "sarees"), "ಸೀರೆಗಳು": ("saree", "sarees"),
+    "സാരി": ("saree", "sarees"), "സാരികൾ": ("saree", "sarees"),
+    "मीटर": ("meter", "meters"), "મીટર": ("meter", "meters"),
+    "सेट": ("set", "sets"), "સેટ": ("set", "sets"),
 }
 
 
@@ -608,34 +354,23 @@ def _overlaps(span: Tuple[int, int], spans: List[Tuple[int, int]]) -> bool:
 
 
 _PRODUCT_STEMS: List[Tuple[str, str]] = [
-    ("बनारसी", "banarasi saree"),
-    ("सिल्क", "silk"),
-    ("रेशम", "silk"),
-    ("रेशीम", "silk"),
-    ("साड्या", "saree"),
-    ("साड़ि", "saree"),
-    ("साड़ी", "saree"),
-    ("साडी", "saree"),
-    ("लुगड़ी", "saree"),
-    ("कुर्त", "kurta"),
-    ("दुपट्ट", "dupatta"),
-    ("शॉल", "pashmina shawl"),
-    ("शाल", "pashmina shawl"),
-    ("कापड", "handloom fabric"),
-    ("कपड़", "handloom fabric"),
-    ("पितळ", "brassware"),
-    ("पीतल", "brassware"),
-    ("गालिच", "carpet"),
-    ("कालीन", "carpet"),
+    ("बनारसी", "banarasi saree"), ("सिल्क", "silk"), ("रेशम", "silk"), ("रेशीम", "silk"),
+    ("साड्या", "saree"), ("साड़ि", "saree"), ("साड़ी", "saree"), ("साडी", "saree"), ("लुगड़ी", "saree"),
+    ("कुर्त", "kurta"), ("दुपट्ट", "dupatta"), ("शॉल", "pashmina shawl"), ("शाल", "pashmina shawl"),
+    ("कापड", "handloom fabric"), ("कपड़", "handloom fabric"), ("पितळ", "brassware"), ("पीतल", "brassware"),
+    ("गालिच", "carpet"), ("कालीन", "carpet"),
+    ("பனாரசி", "banarasi saree"), ("பட்டு", "silk"), ("சேலை", "saree"),
+    ("బనారసీ", "banarasi saree"), ("పట్టు", "silk"), ("చీర", "saree"),
+    ("বেনারসি", "banarasi saree"), ("শাড়ি", "saree"),
+    ("ಬನಾರಸಿ", "banarasi saree"), ("ರೇಷ್ಮೆ", "silk"), ("ಸೀರೆ", "saree"),
+    ("ബനാറസി", "banarasi saree"), ("പട്ട്", "silk"), ("സാരി", "saree"),
 ]
 
 
 def _extract_entities(processed_text: str) -> Dict[str, Any]:
     lower = processed_text.lower()
-    # Normalize Indian/standard numeric commas & scale words even if _extract_entities is called directly.
     lower = _apply_scale_words(re.sub(r"(?<=\d),(?=\d)", "", lower.translate(_NATIVE_DIGITS)))
 
-    # Product detection (English keywords first, then Devanagari phrase/word/stem fallback)
     product = DEFAULT_PRODUCT
     for item in PRODUCT_KEYWORDS:
         if item in lower:
@@ -647,7 +382,7 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
                 product = mapped
                 break
     if product == DEFAULT_PRODUCT:
-        for tok, mapped in DEVANAGARI_TOKENS.items():
+        for tok, mapped in NATIVE_TOKENS.items():
             if mapped in PRODUCT_KEYWORDS and tok in lower:
                 product = mapped
                 break
@@ -659,14 +394,19 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
 
     excluded_spans: List[Tuple[int, int]] = []
 
-    # Lead time / delivery timeline detection (English, Hinglish, Devanagari/Marathi/Haryanvi, Gujarati)
+    # Lead time / delivery timeline detection across all 9 languages
     time_match = re.search(
         rf"(\d+(?:\.\d+)?)\s*(weeks?|wks?|days?|months?|hafte|hafta|hafton|din|dinon|mahine|mahinon|"
-        rf"हफ्ते|हफ़्ते|हफ्ता|हफ़्ता|हफ्तों|हफ़्तों|हप्ते|हप्ता|हप्त्यांत|हप्त्यात|हप्त्यामध्ये|हप्त्यांमधे|सप्ताह|"
+        rf"हफ्ते|हफ़्ते|हफ्ता|हफ़्ता|हफ्तों|हफ़्तों|हप्ते|हप्ता|हप्त्यांत|हप्त्यात|हप्त्यामध्ये|हप्त्यांमधे|सप्ताह|सप्ताहों|"
         rf"दिन|दिनों|दिनां|महीने|महीना|महीनों|"
         rf"आठवडा|आठवडे|आठवड्यात|आठवड्यांत|आठवड्यामध्ये|आठवड्यांमधे|दिवस|दिवसांत|दिवसात|दिवसांमध्ये|दिवसांमधे|"
         rf"महिना|महिने|महिन्यात|महिन्यांत|महिन्यामध्ये|महिन्यांमधे|"
-        rf"અઠવાડિયા|અઠવાડિયું|અઠવાડિયામાં|દિવસ|દિવસો|દિવસમાં|મહિના|મહિનો|મહિનામાં){_LETTER_AFTER}",
+        rf"અઠવાડિયા|અઠવાડિયું|અઠવાડિયામાં|દિવસ|દિવસો|દિવસમાં|મહિના|મહિનો|મહિનામાં|"
+        rf"வாரம்|வாரங்கள்|நாள்|நாட்கள்|மாதம்|மாதங்கள்|"
+        rf"వారం|వారాలు|రోజు|రోజులు|నెల|నెలలు|"
+        rf"সপ্তাহ|দিন|মাস|"
+        rf"ವಾರ|ವಾರಗಳು|ದಿನ|ದಿನಗಳು|ತಿಂಗಳು|"
+        rf"ആഴ്ച|ആഴ്ചകൾ|ദിവസം|ദിവസങ്ങൾ|മാസം){_LETTER_AFTER}",
         lower,
     )
     timeline = None
@@ -677,10 +417,11 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
         unit = time_match.group(2)
         if unit in (
             "hafte", "hafta", "hafton", "week", "weeks", "wk", "wks",
-            "हफ्ते", "हफ़्ते", "हफ्ता", "हफ़्ता", "हफ्तों", "हफ़्तों", "सप्ताह",
+            "हफ्ते", "हफ़्ते", "हफ्ता", "हफ़्ता", "हफ्तों", "हफ़्तों", "सप्ताह", "सप्ताहों",
             "हप्ते", "हप्ता", "हप्त्यांत", "हप्त्यात", "हप्त्यामध्ये", "हप्त्यांमधे",
             "आठवडा", "आठवडे", "आठवड्यात", "आठवड्यांत", "आठवड्यामध्ये", "आठवड्यांमधे",
             "અઠવાડિયા", "અઠવાડિયું", "અઠવાડિયામાં",
+            "வாரம்", "வாரங்கள்", "వారం", "వారాలు", "সপ্তাহ", "ವಾರ", "ವಾರಗಳು", "ആഴ്ച", "ആഴ്ചകൾ",
         ):
             timeline = f"{num} {'week' if num == '1' else 'weeks'}"
             timeline_hindi = f"{num} hafte"
@@ -688,6 +429,7 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
             "din", "dinon", "day", "days", "दिन", "दिनों", "दिनां",
             "दिवस", "दिवसांत", "दिवसात", "दिवसांमध्ये", "दिवसांमधे",
             "દિવસ", "દિવસો", "દિવસમાં",
+            "நாள்", "நாட்கள்", "రోజు", "రోజులు", "দিন", "ದಿನ", "ದಿನಗಳು", "ദിവസം", "ദിവസങ്ങൾ",
         ):
             timeline = f"{num} {'day' if num == '1' else 'days'}"
             timeline_hindi = f"{num} din"
@@ -695,18 +437,20 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
             timeline = f"{num} {'month' if num == '1' else 'months'}"
             timeline_hindi = f"{num} mahine"
 
-    # Price & currency detection (explicit ₹ / rupees / $ / dollars, defaulting to India-first INR)
+    # Price & currency detection (India-first INR default)
     price = None
     currency_symbol = "₹"
     currency_spoken = "rupaye"
 
     dollar_match = re.search(
-        rf"(?:\$\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:डॉलर[्सलामध्येचाचीचे]*|डालर[ला]*|ડૉલર|ડોલર|dollars?|usd){_LETTER_AFTER})",
+        rf"(?:\$\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:डॉलर[्सलामध्येचाचीचे]*|डालर[ला]*|ડૉલર|ડોલર|"
+        rf"டாலர்|డాలర్లు|ডলার|ಡಾಲರ್|ഡോളർ|dollars?|usd){_LETTER_AFTER})",
         lower,
     )
     rupee_match = re.search(
         rf"(?:₹\s*(\d+(?:\.\d+)?)|{_LETTER_BEFORE}rs\.?\s*(\d+(?:\.\d+)?)|"
-        rf"(\d+(?:\.\d+)?)\s*(?:रुपय[ेएािों]*|रूपय[ेएािों]*|रुपया[ंच्तलमां]*|रुपि[याये]*|रु\.?|રૂપિ[યાયેનાનીનુંમાં]*|rupees?|rupaye|rs\.?|inr){_LETTER_AFTER})",
+        rf"(\d+(?:\.\d+)?)\s*(?:रुपय[ेएािों]*|रूपय[ेएािों]*|रुपया[ंच्तलमां]*|रुपि[याये]*|रु\.?|"
+        rf"રૂપિ[યાયેનાનીનુંમાં]*|ரூபாய்|రూపాయలు|টাকা|ರೂಪಾಯಿ|രൂപ|rupees?|rupaye|rs\.?|inr){_LETTER_AFTER})",
         lower,
     )
     price_kw_before = re.search(
@@ -746,12 +490,13 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
         currency_spoken = "rupaye"
         excluded_spans.append(price_kw_after.span())
 
-    # Quantity / MOQ detection (explicit units first, including Marathi/Hindi/Gujarati inflections)
+    # Quantity / MOQ detection across all scripts
     qty_match = re.search(
         rf"(?:minimum\s+order|moq|min\s+order|quantity|order)?\s*(\d+)\s*"
         rf"(?:(?:banarasi|silk|handloom)\s+)?"
         rf"(पीस(?:ेस|ेज|ांच[ाीे]?)?|नग|साड(?:ी|्या|्यांच[ाीे]|्यांना|ियां|ियाँ|ियों)|मीटर|सेट|"
         rf"પીસ|નંગ|સાડીઓ?|મીટર|સેટ|"
+        rf"பீஸ்கள்|பீஸ்|சேலைகள்|சேலை|పీసులు|పీస్|చీరలు|చీర|পিস|শাড়ি|ಪೀಸ್|ಸೀರೆಗಳು|ಸೀರೆ|പീസ്|സാരികൾ|സാരി|"
         rf"pieces?|pcs?|units?|sarees?|meters?|metres?|sets?|kg|export\s+cartons?|yards?|fabric\s+bolts?)"
         rf"{_LETTER_AFTER}",
         lower,
@@ -772,7 +517,7 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
         quantity = f"{q_num} {q_unit}"
         excluded_spans.append(qty_match.span())
 
-    # Implicit connector-based INR price (e.g. "10000 की पांच साड़ियां है", "25000 च्या", "50000 मध्ये")
+    # Implicit connector-based INR price
     if price is None:
         price_connector = re.search(
             rf"(\d+(?:\.\d+)?)\s*(?:का|की|के|में|म|च्या|चा|ची|चे|ला|मध्ये|वाला|वाली|वाले|ના|ની|નું|માં|ka|ki|ke|mein|me|wala|wali|wale){_LETTER_AFTER}"
@@ -786,7 +531,7 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
             currency_spoken = "rupaye"
             excluded_spans.append(price_connector.span())
 
-    # Implicit Quantity fallback: standalone integer not part of timeline, price, or explicit unit
+    # Implicit Quantity fallback
     if quantity is None:
         for num_match in re.finditer(r"(?<!\d\.)\b\d+\b(?!\.\d)", lower):
             if not _overlaps(num_match.span(), excluded_spans):
@@ -794,14 +539,12 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
                 quantity = f"{q_num} {'piece' if q_num == '1' else 'pieces'}"
                 break
 
-    # Specifications that came from the trade glossary
     specs: List[str] = []
     if "metallic zari thread" in lower and product != "metallic zari thread":
         specs.append("Metallic zari thread")
     if "warp and weft" in lower:
         specs.append("Warp and weft construction")
 
-    # Tone & negotiation stance detection (Hindi / Hinglish / Marathi / Haryanvi)
     polite = any(w in lower for w in ["polite", "formal", "respect", "warm", "namaste", "please"])
     stance: Optional[str] = None
     if any(k in lower for k in ("bank", "बैंक", "upi", "यूपीआई", "account", "खाता", "gpay", "phonepe", "payment details")):
@@ -867,6 +610,60 @@ def _merge_entities(previous: Dict[str, Any], new: Dict[str, Any]) -> Dict[str, 
 
 
 # ---------------------------------------------------------------------------
+# Order total calculation (Quantity x Unit Price + optional GST)
+# ---------------------------------------------------------------------------
+def _format_number(val: float, indian: bool = False) -> str:
+    if val.is_integer():
+        n = int(val)
+        s = str(n)
+        if not indian or len(s) <= 3:
+            return s
+        last3 = s[-3:]
+        rest = s[:-3]
+        groups = []
+        while len(rest) > 2:
+            groups.append(rest[-2:])
+            rest = rest[:-2]
+        if rest:
+            groups.append(rest)
+        return ",".join(reversed(groups)) + "," + last3
+    return f"{val:,.2f}"
+
+
+def compute_order_total(
+    quantity: Optional[str],
+    price: Optional[str],
+    gst_percent: float = 0.0,
+) -> Optional[Dict[str, Any]]:
+    """Compute Quantity x Unit Price (+ optional GST) when both values are present."""
+    if not quantity or not price:
+        return None
+    qm = re.match(r"(\d+(?:\.\d+)?)\s*(.+)", quantity.strip())
+    pm = re.match(r"([₹$])\s*(\d+(?:\.\d+)?)", price.strip())
+    if not qm or not pm:
+        return None
+    q_num = float(qm.group(1))
+    sym = pm.group(1)
+    unit_val = float(pm.group(2))
+    subtotal = q_num * unit_val
+    gst_pct = max(0.0, min(28.0, float(gst_percent or 0.0)))
+    gst_amount = round(subtotal * gst_pct / 100.0, 2) if gst_pct > 0 else 0.0
+    grand_total = round(subtotal + gst_amount, 2)
+    indian = sym == "₹"
+    plain_total = str(int(grand_total)) if float(grand_total).is_integer() else f"{grand_total:g}"
+    return {
+        "currency_symbol": sym,
+        "subtotal": subtotal,
+        "gst_percent": gst_pct,
+        "gst_amount": gst_amount,
+        "grand_total": grand_total,
+        "plain_total": f"{sym}{plain_total}",
+        "formatted_subtotal": f"{sym}{_format_number(subtotal, indian=indian)}",
+        "formatted_total": f"{sym}{_format_number(grand_total, indian=indian)}",
+    }
+
+
+# ---------------------------------------------------------------------------
 # Unknown-slang / unclear-input gate
 # ---------------------------------------------------------------------------
 def _has_commercial_entities(entities: Dict[str, Any]) -> bool:
@@ -893,7 +690,6 @@ def _needs_clarification(
     )
     if not recognized:
         return True
-    # An explicit "unclear" flag with nothing solid (no quantity, no price) to hold on to.
     flagged = bool(_UNCLEAR_MARKER.search(processed_text))
     return flagged and not (entities["quantity"] or entities["price"])
 
@@ -911,8 +707,14 @@ def _localize_quantity(quantity: str, pack: Dict[str, Any]) -> str:
     m = re.match(r"(\d+)\s+(.+)", quantity.strip())
     if not m:
         return quantity
-    word = pack["units"].get(_unit_key(m.group(2)))
-    return f"{m.group(1)} {word}" if word else quantity
+    n = m.group(1)
+    unit_map = pack.get("units") or pack.get("qty_units") or {}
+    entry = unit_map.get(_unit_key(m.group(2)))
+    if isinstance(entry, tuple):
+        word = entry[0] if n == "1" else entry[1]
+    else:
+        word = entry
+    return f"{n} {word}" if word else quantity
 
 
 def _localize_price(price: str, pack: Dict[str, Any]) -> str:
@@ -931,8 +733,8 @@ def _localize_timeline(timeline: str, pack: Dict[str, Any]) -> str:
     return f"{m.group(1)} {singular if m.group(1) == '1' else plural}"
 
 
-def _build_readback(entities: Dict[str, Any], lang: str) -> str:
-    """Spoken verification read-back in the artisan's native script."""
+def _build_readback(entities: Dict[str, Any], lang: str, gst_percent: float = 0.0) -> str:
+    """Spoken verification read-back in the artisan's native script (including order total)."""
     pack = LANG_PACKS[_normalize_lang(lang)]
     e = _with_defaults(entities)
     parts: List[str] = []
@@ -945,6 +747,9 @@ def _build_readback(entities: Dict[str, Any], lang: str) -> str:
         parts.append(pack["qty"].format(_localize_quantity(e["quantity"], pack)))
     if e["price"]:
         parts.append(pack["price"].format(_localize_price(e["price"], pack)))
+    total_info = compute_order_total(e["quantity"], e["price"], gst_percent=gst_percent)
+    if total_info and "total" in pack:
+        parts.append(pack["total"].format(_localize_price(total_info["plain_total"], pack)))
     if e["timeline"]:
         parts.append(pack["time"].format(_localize_timeline(e["timeline"], pack)))
 
@@ -953,9 +758,9 @@ def _build_readback(entities: Dict[str, Any], lang: str) -> str:
     return pack["intro"].format(joined=pack["sep"].join(parts)) + pack["confirm"]
 
 
-def render_readback(entities: Dict[str, Any], lang: str = DEFAULT_LANG) -> str:
+def render_readback(entities: Dict[str, Any], lang: str = DEFAULT_LANG, gst_percent: float = 0.0) -> str:
     """Public helper: re-render the read-back for existing entities in another language."""
-    return _build_readback(entities, lang)
+    return _build_readback(entities, lang, gst_percent=gst_percent)
 
 
 # ---------------------------------------------------------------------------
@@ -972,13 +777,15 @@ def _build_result(
     glossary_applied: List[str],
     needs_clarification: bool,
     lang: str,
+    order_total: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     return {
         "english_draft": english_draft,
         "local_readback": readback,
-        "hindi_readback": readback,  # alias kept so existing clients keep working
+        "hindi_readback": readback,
         "highlights": highlights,
         "entities": entities,
+        "order_total": order_total,
         "confidence_warning": confidence_warning,
         "mode": mode,
         "glossary_applied": glossary_applied,
@@ -1010,9 +817,12 @@ def _compose_from_entities(
     glossary_applied: Optional[List[str]] = None,
     mode: str = "local_fallback",
     lang: str = DEFAULT_LANG,
+    shop_profile: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     lang = _normalize_lang(lang)
     entities = _with_defaults(entities)
+    profile = shop_profile or {}
+    gst_percent = float(profile.get("gst_percent") or 0.0)
     product = entities["product"]
     quantity = entities["quantity"]
     price = entities["price"]
@@ -1050,9 +860,28 @@ def _compose_from_entities(
         details.append(f"Unit Price: {price} per piece")
         highlights.append(price)
 
+    order_total = compute_order_total(quantity, price, gst_percent=gst_percent)
+    if order_total:
+        if order_total["gst_percent"] > 0:
+            details.append(
+                f"Estimated Order Total: {order_total['formatted_subtotal']} + {order_total['gst_percent']:g}% GST = {order_total['formatted_total']}"
+            )
+            highlights.append(order_total["formatted_total"])
+        else:
+            details.append(f"Estimated Order Total: {order_total['formatted_total']}")
+            highlights.append(order_total["formatted_total"])
+        entities["total_price"] = order_total["plain_total"]
+        entities["formatted_total"] = order_total["formatted_total"]
+
     if timeline:
         details.append(f"Estimated Production Time: {timeline}")
         highlights.append(timeline)
+
+    if stance == "payment_details":
+        if profile.get("upi_id"):
+            details.append(f"UPI ID: {profile['upi_id']}")
+        if profile.get("gstin"):
+            details.append(f"GSTIN: {profile['gstin']}")
 
     if details:
         lines.append("\nHere are the order details:")
@@ -1060,16 +889,20 @@ def _compose_from_entities(
     else:
         lines.append(f"\nRegarding your message: {raw_transcript.strip()}")
 
+    sign_name = (profile.get("shop_name") or "").strip()
+    sign_city = (profile.get("city") or "").strip()
+    sign_suffix = f"\n{sign_name}{f' ({sign_city})' if sign_city else ''}" if sign_name else ""
+
     if stance == "accept":
-        closing = "\nPlease share your shipping details if not already sent so we can start production right away.\n\nWarm regards"
+        closing = f"\nPlease share your shipping details if not already sent so we can start production right away.\n\nWarm regards{sign_suffix}"
     elif stance == "counter":
-        closing = "\nPlease let us know if these revised terms work for you so we can begin right away.\n\nBest regards"
+        closing = f"\nPlease let us know if these revised terms work for you so we can begin right away.\n\nBest regards{sign_suffix}"
     elif stance == "payment_details":
-        closing = "\nKindly confirm once you receive our payment details so we can begin processing your order.\n\nWarm regards"
+        closing = f"\nKindly confirm once you receive our payment details so we can begin processing your order.\n\nWarm regards{sign_suffix}"
     elif polite:
-        closing = "\nWe would be honoured to work with you. Please let us know if you would like to confirm the order or request samples.\n\nWarm regards"
+        closing = f"\nWe would be honoured to work with you. Please let us know if you would like to confirm the order or request samples.\n\nWarm regards{sign_suffix}"
     else:
-        closing = "\nPlease let us know how you would like to proceed or if you need any further details.\n\nBest regards"
+        closing = f"\nPlease let us know how you would like to proceed or if you need any further details.\n\nBest regards{sign_suffix}"
     lines.append(closing)
 
     english_draft = "\n".join(lines)
@@ -1084,11 +917,7 @@ def _compose_from_entities(
 
     confidence_warning = None
     if missing:
-        joined = (
-            missing[0]
-            if len(missing) == 1
-            else f"{', '.join(missing[:-1])} and {missing[-1]}"
-        )
+        joined = missing[0] if len(missing) == 1 else f"{', '.join(missing[:-1])} and {missing[-1]}"
         confidence_warning = (
             f"Double-check needed: {joined} not clearly detected. "
             "You can add it using 'Edit by Voice'."
@@ -1096,7 +925,7 @@ def _compose_from_entities(
 
     return _build_result(
         english_draft=english_draft,
-        readback=_build_readback(entities, lang),
+        readback=_build_readback(entities, lang, gst_percent=gst_percent),
         highlights=highlights,
         entities=entities,
         confidence_warning=confidence_warning,
@@ -1104,33 +933,24 @@ def _compose_from_entities(
         glossary_applied=glossary_applied or [],
         needs_clarification=False,
         lang=lang,
+        order_total=order_total,
     )
 
 
 # ---------------------------------------------------------------------------
-# OpenAI Live Mode (optional)
+# Optional Live LLM & Whisper ASR (strictly optional; Zero-Key fallback always active)
 # ---------------------------------------------------------------------------
 def _system_prompt(lang: str) -> str:
     pack = LANG_PACKS[lang]
     return (
         "You are Vyapar-Voice, an AI assistant for Indian artisans negotiating with global B2B buyers. "
-        "Convert spoken Hindi/Marathi/Haryanvi/Gujarati/Hinglish/regional English into a polished, concise B2B English reply. "
-        "The input has already been normalised with an Indian craft-trade glossary "
-        "(kodi = 20 pieces, darjan = 12 pieces, peti = export carton, gaj = yard, thaan = fabric bolt, "
-        "zari = metallic zari thread, tana bana = warp and weft); keep those converted terms as given. "
+        "Convert spoken regional Indian input into a polished, concise B2B English reply. "
+        "Keep already-normalised Indian trade glossary terms as given (kodi = 20 pieces, darjan = 12 pieces). "
         "Never invent a product, quantity, price or lead time that was not said. "
-        "If the input contains no identifiable product, quantity, price or timeline, or you cannot "
-        "understand it, set 'needs_clarification' to true and 'english_draft' to an empty string. "
-        "Return ONLY valid JSON with keys: "
-        "'english_draft' (string, always English), "
-        f"'local_readback' (string in natural {pack['script']}-script {pack['name']}, never romanized and with no "
-        "Latin letters, that explicitly reads back the product, the minimum order quantity (MOQ), "
-        f"the price with its currency spoken as {pack['rupees']} or {pack['dollars']} (number first, "
-        f"e.g. '1500 {pack['rupees']}'), and the delivery timeline, "
-        f"ending with a confirmation prompt such as \"{pack['confirm']}\"), "
-        "'highlights' (array of exact number/price/timeline strings from english_draft that the user must verify), "
-        "'confidence_warning' (string or null), "
-        "'needs_clarification' (boolean)."
+        "If no identifiable commercial terms exist, set 'needs_clarification' to true and 'english_draft' to ''. "
+        "Return ONLY valid JSON with keys: 'english_draft', "
+        f"'local_readback' (strictly {pack['script']}-script {pack['name']} with zero Latin letters, reading back MOQ, unit price, total order price, and timeline, ending with \"{pack['confirm']}\"), "
+        "'highlights' (array), 'confidence_warning' (string or null), 'needs_clarification' (boolean)."
     )
 
 
@@ -1140,14 +960,12 @@ async def _call_openai_llm(
     lang: str = DEFAULT_LANG,
     previous_draft: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
-    """Returns the model's parsed JSON object, or None on any failure / no key."""
-    api_key = os.getenv("OPENAI_API_KEY", "").strip()
+    """Returns parsed JSON from optional LLM endpoint, or None on missing key / error."""
+    api_key = _llm_api_key()
     if not api_key:
         return None
 
-    glossary_note = (
-        f"\nTrade terms already converted: {'; '.join(glossary_applied)}" if glossary_applied else ""
-    )
+    glossary_note = f"\nTrade terms already converted: {'; '.join(glossary_applied)}" if glossary_applied else ""
     user_content = (
         f"Previous English draft:\n{previous_draft}\n\nUser voice edit instruction: {processed_text}{glossary_note}"
         if previous_draft
@@ -1157,10 +975,10 @@ async def _call_openai_llm(
     try:
         async with httpx.AsyncClient(timeout=20.0) as client:
             resp = await client.post(
-                "https://api.openai.com/v1/chat/completions",
+                f"{_openai_base_url()}/chat/completions",
                 headers={"Authorization": f"Bearer {api_key}"},
                 json={
-                    "model": "gpt-4o-mini",
+                    "model": os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
                     "response_format": {"type": "json_object"},
                     "messages": [
                         {"role": "system", "content": _system_prompt(_normalize_lang(lang))},
@@ -1182,39 +1000,80 @@ def _finalize_llm_result(
     processed_text: str,
     glossary_applied: List[str],
     lang: str,
+    shop_profile: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Coerce whatever the model returned into the exact same schema as the local engine."""
     if data.get("needs_clarification") is True:
         return _clarification_result(entities, glossary_applied, "openai_live", lang)
 
-    # Start from the deterministic local result, then overlay only well-typed model fields.
-    result = _compose_from_entities(entities, processed_text, glossary_applied, mode="openai_live", lang=lang)
-
+    result = _compose_from_entities(
+        entities, processed_text, glossary_applied, mode="openai_live", lang=lang, shop_profile=shop_profile
+    )
     english = data.get("english_draft")
     if isinstance(english, str) and english.strip():
         result["english_draft"] = english.strip()
-
-    readback = data.get("local_readback")
-    if not (isinstance(readback, str) and readback.strip()):
-        readback = data.get("hindi_readback")  # older prompt / model habit
+    readback = data.get("local_readback") or data.get("hindi_readback")
     if isinstance(readback, str) and readback.strip():
         result["local_readback"] = result["hindi_readback"] = readback.strip()
-
     highlights = data.get("highlights")
     if isinstance(highlights, list):
         result["highlights"] = [str(h) for h in highlights if isinstance(h, (str, int, float)) and str(h).strip()]
-
     if "confidence_warning" in data and (data["confidence_warning"] is None or isinstance(data["confidence_warning"], str)):
         result["confidence_warning"] = data["confidence_warning"] or None
-
     return result
+
+
+async def transcribe_audio_bytes(
+    audio_bytes: bytes,
+    mime_type: str = "audio/webm",
+    lang: str = DEFAULT_LANG,
+) -> Dict[str, Any]:
+    """Venue-proof server ASR via Whisper when ASR_API_KEY/OPENAI_API_KEY is set; safe Zero-Key fallback."""
+    api_key = _asr_api_key()
+    if not api_key:
+        return {
+            "ok": False,
+            "needs_key_fallback": True,
+            "transcript": "",
+            "mode": "local_fallback",
+            "message": "No ASR API key set — Zero-Key mode uses browser Chrome Web Speech or manual/Quick Test input.",
+        }
+
+    ext = "mp4" if "mp4" in mime_type else ("ogg" if "ogg" in mime_type else "webm")
+    norm_lang = _normalize_lang(lang)
+    whisper_lang = "hi" if norm_lang == "hr" else norm_lang
+    try:
+        async with httpx.AsyncClient(timeout=25.0) as client:
+            resp = await client.post(
+                f"{_openai_base_url('ASR_BASE_URL')}/audio/transcriptions",
+                headers={"Authorization": f"Bearer {api_key}"},
+                data={"model": os.getenv("ASR_MODEL", "whisper-1"), "language": whisper_lang},
+                files={"file": (f"voice.{ext}", audio_bytes, mime_type)},
+            )
+            resp.raise_for_status()
+            text = (resp.json().get("text") or "").strip()
+            if not text:
+                return {
+                    "ok": False,
+                    "needs_key_fallback": True,
+                    "transcript": "",
+                    "mode": "whisper_live",
+                    "message": "Audio was too quiet to transcribe. Please speak closer to the mic.",
+                }
+            return {"ok": True, "needs_key_fallback": False, "transcript": text, "mode": "whisper_live"}
+    except Exception:
+        return {
+            "ok": False,
+            "needs_key_fallback": True,
+            "transcript": "",
+            "mode": "local_fallback",
+            "message": "Live ASR endpoint unreachable — falling back to Zero-Key browser mic / manual input.",
+        }
 
 
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
 def _apply_buyer_context(entities: Dict[str, Any], buyer_context: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-    """Inherit product/quantity (and agreed terms on acceptance) from the active buyer inquiry."""
     if not buyer_context:
         return entities
     ctx = _with_defaults(buyer_context)
@@ -1240,12 +1099,12 @@ async def generate_b2b_draft(
     transcript: str,
     lang: str = DEFAULT_LANG,
     buyer_context: Optional[Dict[str, Any]] = None,
+    shop_profile: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     lang = _normalize_lang(lang)
     processed, applied = _preprocess_transcript(transcript)
     entities = _extract_entities(processed)
 
-    # Gate first: never spend an LLM call (or risk a hallucinated quote) on unclear input.
     if _needs_clarification(entities, processed, buyer_context=buyer_context):
         return _clarification_result(entities, applied, _active_mode(), lang)
 
@@ -1253,9 +1112,9 @@ async def generate_b2b_draft(
 
     llm_data = await _call_openai_llm(processed, applied, lang)
     if llm_data is not None:
-        return _finalize_llm_result(llm_data, entities, processed, applied, lang)
+        return _finalize_llm_result(llm_data, entities, processed, applied, lang, shop_profile=shop_profile)
 
-    return _compose_from_entities(entities, processed, applied, lang=lang)
+    return _compose_from_entities(entities, processed, applied, lang=lang, shop_profile=shop_profile)
 
 
 async def apply_voice_edit(
@@ -1263,211 +1122,27 @@ async def apply_voice_edit(
     previous_entities: Dict[str, Any],
     previous_draft: str,
     lang: str = DEFAULT_LANG,
+    shop_profile: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     lang = _normalize_lang(lang)
     processed, applied = _preprocess_transcript(edit_instruction)
     new_entities = _extract_entities(processed)
 
     if _needs_clarification(new_entities, processed, is_edit=True):
-        # Leave the existing draft's facts untouched; just ask again.
         return _clarification_result(_with_defaults(previous_entities), applied, _active_mode(), lang)
 
     merged = _merge_entities(previous_entities, new_entities)
 
     llm_data = await _call_openai_llm(processed, applied, lang, previous_draft=previous_draft)
     if llm_data is not None:
-        return _finalize_llm_result(llm_data, merged, processed, applied, lang)
+        return _finalize_llm_result(llm_data, merged, processed, applied, lang, shop_profile=shop_profile)
 
-    return _compose_from_entities(merged, processed, applied, lang=lang)
+    return _compose_from_entities(merged, processed, applied, lang=lang, shop_profile=shop_profile)
 
 
 # ---------------------------------------------------------------------------
 # Incoming Buyer Message reader (English Buyer -> Local Audio)
 # ---------------------------------------------------------------------------
-_BUYER_PACKS: Dict[str, Dict[str, Any]] = {
-    "hi": {
-        "prefix": "ग्राहक ने इंग्लिश में पूछा है: ",
-        "prefix_agreed": "ग्राहक ऑर्डर के लिए तैयार हैं: ",
-        "prefix_counter": "ग्राहक मोलभाव कर रहे हैं: ",
-        "agreed_only": "उन्होंने ऑर्डर पक्का कर दिया है",
-        "price_too_high": "उन्हें कीमत ज़्यादा लग रही है",
-        "propose_price": "वे {amount} का प्रस्ताव रख रहे हैं",
-        "faster_delivery": "वे जल्दी डिलीवरी चाहते हैं",
-        "pt_counter": "स्थिति: ग्राहक मोलभाव / नया प्रस्ताव दे रहे हैं",
-        "pay_total": "वे सभी पीस के लिए कुल {amount} देने को तैयार हैं",
-        "pay_order": "वे {amount} का भुगतान करने को तैयार हैं",
-        "at_price_agreed": "वे {amount} की कीमत पर खरीदने को तैयार हैं",
-        "at_price_quoted": "उन्होंने कीमत {amount} बताई है",
-        "address_shared": "उन्होंने अपना पता भेजा है",
-        "product": "उन्हें {product} चाहिए",
-        "qty": "मात्रा {qty} है",
-        "sample_qty": "वे {n} सैंपल मँगवाना चाहते हैं",
-        "sample": "वे सैंपल मँगवाना चाहते हैं",
-        "timeline": "डिलीवरी समय {timeline} बताया है",
-        "urgent": "उन्हें अर्जेंट डिलीवरी चाहिए",
-        "discount": "वे कम कीमत या डिस्काउंट चाहते हैं",
-        "asks_prefix": "वे ",
-        "asks_suffix": " जानना चाहते हैं",
-        "ask_moq": "न्यूनतम ऑर्डर",
-        "ask_price_usd": "डॉलर में कीमत",
-        "ask_price": "कीमत",
-        "ask_delivery": "डिलीवरी टाइम",
-        "ask_details": "आपकी पेमेंट व संपर्क जानकारी",
-        "and_word": " और ",
-        "fallback_body": "ग्राहक ने आपके उत्पाद के बारे में पूछताछ की है",
-        "reply_cta": "। जवाब देने के लिए नीचे माइक दबाएँ।",
-        "sep": ", ",
-        "pt_agreed": "स्थिति: ग्राहक ऑर्डर के लिए तैयार हैं",
-        "pt_pay_total": "भुगतान: सभी पीस के लिए {amount} देने को तैयार",
-        "pt_pay_order": "भुगतान: {amount} देने को तैयार",
-        "pt_price": "कीमत: {amount}",
-        "pt_address": "पता: ग्राहक ने डिलीवरी का पता भेजा है",
-        "pt_product": "उत्पाद: {product}",
-        "pt_qty": "मात्रा: {qty}",
-        "pt_timeline": "समय: {timeline}",
-        "pt_sample": "अनुरोध: सैंपल चाहिए",
-        "pt_discount": "अनुरोध: डिस्काउंट / बेहतर कीमत",
-        "pt_urgent": "प्राथमिकता: अर्जेंट डिलीवरी",
-        "pt_asks": "जानना चाहते हैं: {asks}",
-    },
-    "mr": {
-        "prefix": "ग्राहकाने इंग्रजीत विचारले आहे: ",
-        "prefix_agreed": "ग्राहक ऑर्डरसाठी तयार आहे: ",
-        "prefix_counter": "ग्राहक भाव कमी करण्याची चर्चा करत आहे: ",
-        "agreed_only": "त्यांनी ऑर्डर निश्चित केली आहे",
-        "price_too_high": "त्यांना किंमत जास्त वाटत आहे",
-        "propose_price": "ते {amount} चा प्रस्ताव देत आहेत",
-        "faster_delivery": "त्यांना लवकर डिलिव्हरी हवी आहे",
-        "pt_counter": "स्थिती: ग्राहक दराबाबत चर्चा करत आहे",
-        "pay_total": "ते सर्व पीससाठी एकूण {amount} द्यायला तयार आहेत",
-        "pay_order": "ते {amount} द्यायला तयार आहेत",
-        "at_price_agreed": "ते {amount} किमतीत खरेदी करायला तयार आहेत",
-        "at_price_quoted": "त्यांनी किंमत {amount} सांगितली आहे",
-        "address_shared": "त्यांनी त्यांचा पत्ता पाठवला आहे",
-        "product": "त्यांना {product} हवे आहे",
-        "qty": "संख्या {qty} आहे",
-        "sample_qty": "त्यांना {n} सॅम्पल हवे आहेत",
-        "sample": "त्यांना सॅम्पल हवे आहेत",
-        "timeline": "डिलिव्हरी वेळ {timeline} सांगितली आहे",
-        "urgent": "त्यांना तातडीने डिलिव्हरी हवी आहे",
-        "discount": "त्यांना कमी किंमत किंवा सूट हवी आहे",
-        "asks_prefix": "त्यांना ",
-        "asks_suffix": " जाणून घ्यायचे आहे",
-        "ask_moq": "किमान ऑर्डर",
-        "ask_price_usd": "डॉलरमधील किंमत",
-        "ask_price": "किंमत",
-        "ask_delivery": "डिलिव्हरी वेळ",
-        "ask_details": "तुमचे पेमेंट आणि संपर्क तपशील",
-        "and_word": " आणि ",
-        "fallback_body": "ग्राहकाने तुमच्या उत्पादनाबाबत विचारपूस केली आहे",
-        "reply_cta": ". उत्तर देण्यासाठी खालील माइक दाबा.",
-        "sep": ", ",
-        "pt_agreed": "स्थिती: ग्राहक ऑर्डरसाठी तयार आहे",
-        "pt_pay_total": "पेमेंट: सर्व पीससाठी {amount} द्यायला तयार",
-        "pt_pay_order": "पेमेंट: {amount} द्यायला तयार",
-        "pt_price": "किंमत: {amount}",
-        "pt_address": "पत्ता: ग्राहकाने डिलिव्हरीचा पत्ता पाठवला आहे",
-        "pt_product": "उत्पादन: {product}",
-        "pt_qty": "संख्या: {qty}",
-        "pt_timeline": "वेळ: {timeline}",
-        "pt_sample": "विनंती: सॅम्पल हवे आहेत",
-        "pt_discount": "विनंती: सूट / कमी किंमत",
-        "pt_urgent": "प्राधान्य: तातडीची डिलिव्हरी",
-        "pt_asks": "जाणून घ्यायचे आहे: {asks}",
-    },
-    "hr": {
-        "prefix": "ग्राहक नैं इंग्लिश म बूझ्या सै: ",
-        "prefix_agreed": "ग्राहक ऑर्डर खातर तैयार सै: ",
-        "prefix_counter": "ग्राहक मोलभाव करै सै: ",
-        "agreed_only": "उन्नैं ऑर्डर पक्का कर दिया सै",
-        "price_too_high": "उननै भाव घणा लागै सै",
-        "propose_price": "वे {amount} का भाव बतावै सैं",
-        "faster_delivery": "वे जल्दी डिलीवरी चाहवै सैं",
-        "pt_counter": "हाल: ग्राहक मोलभाव / नया भाव बतावै सै",
-        "pay_total": "वे सारे पीसां खातर कुल {amount} देण नै तैयार सैं",
-        "pay_order": "वे {amount} देण नै तैयार सैं",
-        "at_price_agreed": "वे {amount} के भाव पै खरीदण नै तैयार सैं",
-        "at_price_quoted": "उन्नैं भाव {amount} बताया सै",
-        "address_shared": "उन्नैं अपणा पता भेज्या सै",
-        "product": "उननै {product} चाहिए सै",
-        "qty": "गिनती {qty} सै",
-        "sample_qty": "वे {n} सैंपल मंगवाणा चाहवै सैं",
-        "sample": "वे सैंपल मंगवाणा चाहवै सैं",
-        "timeline": "डिलीवरी टेम {timeline} बताया सै",
-        "urgent": "उननै जल्दी डिलीवरी चाहिए सै",
-        "discount": "वे थोड़ा कम भाव या छूट चाहवै सैं",
-        "asks_prefix": "वे ",
-        "asks_suffix": " पूछणा चाहवै सैं",
-        "ask_moq": "कम तै कम ऑर्डर",
-        "ask_price_usd": "डॉलर म भाव",
-        "ask_price": "भाव",
-        "ask_delivery": "डिलीवरी टेम",
-        "ask_details": "थारी पेमेंट अर बैंक की जानकारी",
-        "and_word": " अर ",
-        "fallback_body": "ग्राहक नैं थारे सामान के बारे म बूझ्या सै",
-        "reply_cta": "। जवाब देण खातर नीचे माइक दबाओ।",
-        "sep": ", ",
-        "pt_agreed": "हाल: ग्राहक ऑर्डर खातर तैयार सै",
-        "pt_pay_total": "पेमेंट: सारे पीसां खातर {amount} देण नै तैयार",
-        "pt_pay_order": "पेमेंट: {amount} देण नै तैयार",
-        "pt_price": "भाव: {amount}",
-        "pt_address": "पता: ग्राहक नैं डिलीवरी का पता भेज्या सै",
-        "pt_product": "सामान: {product}",
-        "pt_qty": "गिनती: {qty}",
-        "pt_timeline": "टेम: {timeline}",
-        "pt_sample": "माँग: सैंपल चाहिए",
-        "pt_discount": "माँग: छूट / कम भाव",
-        "pt_urgent": "खास: अर्जेंट डिलीवरी",
-        "pt_asks": "पूछणा चाहवै सैं: {asks}",
-    },
-    "gu": {
-        "prefix": "ગ્રાહકે અંગ્રેજીમાં પૂછ્યું છે: ",
-        "prefix_agreed": "ગ્રાહક ઓર્ડર માટે તૈયાર છે: ",
-        "prefix_counter": "ગ્રાહક ભાવતાલ કરી રહ્યા છે: ",
-        "agreed_only": "તેમણે ઓર્ડર પાક્કો કરી દીધો છે",
-        "price_too_high": "તેમને કિંમત વધારે લાગે છે",
-        "propose_price": "તેઓ {amount} નો પ્રસ્તાવ મૂકે છે",
-        "faster_delivery": "તેઓ વહેલી ડિલિવરી માંગે છે",
-        "pt_counter": "સ્થિતિ: ગ્રાહક ભાવતાલ / નવો પ્રસ્તાવ મૂકે છે",
-        "pay_total": "તેઓ બધા પીસ માટે કુલ {amount} ચૂકવવા તૈયાર છે",
-        "pay_order": "તેઓ {amount} ચૂકવવા તૈયાર છે",
-        "at_price_agreed": "તેઓ {amount} ની કિંમતે ખરીદવા તૈયાર છે",
-        "at_price_quoted": "તેમણે કિંમત {amount} જણાવી છે",
-        "address_shared": "તેમણે પોતાનું સરનામું મોકલ્યું છે",
-        "product": "તેમને {product} જોઈએ છે",
-        "qty": "જથ્થો {qty} છે",
-        "sample_qty": "તેઓ {n} સેમ્પલ મંગાવવા માંગે છે",
-        "sample": "તેઓ સેમ્પલ મંગાવવા માંગે છે",
-        "timeline": "ડિલિવરી સમય {timeline} છે",
-        "urgent": "તેમને તાત્કાલિક ડિલિવરી જોઈએ છે",
-        "discount": "તેઓ ઓછી કિંમત અથવા ડિસ્કાઉન્ટ માંગે છે",
-        "asks_prefix": "તેઓ ",
-        "asks_suffix": " જાણવા માંગે છે",
-        "ask_moq": "ઓછામાં ઓછો ઓર્ડર",
-        "ask_price_usd": "ડૉલરમાં કિંમત",
-        "ask_price": "કિંમત",
-        "ask_delivery": "ડિલિવરી સમય",
-        "ask_details": "તમારી પેમેન્ટ અને સંપર્ક વિગતો",
-        "and_word": " અને ",
-        "fallback_body": "ગ્રાહકે તમારા ઉત્પાદન વિશે પૂછપરછ કરી છે",
-        "reply_cta": ". જવાબ આપવા માટે નીચેનું માઇક દબાવો.",
-        "sep": ", ",
-        "pt_agreed": "સ્થિતિ: ગ્રાહક ઓર્ડર માટે તૈયાર છે",
-        "pt_pay_total": "ચુકવણી: બધા પીસ માટે {amount} આપવા તૈયાર",
-        "pt_pay_order": "ચુકવણી: {amount} આપવા તૈયાર",
-        "pt_price": "કિંમત: {amount}",
-        "pt_address": "સરનામું: ગ્રાહકે ડિલિવરી સરનામું મોકલ્યું છે",
-        "pt_product": "ઉત્પાદન: {product}",
-        "pt_qty": "જથ્થો: {qty}",
-        "pt_timeline": "સમય: {timeline}",
-        "pt_sample": "વિનંતી: સેમ્પલ જોઈએ છે",
-        "pt_discount": "વિનંતી: ડિસ્કાઉન્ટ / ઓછી કિંમત",
-        "pt_urgent": "પ્રાથમિકતા: તાત્કાલિક ડિલિવરી",
-        "pt_asks": "જાણવા માંગે છે: {asks}",
-    },
-}
-
-
 def _join_natural(items: List[str], sep: str, and_word: str) -> str:
     if len(items) <= 1:
         return items[0] if items else ""
@@ -1485,7 +1160,6 @@ def _local_translate_buyer_message(message: str, lang: str) -> Dict[str, Any]:
     entities = _extract_entities(processed)
     lower = re.sub(r"(?<=\d),(?=\d)", "", message.lower().translate(_NATIVE_DIGITS))
 
-    # Payment / agreement / fulfillment intents (e.g. "Yes I am ready to pay 2000 for all the pieces, this is the address, kindly share your details")
     pay_match = re.search(
         r"\b(?:pay|paying|paid|offer|offering|budget)\s*(?:is|of|:|around|about)?\s*"
         r"(?:(\$|₹|rs\.?)\s*)?(\d+(?:\.\d+)?)(?:\s*(dollars?|usd|rupees?|rupaye|inr))?\b",
@@ -1535,7 +1209,6 @@ def _local_translate_buyer_message(message: str, lang: str) -> Dict[str, Any]:
     asks_price = (not stated_price) and any(k in lower for k in ("quote", "price", "cost", "rate"))
     wants_usd = any(k in lower for k in ("usd", "dollar", "dollars", "$"))
 
-    # If a number came from "pay 2000 ..." without an explicit unit after it, don't mislabel 2000 as piece quantity.
     has_explicit_qty = bool(
         re.search(
             r"\b\d+\s*(?:pieces?|pcs?|units?|sarees?|meters?|metres?|sets?|kg|export\s+cartons?|yards?|fabric\s+bolts?)\b",
@@ -1545,7 +1218,6 @@ def _local_translate_buyer_message(message: str, lang: str) -> Dict[str, Any]:
     if pay_match and not has_explicit_qty:
         entities["quantity"] = None
 
-    # Localize product + any trade spec (e.g. zari fabric -> कपड़ा (ज़री का धागा))
     product_local = ""
     if entities["product"] != DEFAULT_PRODUCT:
         product_local = pack["products"].get(entities["product"], entities["product"])
@@ -1654,7 +1326,7 @@ def _local_translate_buyer_message(message: str, lang: str) -> Dict[str, Any]:
 
 
 async def _call_openai_buyer_translator(message: str, lang: str) -> Optional[Dict[str, Any]]:
-    api_key = os.getenv("OPENAI_API_KEY", "").strip()
+    api_key = _llm_api_key()
     if not api_key:
         return None
 
@@ -1665,21 +1337,18 @@ async def _call_openai_buyer_translator(message: str, lang: str) -> Optional[Dic
         f"Translate and summarize the buyer's message into simple, warm, natural {pack['script']}-script "
         f"{pack['name']} (never romanized and with no Latin letters) so a regional neural voice can read it aloud. "
         "Accurately capture whether the buyer is asking a question, negotiating a price, or confirming/ready to pay "
-        "(do not confuse a payment amount like 'pay 2000' with piece quantity), and mention if they shared an address "
-        "or asked for bank/payment details. "
+        "(do not confuse a payment amount like 'pay 2000' with piece quantity). "
         f"End 'translated_text' with a friendly instruction like \"{bp['reply_cta'].lstrip('।. ')}\". "
-        "Return ONLY valid JSON with keys: "
-        "'translated_text' (string in native script) and "
-        "'buyer_summary_points' (array of 2-5 concise strings in the same native script)."
+        "Return ONLY valid JSON with keys: 'translated_text' and 'buyer_summary_points'."
     )
 
     try:
         async with httpx.AsyncClient(timeout=20.0) as client:
             resp = await client.post(
-                "https://api.openai.com/v1/chat/completions",
+                f"{_openai_base_url()}/chat/completions",
                 headers={"Authorization": f"Bearer {api_key}"},
                 json={
-                    "model": "gpt-4o-mini",
+                    "model": os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
                     "response_format": {"type": "json_object"},
                     "messages": [
                         {"role": "system", "content": system_prompt},
@@ -1729,27 +1398,24 @@ async def translate_buyer_message(message: str, lang: str = DEFAULT_LANG) -> Dic
 EDIT_PREFIX = "[EDIT]"
 
 
-def highlights_for(entities: Optional[Dict[str, Any]]) -> List[str]:
+def highlights_for(entities: Optional[Dict[str, Any]], gst_percent: float = 0.0) -> List[str]:
     """The numbers the artisan must verify: same terms the draft composer highlights."""
     ent = _with_defaults(entities)
-    return [v for v in (ent["quantity"], ent["price"], ent["timeline"]) if v]
+    items = [v for v in (ent["quantity"], ent["price"]) if v]
+    tot = compute_order_total(ent["quantity"], ent["price"], gst_percent=gst_percent)
+    if tot:
+        items.append(tot["formatted_total"])
+    if ent["timeline"]:
+        items.append(ent["timeline"])
+    return items
 
 
 def recover_history_context(transcript: str, english_draft: str) -> Dict[str, Any]:
-    """Rebuild entities (+ glossary notes) for a saved quote that has no stored entities.
-
-    Original drafts are re-extracted from the artisan's spoken transcript. Voice-edit rows
-    only store the edit instruction, so those are re-extracted from the English quote
-    instead (it states product / MOQ / price / lead time in plain text). Returns
-    {"entities": dict | None, "glossary_applied": [...]}; entities is None if nothing
-    commercial could be recovered, so the caller can disable voice edit instead of guessing.
-    """
     is_edit = transcript.strip().startswith(EDIT_PREFIX)
     source = english_draft if is_edit else transcript
     processed, applied = _preprocess_transcript(source)
     entities = _extract_entities(processed)
     if not _has_commercial_entities(entities) and not is_edit:
-        # Last resort for odd rows: the written quote.
         processed, applied = _preprocess_transcript(english_draft)
         entities = _extract_entities(processed)
     if not _has_commercial_entities(entities):

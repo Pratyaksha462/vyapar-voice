@@ -31,7 +31,8 @@ from app.engine import (
     translate_buyer_message,
 )
 from app.languages import VOICE_MAP
-from app.verify import verify_terms
+from app.pricing import evaluate_price_sanity
+from app.verify import extract_terms, verify_terms
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 DB_PATH = Path(os.getenv("DB_PATH", "/app/data/vyapar_voice.db"))
@@ -75,7 +76,22 @@ def init_db() -> None:
             conn.execute("ALTER TABLE drafts ADD COLUMN device_id TEXT NOT NULL DEFAULT ''")
         if "deal_id" not in columns:
             conn.execute("ALTER TABLE drafts ADD COLUMN deal_id INTEGER")
+        if "qty_value" not in columns:
+            conn.execute("ALTER TABLE drafts ADD COLUMN qty_value REAL")
+        if "qty_unit" not in columns:
+            conn.execute("ALTER TABLE drafts ADD COLUMN qty_unit TEXT")
+        if "unit_price" not in columns:
+            conn.execute("ALTER TABLE drafts ADD COLUMN unit_price REAL")
+        if "currency" not in columns:
+            conn.execute("ALTER TABLE drafts ADD COLUMN currency TEXT")
+        if "product_keyword" not in columns:
+            conn.execute("ALTER TABLE drafts ADD COLUMN product_keyword TEXT")
+        if "lead_time_days" not in columns:
+            conn.execute("ALTER TABLE drafts ADD COLUMN lead_time_days REAL")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_drafts_device ON drafts(device_id, id DESC)")
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_drafts_price_hist ON drafts(device_id, confirmed, product_keyword, id DESC)"
+        )
 
         conn.execute(
             """
@@ -195,6 +211,7 @@ class DraftResponse(BaseModel):
     draft_id: Optional[int] = None
     deal_id: Optional[int] = None
     verification: Optional[Dict[str, Any]] = None
+    price_check: Optional[Dict[str, Any]] = None
 
 
 class TTSRequest(BaseModel):
@@ -473,6 +490,31 @@ def update_profile(
     return _get_shop_profile(device_id)
 
 
+def _structured_terms_from_result(result: Dict[str, Any]) -> Tuple[Optional[float], Optional[str], Optional[float], Optional[str], str, Optional[float]]:
+    entities = result.get("entities") or {}
+    product_kw = (entities.get("product") or "handcrafted order").strip().lower() or "handcrafted order"
+    draft_text = result.get("english_draft") or ""
+    terms = extract_terms(draft_text, "hi")
+    q = terms.get("quantity")
+    p = terms.get("price")
+    # Fall back to entities if english_draft was customized
+    if q is None and entities.get("quantity"):
+        q = extract_terms(str(entities["quantity"]), "hi").get("quantity")
+    if p is None and entities.get("price"):
+        p = extract_terms(str(entities["price"]), "hi").get("price")
+    lead_days = terms.get("lead_time_days")
+    if lead_days is None and entities.get("timeline"):
+        lead_days = extract_terms(str(entities["timeline"]), "hi").get("lead_time_days")
+    return (
+        float(q["value"]) if q else None,
+        str(q["unit"]) if q else None,
+        float(p["value"]) if p else None,
+        str(p["currency"]) if p else None,
+        product_kw,
+        float(lead_days) if lead_days is not None else None,
+    )
+
+
 def _save_draft_and_deal(
     transcript: str,
     result: Dict[str, Any],
@@ -482,6 +524,7 @@ def _save_draft_and_deal(
 ) -> Tuple[int, Optional[int]]:
     now = _now_iso()
     entities_json = json.dumps(result.get("entities") or {}, ensure_ascii=False)
+    qty_val, qty_unit, unit_price, currency, product_kw, lead_days = _structured_terms_from_result(result)
     with sqlite3.connect(DB_PATH) as conn:
         resolved_deal_id: Optional[int] = None
         if device_id:
@@ -493,8 +536,11 @@ def _save_draft_and_deal(
             )
         cur = conn.execute(
             """
-            INSERT INTO drafts (transcript, english_draft, hindi_readback, confirmed, mode, created_at, lang, entities, device_id, deal_id)
-            VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?)
+            INSERT INTO drafts (
+                transcript, english_draft, hindi_readback, confirmed, mode, created_at, lang, entities, device_id, deal_id,
+                qty_value, qty_unit, unit_price, currency, product_keyword, lead_time_days
+            )
+            VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 transcript,
@@ -506,6 +552,12 @@ def _save_draft_and_deal(
                 entities_json,
                 device_id,
                 resolved_deal_id,
+                qty_val,
+                qty_unit,
+                unit_price,
+                currency,
+                product_kw,
+                lead_days,
             ),
         )
         draft_id = int(cur.lastrowid)
@@ -564,6 +616,7 @@ async def create_draft(
         result["draft_id"] = None
         result["deal_id"] = req.deal_id
         result["verification"] = None
+        result["price_check"] = None
     else:
         result["verification"] = verify_terms(
             transcript,
@@ -571,6 +624,15 @@ async def create_draft(
             result["local_readback"],
             result["lang"],
             carried_terms=req.buyer_context,
+        )
+        _, _, unit_price, currency, product_kw, _ = _structured_terms_from_result(result)
+        result["price_check"] = evaluate_price_sanity(
+            DB_PATH,
+            device_id=device_id,
+            product_keyword=product_kw,
+            unit_price=unit_price,
+            currency=currency,
+            lang=result["lang"],
         )
         draft_id, resolved_deal_id = _save_draft_and_deal(
             transcript, result, device_id=device_id, deal_id=req.deal_id, is_edit=False
@@ -602,6 +664,7 @@ async def edit_draft(
         result["draft_id"] = None
         result["deal_id"] = req.deal_id
         result["verification"] = None
+        result["price_check"] = None
     else:
         result["verification"] = verify_terms(
             instruction,
@@ -609,6 +672,15 @@ async def edit_draft(
             result["local_readback"],
             result["lang"],
             carried_terms=req.previous_entities,
+        )
+        _, _, unit_price, currency, product_kw, _ = _structured_terms_from_result(result)
+        result["price_check"] = evaluate_price_sanity(
+            DB_PATH,
+            device_id=device_id,
+            product_keyword=product_kw,
+            unit_price=unit_price,
+            currency=currency,
+            lang=result["lang"],
         )
         draft_id, resolved_deal_id = _save_draft_and_deal(
             f"[EDIT] {instruction}", result, device_id=device_id, deal_id=req.deal_id, is_edit=True
@@ -691,17 +763,29 @@ def confirm_draft(
         if device_id:
             conn.execute("UPDATE drafts SET confirmed = 1 WHERE id = ? AND device_id = ?", (req.draft_id, device_id))
             row = conn.execute(
-                "SELECT deal_id, entities FROM drafts WHERE id = ? AND device_id = ?",
+                "SELECT deal_id, entities, english_draft, unit_price FROM drafts WHERE id = ? AND device_id = ?",
                 (req.draft_id, device_id),
             ).fetchone()
+            ent = None
+            if row and row[1]:
+                try:
+                    ent = json.loads(row[1])
+                except Exception:
+                    ent = None
+            if row and row[3] is None:
+                qv, qu, up, cur, pkw, ld = _structured_terms_from_result(
+                    {"entities": ent or {}, "english_draft": row[2] or ""}
+                )
+                conn.execute(
+                    """
+                    UPDATE drafts
+                    SET qty_value = ?, qty_unit = ?, unit_price = ?, currency = ?, product_keyword = ?, lead_time_days = ?
+                    WHERE id = ? AND device_id = ?
+                    """,
+                    (qv, qu, up, cur, pkw, ld, req.draft_id, device_id),
+                )
             target_deal_id = req.deal_id or (row[0] if row else None)
             if target_deal_id:
-                ent = None
-                if row and row[1]:
-                    try:
-                        ent = json.loads(row[1])
-                    except Exception:
-                        ent = None
                 total_inr = _extract_total_inr(ent)
                 conn.execute(
                     """

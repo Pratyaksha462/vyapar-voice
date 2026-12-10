@@ -1,5 +1,6 @@
 import os
 import sys
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -152,6 +153,79 @@ class TestAPIPrivacyAndRateLimiting(unittest.TestCase):
         )
         self.assertEqual(asr.status_code, 200)
         self.assertTrue(asr.json()["needs_key_fallback"])
+
+    def test_price_sanity_check_and_db_migration(self):
+        # Simulate an older SQLite drafts table missing the Phase 2 structured columns
+        old_db = Path(self.tmp.name) / "legacy.db"
+        with sqlite3.connect(old_db) as conn:
+            conn.execute(
+                """
+                CREATE TABLE drafts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    transcript TEXT NOT NULL,
+                    english_draft TEXT NOT NULL,
+                    hindi_readback TEXT NOT NULL,
+                    confirmed INTEGER DEFAULT 0,
+                    mode TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                "INSERT INTO drafts (transcript, english_draft, hindi_readback, confirmed, mode, created_at) "
+                "VALUES ('old', 'old draft', 'old rb', 1, 'local_fallback', '2026-01-01')"
+            )
+            conn.commit()
+        main_mod.DB_PATH = old_db
+        main_mod.init_db()
+        with sqlite3.connect(old_db) as conn:
+            cols = {row[1] for row in conn.execute("PRAGMA table_info(drafts)")}
+            self.assertIn("unit_price", cols)
+            self.assertIn("product_keyword", cols)
+            count = conn.execute("SELECT COUNT(*) FROM drafts").fetchone()[0]
+            self.assertEqual(count, 1)
+
+        hdr_a = {"X-Device-Id": "artisan-pricing-a"}
+        for p in (12, 12, 12):
+            d = self.client.post(
+                "/api/draft",
+                headers=hdr_a,
+                json={"transcript": f"silk saree 50 pieces {p} dollars 2 weeks", "lang": "hi"},
+            ).json()
+            self.client.post("/api/confirm", headers=hdr_a, json={"draft_id": d["draft_id"]})
+
+        # Unusual drop: 1.2 USD vs median 12 USD
+        low = self.client.post(
+            "/api/draft",
+            headers=hdr_a,
+            json={"transcript": "silk saree 50 pieces 1.2 dollars 2 weeks", "lang": "hi"},
+        ).json()
+        self.assertEqual(low["price_check"]["status"], "unusual")
+        self.assertEqual(low["price_check"]["median"], 12)
+
+        # Currency flip: INR vs USD
+        flip = self.client.post(
+            "/api/draft",
+            headers=hdr_a,
+            json={"transcript": "silk saree 50 pieces 12 rupees 2 weeks", "lang": "hi"},
+        ).json()
+        self.assertEqual(flip["price_check"]["status"], "unusual")
+
+        # Ok range
+        ok_res = self.client.post(
+            "/api/draft",
+            headers=hdr_a,
+            json={"transcript": "silk saree 50 pieces 14 dollars 2 weeks", "lang": "hi"},
+        ).json()
+        self.assertEqual(ok_res["price_check"]["status"], "ok")
+
+        # Different device -> no_history (privacy preserved)
+        other = self.client.post(
+            "/api/draft",
+            headers={"X-Device-Id": "artisan-pricing-b"},
+            json={"transcript": "silk saree 50 pieces 1.2 dollars 2 weeks", "lang": "hi"},
+        ).json()
+        self.assertEqual(other["price_check"]["status"], "no_history")
 
 
 if __name__ == "__main__":

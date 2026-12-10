@@ -16,7 +16,7 @@
   <meta name="apple-mobile-web-app-title" content="VyaparVoice" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 
-  <link rel="stylesheet" href="/static/styles.css?v=8" />
+  <link rel="stylesheet" href="/static/styles.css?v=9" />
 </head>
 <body>
   <main class="container app-shell">
@@ -200,6 +200,14 @@
             </div>
           </details>
         </div>
+        <div id="priceCheckCard" class="price-check-card hidden" role="alert">
+          <div id="priceCheckTitle" class="price-check-title">⚠️ Unusual Price Detected</div>
+          <p id="priceCheckReason" class="price-check-reason"></p>
+          <p id="priceCheckLocal" class="price-check-local"></p>
+          <button id="priceAckBtn" type="button" class="btn btn-price-ack">
+            ✅ Yes, This Price Is Right
+          </button>
+        </div>
         <div id="glossaryBadge" class="glossary-badge hidden"></div>
         <div id="orderTotalPill" class="total-pill hidden"></div>
         <div id="englishDraft" class="draft-box" contenteditable="true" spellcheck="false"></div>
@@ -351,6 +359,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=8"></script>
+  <script src="/static/app.js?v=9"></script>
 </body>
 </html>

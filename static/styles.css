@@ -714,3 +714,23 @@ h1 { margin: 0; font-size: 1.6rem; }
 .verify-table th { background: rgba(15, 23, 42, 0.8); color: #94a3b8; }
 .verify-row-fail td { background: rgba(220, 38, 38, 0.14); color: #fecaca; }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* Phase 2: Amber Price Sanity Card */
+.price-check-card {
+  margin-bottom: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid #f59e0b;
+  background: rgba(245, 158, 11, 0.14);
+  color: #fde68a;
+  display: grid;
+  gap: 6px;
+}
+.price-check-card.is-acked {
+  border-color: rgba(34, 197, 94, 0.55);
+  background: rgba(22, 163, 74, 0.12);
+  color: #bbf7d0;
+}
+.price-check-title { font-weight: 700; font-size: 0.9rem; }
+.price-check-reason, .price-check-local { margin: 0; font-size: 0.84rem; line-height: 1.4; }
+.btn-price-ack { background: #d97706; color: #fff; min-height: 44px; font-size: 0.9rem; }

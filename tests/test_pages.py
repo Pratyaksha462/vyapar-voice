@@ -151,6 +151,31 @@ class TestStaticPagesAndModes(unittest.TestCase):
         self.assertIn("/api/resolve-choice", js)
         self.assertIn("vyaparCarefulMode", js)
 
+    def test_hands_free_call_mode_markup_and_node_state_machine(self):
+        import shutil
+        import subprocess
+
+        html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+        js = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+        self.assertIn('id="startCallBtn"', html)
+        self.assertIn('id="callStatusRing"', html)
+        self.assertIn('id="callCaptionText"', html)
+        self.assertIn('id="endCallBtn"', html)
+        self.assertIn('id="callHintBanner"', html)
+        self.assertIn("call_flow.js", html)
+        self.assertIn("CallFlowMachine", js)
+
+        node_bin = shutil.which("node") or ("/opt/homebrew/bin/node" if Path("/opt/homebrew/bin/node").is_file() else None)
+        if not node_bin:
+            self.skipTest("node not installed in this environment")
+        proc = subprocess.run(
+            [node_bin, str(ROOT / "tests" / "test_call_flow.js")],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, f"node failed:\n{proc.stdout}\n{proc.stderr}")
+
 
 if __name__ == "__main__":
     unittest.main()

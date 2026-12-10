@@ -202,6 +202,36 @@
           </div>
         </div>
 
+        <div class="call-bar">
+          <button id="startCallBtn" type="button" class="btn btn-call-start">
+            📞 Start Call (Hands-Free)
+          </button>
+        </div>
+
+        <div id="callHintBanner" class="call-hint-banner hidden" role="status">
+          <span>Hands-free call needs Live Mic (Browser speech or Flow API). Switch engine to start calling.</span>
+          <button id="switchSpeakForCallBtn" type="button" class="btn-mini btn-primary">Switch to Live Mic</button>
+        </div>
+
+        <div id="callPanel" class="call-panel hidden" aria-live="polite">
+          <div class="call-ring-wrap">
+            <div id="callStatusRing" class="call-ring ring-idle">
+              <span id="callRingIcon" class="call-ring-icon">📞</span>
+            </div>
+            <div class="call-meta">
+              <div class="call-badges">
+                <span id="callStateBadge" class="telemetry-chip is-flow">READY</span>
+                <span id="callRetryBadge" class="telemetry-chip">Retries: 0/2</span>
+              </div>
+              <div id="callCaptionText" class="call-caption">Ready to start hands-free call...</div>
+              <div id="callHeardPreview" class="call-heard hidden"></div>
+            </div>
+          </div>
+          <button id="endCallBtn" type="button" class="btn btn-call-end">
+            ⏹ End Call (Stop / Ruko)
+          </button>
+        </div>
+
         <p id="statusText" class="status-text">
           Ready. Speak in Hindi, Hinglish, or your regional language.
         </p>
@@ -433,7 +463,8 @@
     </div>
   </div>
 
-  <script src="/static/flow_asr.js?v=15"></script>
-  <script src="/static/app.js?v=15"></script>
+  <script src="/static/flow_asr.js?v=16"></script>
+  <script src="/static/call_flow.js?v=16"></script>
+  <script src="/static/app.js?v=16"></script>
 </body>
 </html>

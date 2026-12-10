@@ -949,3 +949,75 @@ h1 { margin: 0; font-size: 1.6rem; }
   font-size: 0.78rem;
   text-align: left;
 }
+
+/* H2: Hands-Free Call Mode (Big Status Ring + Live Captions) */
+.call-bar { margin-top: 12px; display: flex; justify-content: center; }
+.btn-call-start {
+  width: 100%;
+  background: linear-gradient(135deg, #0f766e, #16a34a);
+  color: #ffffff;
+  border: 1px solid #34d399;
+  min-height: 48px;
+  font-size: 0.96rem;
+}
+.call-hint-banner {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(37, 99, 235, 0.16);
+  border: 1px solid rgba(96, 165, 250, 0.5);
+  color: #bfdbfe;
+  font-size: 0.84rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+}
+.call-panel {
+  margin-top: 12px;
+  padding: 16px;
+  border-radius: 14px;
+  background: #0f172a;
+  border: 2px solid #38bdf8;
+  display: grid;
+  gap: 12px;
+  text-align: left;
+}
+.call-ring-wrap { display: flex; align-items: center; gap: 14px; }
+.call-ring {
+  width: 72px;
+  height: 72px;
+  flex: 0 0 72px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 5px solid #475569;
+  background: #1e293b;
+  font-size: 1.8rem;
+}
+.call-ring.ring-speaking {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 6px rgba(59, 130, 246, 0.25);
+}
+.call-ring.ring-listening {
+  border-color: #22c55e;
+  animation: pulse 1.2s infinite;
+}
+.call-ring.ring-choice {
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.25);
+}
+.call-ring.ring-ended { border-color: #64748b; opacity: 0.8; }
+.call-meta { flex: 1; min-width: 0; display: grid; gap: 6px; }
+.call-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.call-caption { font-size: 0.94rem; font-weight: 700; color: #f8fafc; overflow-wrap: anywhere; }
+.call-heard { font-size: 0.82rem; color: #86efac; font-style: italic; overflow-wrap: anywhere; }
+.btn-call-end {
+  width: 100%;
+  min-height: 46px;
+  background: #dc2626;
+  color: #ffffff;
+}

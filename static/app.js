@@ -241,6 +241,9 @@ const state = {
   mediaChunks: [],
   mediaStream: null,
   deferredInstallPrompt: null,
+  activeCall: null,
+  callBuyerQueue: [],
+  callAbortListen: null,
 };
 
 const els = {
@@ -340,6 +343,17 @@ const els = {
   qsStamp: document.getElementById("qsStamp"),
   printQuoteBtn: document.getElementById("printQuoteBtn"),
   closeQuoteModalBtn: document.getElementById("closeQuoteModalBtn"),
+  startCallBtn: document.getElementById("startCallBtn"),
+  endCallBtn: document.getElementById("endCallBtn"),
+  callHintBanner: document.getElementById("callHintBanner"),
+  switchSpeakForCallBtn: document.getElementById("switchSpeakForCallBtn"),
+  callPanel: document.getElementById("callPanel"),
+  callStatusRing: document.getElementById("callStatusRing"),
+  callRingIcon: document.getElementById("callRingIcon"),
+  callStateBadge: document.getElementById("callStateBadge"),
+  callRetryBadge: document.getElementById("callRetryBadge"),
+  callCaptionText: document.getElementById("callCaptionText"),
+  callHeardPreview: document.getElementById("callHeardPreview"),
 };
 
 // 0. App Tabs + PWA Install Prompt
@@ -2208,11 +2222,334 @@ function setInputMode(mode) {
   }
   if (els.speakModePanel) els.speakModePanel.classList.toggle("hidden", normalized !== "speak");
   if (els.dictateModePanel) els.dictateModePanel.classList.toggle("hidden", normalized !== "dictate");
+  if (els.callHintBanner && normalized === "speak") els.callHintBanner.classList.add("hidden");
 
   if (normalized === "dictate") {
+    if (state.activeCall && state.activeCall.running) endHandsFreeCall();
     if (state.phase === "LISTENING" && state.abortListeningFn) state.abortListeningFn();
     if (els.wisprDictateInput) els.wisprDictateInput.focus();
   }
+}
+
+// 7b. Hands-Free Call Mode (strict half-duplex state machine via static/call_flow.js)
+function renderCallSnapshot(snap) {
+  if (!els.callPanel || !els.callStatusRing) return;
+  const active = snap && snap.state && snap.state !== "IDLE";
+  els.callPanel.classList.toggle("hidden", !active);
+  if (els.startCallBtn) els.startCallBtn.disabled = Boolean(snap && snap.running);
+
+  els.callStatusRing.classList.remove("ring-idle", "ring-speaking", "ring-listening", "ring-choice", "ring-ended");
+  let ringClass = "ring-idle";
+  let icon = "📞";
+  if (snap.state === "SPEAKING_BUYER" || snap.state === "SPEAKING_READBACK" || snap.state === "ASKING_SEND") {
+    ringClass = "ring-speaking";
+    icon = "🔊";
+  } else if (snap.state === "LISTENING_REPLY" || snap.state === "LISTENING_SEND") {
+    ringClass = "ring-listening";
+    icon = "🎙️";
+  } else if (snap.state === "LISTENING_CHOICE") {
+    ringClass = "ring-choice";
+    icon = "🔢";
+  } else if (snap.state === "ENDED") {
+    ringClass = "ring-ended";
+    icon = "⏹";
+  }
+  els.callStatusRing.classList.add(ringClass);
+  if (els.callRingIcon) els.callRingIcon.textContent = icon;
+  if (els.callStateBadge) els.callStateBadge.textContent = snap.state || "IDLE";
+  if (els.callRetryBadge) els.callRetryBadge.textContent = `Silence retries: ${snap.silentRetries || 0}/2`;
+  if (els.callCaptionText) els.callCaptionText.textContent = snap.caption || "";
+  if (els.callHeardPreview) {
+    if (snap.lastHeard) {
+      els.callHeardPreview.textContent = `Heard: "${snap.lastHeard}"`;
+      els.callHeardPreview.classList.remove("hidden");
+    } else {
+      els.callHeardPreview.classList.add("hidden");
+    }
+  }
+}
+
+function speakForCall(text, lang) {
+  return new Promise((resolve) => {
+    speakText(text, lang || state.lang, resolve);
+  });
+}
+
+function listenOnceForCall({ timeoutMs = 8000 } = {}) {
+  const tryFlow =
+    typeof window !== "undefined" &&
+    typeof window.FlowASR === "function" &&
+    (state.speechEngine === "flow" || (state.speechEngine === "auto" && state.flowConfigured === true));
+
+  if (tryFlow) {
+    return new Promise((resolve) => {
+      const flow = new window.FlowASR();
+      let settled = false;
+      let timer = null;
+      const done = (val) => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        state.callAbortListen = null;
+        resolve(val || null);
+      };
+      state.callAbortListen = () => {
+        try { flow.abort(); } catch {}
+        done(null);
+      };
+      flow.start({
+        lang: state.lang,
+        deviceId: state.deviceId,
+        context: buildFlowContext(),
+        onError: () => {
+          try { flow.abort(); } catch {}
+          listenWithBrowserOnce({ timeoutMs }).then(done);
+        },
+      }).then(() => {
+        timer = setTimeout(async () => {
+          try {
+            const res = await flow.stop();
+            const txt = stripSpokenEcho((res && res.transcript) || "", state.lastSpokenText);
+            done(txt || null);
+          } catch {
+            done(null);
+          }
+        }, Math.min(timeoutMs, 6500));
+      }).catch(() => {
+        try { flow.abort(); } catch {}
+        listenWithBrowserOnce({ timeoutMs }).then(done);
+      });
+    });
+  }
+  return listenWithBrowserOnce({ timeoutMs });
+}
+
+function listenWithBrowserOnce({ timeoutMs = 8000 } = {}) {
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRec || !window.isSecureContext) {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    const rec = new SpeechRec();
+    rec.lang = LANGS[state.lang].rec;
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+
+    let finalText = "";
+    let interimText = "";
+    let settled = false;
+    let silenceTimer = null;
+    let pauseTimer = null;
+
+    const finish = (txt) => {
+      if (settled) return;
+      settled = true;
+      if (silenceTimer) clearTimeout(silenceTimer);
+      if (pauseTimer) clearTimeout(pauseTimer);
+      state.callAbortListen = null;
+      rec.onresult = rec.onerror = rec.onend = null;
+      try { rec.stop(); } catch {}
+      const clean = stripSpokenEcho(txt, state.lastSpokenText);
+      resolve(clean || null);
+    };
+
+    state.callAbortListen = () => {
+      if (settled) return;
+      settled = true;
+      if (silenceTimer) clearTimeout(silenceTimer);
+      if (pauseTimer) clearTimeout(pauseTimer);
+      state.callAbortListen = null;
+      rec.onresult = rec.onerror = rec.onend = null;
+      try { rec.abort(); } catch {}
+      resolve(null);
+    };
+
+    silenceTimer = setTimeout(() => {
+      finish(finalText || interimText || "");
+    }, timeoutMs);
+
+    rec.onresult = (event) => {
+      if (state.isSpeaking) return;
+      let interim = "";
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const piece = event.results[i][0].transcript;
+        if (event.results[i].isFinal) finalText = `${finalText} ${piece}`.trim();
+        else interim += piece;
+      }
+      interimText = interim.trim();
+      const live = stripSpokenEcho([finalText, interimText].filter(Boolean).join(" ").trim(), state.lastSpokenText);
+      if (live && els.callHeardPreview) {
+        els.callHeardPreview.textContent = `Heard: "${live}"`;
+        els.callHeardPreview.classList.remove("hidden");
+      }
+      if (live) {
+        if (pauseTimer) clearTimeout(pauseTimer);
+        pauseTimer = setTimeout(() => finish(finalText || interimText), 2200);
+      }
+    };
+
+    rec.onerror = () => finish(finalText || interimText || "");
+    rec.onend = () => finish(finalText || interimText || "");
+    try { rec.start(); } catch { finish(""); }
+  });
+}
+
+async function startHandsFreeCall() {
+  if (typeof window.CallFlow !== "function" && !(window.CallFlow && window.CallFlow.CallFlowMachine)) return;
+  if (state.inputMode === "dictate") {
+    if (els.callHintBanner) els.callHintBanner.classList.remove("hidden");
+    showSpeechToast("Hands-Free Call needs Live Mic (Browser speech or Wispr Flow API). Switch mode to start.");
+    setPhase("IDLE", "Switch to 'Live Mic (Browser / API)' to use Hands-Free Call Mode.");
+    return;
+  }
+  if (state.activeCall && state.activeCall.running) return;
+  if (els.callHintBanner) els.callHintBanner.classList.add("hidden");
+
+  let buyerSummary = "";
+  if (els.buyerTranslationBox && !els.buyerTranslationBox.classList.contains("hidden") && els.buyerTranslatedText) {
+    buyerSummary = els.buyerTranslatedText.textContent.trim();
+  } else if (els.buyerMsgInput && els.buyerMsgInput.value.trim()) {
+    await translateBuyerMessage(els.buyerMsgInput.value.trim(), { speak: false });
+    buyerSummary = els.buyerTranslatedText ? els.buyerTranslatedText.textContent.trim() : "";
+  }
+
+  const machine = new window.CallFlow.CallFlowMachine({
+    lang: state.lang,
+    silenceTimeoutMs: 8000,
+    maxRetries: 2,
+    onStateChange: renderCallSnapshot,
+    speak: (text, lang) => speakForCall(text, lang),
+    stopSpeak: () => stopSpeaking(),
+    listen: ({ timeoutMs }) => listenOnceForCall({ timeoutMs }),
+    abortListen: () => {
+      if (state.callAbortListen) state.callAbortListen();
+    },
+    draftFromTranscript: async (spokenText) => {
+      els.transcriptCard.classList.remove("hidden");
+      els.heardText.textContent = `"${spokenText}"`;
+      const res = await fetch("/api/draft", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Device-Id": state.deviceId },
+        body: JSON.stringify({
+          transcript: spokenText,
+          lang: state.lang,
+          buyer_context: state.activeBuyerContext,
+          deal_id: state.currentDealId,
+          careful_mode: state.carefulMode,
+        }),
+      });
+      if (!res.ok) return { needs_clarification: true };
+      const data = await res.json();
+      if (!data.needs_clarification) {
+        state.currentDraftId = data.draft_id;
+        if (data.deal_id) {
+          state.currentDealId = data.deal_id;
+          saveActiveDealId(data.deal_id);
+        }
+        state.currentEnglish = data.english_draft;
+        state.currentReadback = data.local_readback || data.hindi_readback;
+        state.readbackLang = data.lang || state.lang;
+        state.currentEntities = data.entities;
+        state.currentOrderTotal = data.order_total || null;
+        state.currentVerification = data.verification || null;
+        state.currentPriceCheck = data.price_check || null;
+        state.confirmChoices = Array.isArray(data.confirm_choices) ? data.confirm_choices : [];
+        state.priceSanityConfirmed = !(data.price_check && data.price_check.status === "unusual");
+        recordArtisanTurn({ spoken: spokenText, english: data.english_draft, confirmed: false, isEdit: false });
+        renderDraft(data);
+      }
+      return data;
+    },
+    resolveChoice: async (draft, term, picked) => {
+      const res = await fetch("/api/resolve-choice", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Device-Id": state.deviceId },
+        body: JSON.stringify({
+          draft_id: draft.draft_id || state.currentDraftId,
+          entities: draft.entities || state.currentEntities,
+          chosen_term: term,
+          chosen_value: Number(picked),
+          lang: state.lang,
+          deal_id: draft.deal_id || state.currentDealId,
+          careful_mode: state.carefulMode,
+        }),
+      });
+      if (!res.ok) return draft;
+      const data = await res.json();
+      state.currentDraftId = data.draft_id;
+      state.currentEnglish = data.english_draft;
+      state.currentReadback = data.local_readback || data.hindi_readback;
+      state.currentEntities = data.entities;
+      state.currentOrderTotal = data.order_total || null;
+      state.currentVerification = data.verification || null;
+      state.currentPriceCheck = data.price_check || null;
+      state.confirmChoices = [];
+      state.priceSanityConfirmed = !(data.price_check && data.price_check.status === "unusual");
+      renderDraft(data);
+      return data;
+    },
+    confirmAndSend: async (draft) => {
+      const did = (draft && draft.draft_id) || state.currentDraftId;
+      if (did) {
+        await fetch("/api/confirm", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Device-Id": state.deviceId },
+          body: JSON.stringify({ draft_id: did, deal_id: state.currentDealId }),
+        });
+      }
+      els.verifyGate.classList.add("hidden");
+      els.sendActions.classList.remove("hidden");
+      const finalEnglish = (draft && draft.english_draft) || getEnglishText();
+      els.whatsappBtn.href = `https://wa.me/?text=${encodeURIComponent(finalEnglish)}`;
+      markLatestArtisanTurnConfirmed(finalEnglish);
+      if (window.parent && window.parent !== window) {
+        try {
+          window.parent.postMessage(
+            {
+              type: "artisan_reply",
+              text: finalEnglish,
+              terms: state.currentEntities,
+              draft_id: did,
+              deal_id: state.currentDealId,
+              order_total: state.currentOrderTotal,
+              device_id: state.deviceId,
+            },
+            window.location.origin
+          );
+        } catch {}
+      }
+      loadHistory();
+      loadDeals();
+    },
+    nextBuyerMessage: async () => {
+      const next = state.callBuyerQueue.shift();
+      return next || null;
+    },
+  });
+
+  state.activeCall = machine;
+  await machine.start(buyerSummary);
+  if (els.startCallBtn) els.startCallBtn.disabled = false;
+}
+
+async function endHandsFreeCall() {
+  stopSpeaking();
+  if (state.callAbortListen) state.callAbortListen();
+  if (state.activeCall) {
+    await state.activeCall.stop("user_stopped");
+    state.activeCall = null;
+  }
+  if (els.startCallBtn) els.startCallBtn.disabled = false;
+}
+
+if (els.startCallBtn) els.startCallBtn.addEventListener("click", startHandsFreeCall);
+if (els.endCallBtn) els.endCallBtn.addEventListener("click", endHandsFreeCall);
+if (els.switchSpeakForCallBtn) {
+  els.switchSpeakForCallBtn.addEventListener("click", () => {
+    setInputMode("speak");
+    startHandsFreeCall();
+  });
 }
 
 function submitWisprDictation() {
@@ -2285,10 +2622,20 @@ window.addEventListener("message", (event) => {
   const payload = event.data;
   if (!payload || typeof payload !== "object") return;
   if (payload.type === "buyer_message" && typeof payload.text === "string" && payload.text.trim()) {
-    if (els.buyerMsgInput) els.buyerMsgInput.value = payload.text.trim();
+    const incoming = payload.text.trim();
+    if (els.buyerMsgInput) els.buyerMsgInput.value = incoming;
     switchTab("negotiate");
-    translateBuyerMessage(payload.text.trim());
+    if (state.activeCall && state.activeCall.running) {
+      translateBuyerMessage(incoming, { speak: false }).then(() => {
+        const sum = els.buyerTranslatedText ? els.buyerTranslatedText.textContent.trim() : incoming;
+        state.callBuyerQueue.push(sum);
+      });
+    } else {
+      translateBuyerMessage(incoming);
+    }
   } else if (payload.type === "reset_demo") {
+    endHandsFreeCall();
+    state.callBuyerQueue = [];
     startNewDealSession();
   }
 });

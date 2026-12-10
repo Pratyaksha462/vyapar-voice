@@ -117,15 +117,39 @@
         </div>
 
         <div class="input-mode-toggle" role="radiogroup" aria-label="Input Mode">
-          <button id="modeSpeakBtn" type="button" class="mode-pill active" data-input-mode="speak" role="radio" aria-checked="true">
-            🎙️ Speak (voice)
+          <button id="modeDictateBtn" type="button" class="mode-pill active" data-input-mode="dictate" role="radio" aria-checked="true">
+            🎙️ Speak with Wispr Flow (app)
           </button>
-          <button id="modeDictateBtn" type="button" class="mode-pill" data-input-mode="dictate" role="radio" aria-checked="false">
-            ⌨️ Dictate with the Wispr Flow app
+          <button id="modeSpeakBtn" type="button" class="mode-pill" data-input-mode="speak" role="radio" aria-checked="false">
+            🎤 Live Mic (Browser / API)
           </button>
         </div>
 
-        <div id="speakModePanel">
+        <div id="dictateModePanel" class="dictate-panel">
+          <div class="dictate-head">
+            <label for="wisprDictateInput" class="dictate-hint">
+              Open Wispr Flow, set language to Hindi or Hinglish, click here, press your Flow shortcut
+            </label>
+            <span class="dictate-sub">Uses the free Wispr Flow app directly into this field (no Flow API key involved)</span>
+          </div>
+          <textarea
+            id="wisprDictateInput"
+            class="dictate-textarea"
+            rows="4"
+            lang="hi"
+            autocapitalize="off"
+            autocorrect="off"
+            autocomplete="off"
+            spellcheck="false"
+            autofocus
+            placeholder="Click here, then dictate with Wispr Flow... e.g. 'We can do 50 pieces at $15 each, delivery in 2 weeks.' or '50 pieces, 15 dollar per piece, 2 hafte mein delivery.'"
+          ></textarea>
+          <button id="wisprSubmitBtn" type="button" class="btn btn-primary dictate-submit">
+            Submit &amp; Draft Quote
+          </button>
+        </div>
+
+        <div id="speakModePanel" class="hidden">
           <div class="speech-engine-row">
             <div class="speech-engine-toggle" role="radiogroup" aria-label="Speech Engine">
               <button type="button" class="engine-pill active" data-speech-engine="auto" role="radio" aria-checked="true">Auto</button>
@@ -133,7 +157,7 @@
               <button type="button" class="engine-pill" data-speech-engine="browser" role="radio" aria-checked="false">Browser</button>
             </div>
             <div class="speech-chips">
-              <span id="activeSpeechBadge" class="telemetry-chip">Engine: Auto</span>
+              <span id="activeSpeechBadge" class="telemetry-chip">Browser</span>
               <span id="detectedLangChip" class="telemetry-chip hidden"></span>
               <span id="latencyChip" class="telemetry-chip hidden"></span>
             </div>
@@ -161,24 +185,6 @@
               <div id="noiseBar" class="noise-bar"></div>
             </div>
           </div>
-        </div>
-
-        <div id="dictateModePanel" class="dictate-panel hidden">
-          <div class="dictate-head">
-            <label for="wisprDictateInput" class="dictate-hint">
-              Click here, then use your Wispr Flow shortcut
-            </label>
-            <span class="dictate-sub">Dictation via the Wispr Flow desktop app (no API involved)</span>
-          </div>
-          <textarea
-            id="wisprDictateInput"
-            class="dictate-textarea"
-            rows="4"
-            placeholder="Dictate in Hindi, Marathi, Haryanvi, Gujarati, or Hinglish... e.g. 'पचास पीस पंद्रह डॉलर दो हफ्ते'"
-          ></textarea>
-          <button id="wisprSubmitBtn" type="button" class="btn btn-primary dictate-submit">
-            Submit &amp; Draft Quote
-          </button>
         </div>
 
         <p id="statusText" class="status-text">

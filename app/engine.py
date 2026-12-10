@@ -118,6 +118,21 @@ _DO_VERB_STEMS = {
     "kar", "bol", "bhej", "de", "rakh", "likh", "bana", "karwa", "bata",
     "कर", "बोल", "भेज", "दे", "रख", "लिख", "बना", "करवा", "बता",
 }
+_EN_DO_PREFIXES = {
+    "can", "could", "will", "would", "shall", "should", "may", "might", "must",
+    "to", "let", "lets", "let's", "please", "kindly", "we", "i", "you", "they",
+    "dont", "don't",
+}
+
+
+def _clean_num_str(raw: str) -> str:
+    try:
+        val = float(raw)
+        if val.is_integer():
+            return str(int(val))
+        return f"{val:g}"
+    except (TypeError, ValueError):
+        return raw
 
 _INDIC_BLOCK = r"\u0900-\u0DFF"
 _LETTER_BEFORE = rf"(?<![A-Za-z{_INDIC_BLOCK}\d])"
@@ -237,6 +252,14 @@ def _apply_scale_words(text: str, *, expand_standalone: bool = False) -> str:
 def _normalize_spoken_numbers(text: str) -> str:
     text = text.translate(_NATIVE_DIGITS)
     text = re.sub(r"(?<=\d),(?=\d)", "", text)
+    text = re.sub(r"(?<=\d)/-(?=\s|$|[.,!?;:।])", "", text)
+    text = re.sub(
+        r"(?<=\d)-(?=(?:weeks?|wks?|days?|months?|pcs|pieces?|units?|sarees?|meters?|sets?|"
+        r"hafte|hafta|din|mahine|हफ्ते|हफ़्ते|दिन|पीस|साड़ी)\b)",
+        " ",
+        text,
+        flags=re.I,
+    )
     text = re.sub(r"ताना[\s\-]*बाना", "tana bana", text)
     # Regional Hindi/Gujarati-accented "be" (= 2) when used directly before an Indian scale/unit.
     text = re.sub(
@@ -253,10 +276,14 @@ def _normalize_spoken_numbers(text: str) -> str:
     converted: List[str] = []
     prev_stripped = ""
     prev_from_tens = False
-    for tok in tokens:
+    for idx, tok in enumerate(tokens):
         bare = re.sub(r"[^\w]", "", tok.lower())
         stripped = tok.strip(".,!?;:।\"'()[]")
-        is_verb_do = (stripped == "दो" or bare == "do") and prev_stripped in _DO_VERB_STEMS
+        next_bare = re.sub(r"[^\w]", "", tokens[idx + 1].lower()) if idx + 1 < len(tokens) else ""
+        is_verb_do = (stripped == "दो" or bare == "do") and (
+            prev_stripped in _DO_VERB_STEMS
+            or (bare == "do" and (prev_stripped in _EN_DO_PREFIXES or bool(re.match(r"^[₹$€£]?\d", tokens[idx + 1] if idx + 1 < len(tokens) else "")) or next_bare in ("it", "this", "that", "for", "at")))
+        )
         mapped_val = None
         is_tens = False
         is_unit = False
@@ -332,6 +359,7 @@ def _preprocess_transcript(transcript: str) -> Tuple[str, List[str]]:
 # Entity extraction (expects pre-processed text)
 # ---------------------------------------------------------------------------
 _CANONICAL_QTY_UNITS = {
+    "pc": ("piece", "pieces"), "pcs": ("piece", "pieces"),
     "पीस": ("piece", "pieces"), "पीसेस": ("piece", "pieces"), "नग": ("piece", "pieces"),
     "પીસ": ("piece", "pieces"),
     "பீஸ்": ("piece", "pieces"), "பீஸ்கள்": ("piece", "pieces"),
@@ -443,14 +471,15 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
     currency_spoken = "rupaye"
 
     dollar_match = re.search(
-        rf"(?:\$\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:डॉलर[्सलामध्येचाचीचे]*|डालर[ला]*|ડૉલર|ડોલર|"
+        rf"(?:\$\s*(\d+(?:\.\d+)?)|{_LETTER_BEFORE}usd\s*\.?\s*(\d+(?:\.\d+)?)|"
+        rf"(\d+(?:\.\d+)?)\s*(?:डॉलर[्सलामध्येचाचीचे]*|डालर[ला]*|ડૉલર|ડોલર|"
         rf"டாலர்|డాలర్లు|ডলার|ಡಾಲರ್|ഡോളർ|dollars?|usd){_LETTER_AFTER})",
         lower,
     )
     rupee_match = re.search(
-        rf"(?:₹\s*(\d+(?:\.\d+)?)|{_LETTER_BEFORE}rs\.?\s*(\d+(?:\.\d+)?)|"
+        rf"(?:₹\s*(\d+(?:\.\d+)?)|{_LETTER_BEFORE}(?:rs\.?|inr|रु\.?|રૂ\.?)\s*(\d+(?:\.\d+)?)|"
         rf"(\d+(?:\.\d+)?)\s*(?:रुपय[ेएािों]*|रूपय[ेएािों]*|रुपया[ंच्तलमां]*|रुपि[याये]*|रु\.?|"
-        rf"રૂપિ[યાયેનાનીનુંમાં]*|ரூபாய்|రూపాయలు|টাকা|ರೂಪಾಯಿ|രൂപ|rupees?|rupaye|rs\.?|inr){_LETTER_AFTER})",
+        rf"રૂપિ[યાયેનાનીનુંમાં]*|રૂ\.?|ரூபாய்|రూపాయలు|টাকা|ರೂಪಾಯಿ|രൂപ|rupees?|rupaye|rs\.?|inr){_LETTER_AFTER})",
         lower,
     )
     price_kw_before = re.search(
@@ -464,31 +493,41 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
         rf"(\d+(?:\.\d+)?)\s*(?:रेट|rate|कीमत|किमत|किंमत|दाम|दर|price|cost|भाव|प्राइस|કિંમત|રેટ){_LETTER_AFTER}",
         lower,
     )
+    price_at_or_each = re.search(
+        rf"(?:@\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:per\s+(?:piece|pc|unit|saree)|each){_LETTER_AFTER})",
+        lower,
+    )
 
     if dollar_match:
-        val = dollar_match.group(1) or dollar_match.group(2)
+        val = _clean_num_str(next(g for g in dollar_match.groups() if g is not None))
         price = f"${val}"
         currency_symbol = "$"
         currency_spoken = "dollars"
         excluded_spans.append(dollar_match.span())
     elif rupee_match:
-        val = rupee_match.group(1) or rupee_match.group(2) or rupee_match.group(3)
+        val = _clean_num_str(next(g for g in rupee_match.groups() if g is not None))
         price = f"₹{val}"
         currency_symbol = "₹"
         currency_spoken = "rupaye"
         excluded_spans.append(rupee_match.span())
     elif price_kw_before and not _overlaps(price_kw_before.span(1), excluded_spans):
-        val = price_kw_before.group(1)
+        val = _clean_num_str(price_kw_before.group(1))
         price = f"₹{val}"
         currency_symbol = "₹"
         currency_spoken = "rupaye"
         excluded_spans.append(price_kw_before.span())
     elif price_kw_after and not _overlaps(price_kw_after.span(1), excluded_spans):
-        val = price_kw_after.group(1)
+        val = _clean_num_str(price_kw_after.group(1))
         price = f"₹{val}"
         currency_symbol = "₹"
         currency_spoken = "rupaye"
         excluded_spans.append(price_kw_after.span())
+    elif price_at_or_each and not _overlaps(price_at_or_each.span(), excluded_spans):
+        val = _clean_num_str(next(g for g in price_at_or_each.groups() if g is not None))
+        price = f"₹{val}"
+        currency_symbol = "₹"
+        currency_spoken = "rupaye"
+        excluded_spans.append(price_at_or_each.span())
 
     # Quantity / MOQ detection across all scripts
     qty_match = re.search(

@@ -429,6 +429,25 @@ class TestHeadlineRiskReadback(unittest.TestCase):
         self.assertIsNotNone(res["confidence_warning"])
         self.assertIn("lead time", res["confidence_warning"])
 
+    def test_flow_formatted_outputs_extract_cleanly(self):
+        cases = [
+            ("hi", "We can do 50 pieces at $15 each, delivery in 2 weeks.", "50 pieces", "$15", "2 weeks"),
+            ("hi", "50 pieces, 15 dollar per piece, 2 hafte mein delivery.", "50 pieces", "$15", "2 weeks"),
+            ("hi", "₹3,500 per piece, 100 pieces, 10 days", "100 pieces", "₹3500", "10 days"),
+            ("hi", "पचास पीस, पंद्रह डॉलर, दो हफ्ते।", "50 pieces", "$15", "2 weeks"),
+            ("hi", "50 pcs @ 15 USD", "50 pieces", "$15", None),
+            ("hi", "Hum 50 pieces banarasi saree de sakte hain, ₹1,500 per piece, 2 hafte mein delivery.", "50 pieces", "₹1500", "2 weeks"),
+            ("mr", "आम्ही ५० नग ₹३,५०० प्रति नग दराने २ आठवड्यांत देऊ शकतो.", "50 pieces", "₹3500", "2 weeks"),
+            ("gu", "૫૦ પીસ, ૧૫ ડૉલર પ્રતિ પીસ, ૨ અઠવાડિયામાં ડિલિવરી.", "50 pieces", "$15", "2 weeks"),
+        ]
+        for lang, spoken, exp_qty, exp_price, exp_time in cases:
+            res = _run(generate_b2b_draft(spoken, lang))
+            self.assertFalse(res["needs_clarification"], f"Clarification on: {spoken}")
+            self.assertEqual(res["entities"]["quantity"], exp_qty, f"Qty mismatch on: {spoken}")
+            self.assertEqual(res["entities"]["price"], exp_price, f"Price mismatch on: {spoken}")
+            self.assertEqual(res["entities"]["timeline"], exp_time, f"Time mismatch on: {spoken}")
+            self.assertFalse(re.search(r"[A-Za-z]", res["local_readback"]), f"Latin in readback: {spoken}")
+
 
 if __name__ == "__main__":
     unittest.main()

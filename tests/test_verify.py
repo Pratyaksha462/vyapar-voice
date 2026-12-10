@@ -115,6 +115,28 @@ class TestVerifyTerms(unittest.TestCase):
         self.assertIsNotNone(res["confidence_warning"])
         self.assertIn("lead time", res["confidence_warning"])
 
+    def test_flow_formatted_outputs_pass_three_way_verification(self):
+        cases = [
+            ("hi", "We can do 50 pieces at $15 each, delivery in 2 weeks.", 50, 15, "USD", 14),
+            ("hi", "50 pieces, 15 dollar per piece, 2 hafte mein delivery.", 50, 15, "USD", 14),
+            ("hi", "₹3,500 per piece, 100 pieces, 10 days", 100, 3500, "INR", 10),
+            ("hi", "पचास पीस, पंद्रह डॉलर, दो हफ्ते।", 50, 15, "USD", 14),
+            ("hi", "50 pcs @ 15 USD", 50, 15, "USD", None),
+            ("hi", "Pachas piece, 1,500 rupaye, do hafte.", 50, 1500, "INR", 14),
+            ("mr", "आम्ही ५० नग ₹३,५०० प्रति नग दराने २ आठवड्यांत देऊ शकतो.", 50, 3500, "INR", 14),
+            ("gu", "૫૦ પીસ, ૧૫ ડૉલર પ્રતિ પીસ, ૨ અઠવાડિયામાં ડિલિવરી.", 50, 15, "USD", 14),
+            ("gu", "100 પીસ ₹3,500 પ્રતિ પીસ, 10 દિવસ.", 100, 3500, "INR", 10),
+        ]
+        for lang, spoken, exp_qty, exp_price, exp_cur, exp_days in cases:
+            res = _run(generate_b2b_draft(spoken, lang))
+            ver = verify_terms(spoken, res["english_draft"], res["local_readback"], lang)
+            terms = extract_terms(res["english_draft"], "hi")
+            self.assertEqual(terms["quantity"]["value"], exp_qty, f"Qty fail: {spoken}")
+            self.assertEqual(terms["price"]["value"], exp_price, f"Price fail: {spoken}")
+            self.assertEqual(terms["currency"], exp_cur, f"Cur fail: {spoken}")
+            self.assertEqual(terms["lead_time_days"], exp_days, f"Days fail: {spoken}")
+            self.assertTrue(ver["verified"], f"Verify fail for '{spoken}': {ver}")
+
 
 if __name__ == "__main__":
     unittest.main()

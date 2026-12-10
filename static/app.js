@@ -152,9 +152,9 @@ function loadSavedLang() {
 function loadSavedInputMode() {
   try {
     const saved = localStorage.getItem("vyaparInputMode");
-    return saved === "dictate" ? "dictate" : "speak";
+    return saved === "speak" ? "speak" : "dictate";
   } catch {
-    return "speak";
+    return "dictate";
   }
 }
 
@@ -1704,6 +1704,9 @@ async function setLang(lang, { rerender = true } = {}) {
     pill.classList.toggle("active", active);
     pill.setAttribute("aria-checked", String(active));
   });
+  if (els.wisprDictateInput) {
+    els.wisprDictateInput.setAttribute("lang", lang === "hr" ? "hi" : lang);
+  }
   const cfg = LANGS[lang];
   els.replayAudioBtn.textContent = cfg.replay;
   els.readbackTitle.textContent = cfg.readbackTitle;

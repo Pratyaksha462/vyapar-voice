@@ -104,6 +104,14 @@ def _norm_lang(lang: Optional[str]) -> str:
 def _preprocess_for_verification(text: str) -> str:
     cleaned = (text or "").translate(NATIVE_DIGIT_TRANS)
     cleaned = re.sub(r"(?<=\d),(?=\d)", "", cleaned)
+    cleaned = re.sub(r"(?<=\d)/-(?=\s|$|[.,!?;:।])", "", cleaned)
+    cleaned = re.sub(
+        r"(?<=\d)-(?=(?:weeks?|wks?|days?|months?|pcs|pieces?|units?|sarees?|meters?|sets?|"
+        r"hafte|hafta|din|mahine|हफ्ते|हफ़्ते|दिन|पीस|साड़ी)\b)",
+        " ",
+        cleaned,
+        flags=re.I,
+    )
     for pat, repl in _EXTRA_NUM_REPLACEMENTS:
         cleaned = pat.sub(repl, cleaned)
     processed, _ = _preprocess_transcript(cleaned)
@@ -131,7 +139,8 @@ def _extract_prices_from_segment(
         (
             "USD",
             re.compile(
-                rf"(?:\$\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:डॉलर[्सलामध्येचाचीचे]*|डालर[ला]*|ડૉલર|ડોલર|"
+                rf"(?:\$\s*(\d+(?:\.\d+)?)|{_LETTER_BEFORE}usd\s*\.?\s*(\d+(?:\.\d+)?)|"
+                rf"(\d+(?:\.\d+)?)\s*(?:डॉलर[्सलामध्येचाचीचे]*|डालर[ला]*|ડૉલર|ડોલર|"
                 rf"டாலர்|డాలర్లు|ডলার|ಡಾಲರ್|ഡോളർ|dollars?|usd){_LETTER_AFTER})",
                 re.I,
             ),
@@ -139,23 +148,25 @@ def _extract_prices_from_segment(
         (
             "EUR",
             re.compile(
-                rf"(?:€\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:यूरो|युरो|યુરો|euros?|eur){_LETTER_AFTER})",
+                rf"(?:€\s*(\d+(?:\.\d+)?)|{_LETTER_BEFORE}eur\s*\.?\s*(\d+(?:\.\d+)?)|"
+                rf"(\d+(?:\.\d+)?)\s*(?:यूरो|युरो|યુરો|euros?|eur){_LETTER_AFTER})",
                 re.I,
             ),
         ),
         (
             "GBP",
             re.compile(
-                rf"(?:£\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:पाउंड|પાઉન્ડ|pounds?|gbp){_LETTER_AFTER})",
+                rf"(?:£\s*(\d+(?:\.\d+)?)|{_LETTER_BEFORE}gbp\s*\.?\s*(\d+(?:\.\d+)?)|"
+                rf"(\d+(?:\.\d+)?)\s*(?:पाउंड|પાઉન્ડ|pounds?|gbp){_LETTER_AFTER})",
                 re.I,
             ),
         ),
         (
             "INR",
             re.compile(
-                rf"(?:₹\s*(\d+(?:\.\d+)?)|{_LETTER_BEFORE}rs\.?\s*(\d+(?:\.\d+)?)|"
+                rf"(?:₹\s*(\d+(?:\.\d+)?)|{_LETTER_BEFORE}(?:rs\.?|inr|रु\.?|રૂ\.?)\s*(\d+(?:\.\d+)?)|"
                 rf"(\d+(?:\.\d+)?)\s*(?:रुपय[ेएािों]*|रूपय[ेएािों]*|रुपया[ंच्तलमां]*|रुपि[याये]*|रु\.?|"
-                rf"રૂપિ[યાયેનાનીનુંમાં]*|ரூபாய்|రూపాయలు|টাকা|ರೂಪಾಯಿ|രൂപ|rupees?|rupaye|rs\.?|inr){_LETTER_AFTER})",
+                rf"રૂપિ[યાયેનાનીનુંમાં]*|રૂ\.?|ரூபாய்|రూపాయలు|টাকা|ರೂಪಾಯಿ|രൂപ|rupees?|rupaye|rs\.?|inr){_LETTER_AFTER})",
                 re.I,
             ),
         ),
@@ -199,6 +210,16 @@ def _extract_prices_from_segment(
     if kw_after and not _overlaps(kw_after.span(1), excluded_spans):
         excluded_spans.append(kw_after.span())
         prices.append({"value": _num_val(kw_after.group(1)), "currency": "INR"})
+        return prices
+
+    at_or_each = re.search(
+        rf"(?:@\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:per\s+(?:piece|pc|unit|saree)|each){_LETTER_AFTER})",
+        lower,
+    )
+    if at_or_each and not _overlaps(at_or_each.span(), excluded_spans):
+        raw_num = next(g for g in at_or_each.groups() if g is not None)
+        excluded_spans.append(at_or_each.span())
+        prices.append({"value": _num_val(raw_num), "currency": "INR"})
         return prices
 
     connector = re.search(

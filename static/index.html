@@ -16,7 +16,7 @@
   <meta name="apple-mobile-web-app-title" content="VyaparVoice" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 
-  <link rel="stylesheet" href="/static/styles.css?v=7" />
+  <link rel="stylesheet" href="/static/styles.css?v=8" />
 </head>
 <body>
   <main class="container app-shell">
@@ -180,6 +180,26 @@
         </div>
 
         <div id="warningBanner" class="warning-banner hidden"></div>
+        <div id="verificationBox" class="verify-check-box hidden">
+          <div id="verifyBadge" class="verify-badge"></div>
+          <details id="verifyDetails" class="verify-details">
+            <summary class="verify-details-summary">Show term-by-term comparison</summary>
+            <div class="verify-table-wrap">
+              <table class="verify-table">
+                <thead>
+                  <tr>
+                    <th>Term</th>
+                    <th>Spoken</th>
+                    <th>Draft</th>
+                    <th>Read-back</th>
+                    <th>Match</th>
+                  </tr>
+                </thead>
+                <tbody id="verifyTableBody"></tbody>
+              </table>
+            </div>
+          </details>
+        </div>
         <div id="glossaryBadge" class="glossary-badge hidden"></div>
         <div id="orderTotalPill" class="total-pill hidden"></div>
         <div id="englishDraft" class="draft-box" contenteditable="true" spellcheck="false"></div>
@@ -331,6 +351,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=7"></script>
+  <script src="/static/app.js?v=8"></script>
 </body>
 </html>

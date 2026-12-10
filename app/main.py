@@ -10,7 +10,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Deque, Dict, List, Literal, Optional, Tuple
 
-import edge_tts
+try:
+    import edge_tts
+except ImportError:
+    edge_tts = None  # type: ignore[assignment]
+
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -27,6 +31,7 @@ from app.engine import (
     translate_buyer_message,
 )
 from app.languages import VOICE_MAP
+from app.verify import verify_terms
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 DB_PATH = Path(os.getenv("DB_PATH", "/app/data/vyapar_voice.db"))
@@ -189,6 +194,7 @@ class DraftResponse(BaseModel):
     lang: str = "hi"
     draft_id: Optional[int] = None
     deal_id: Optional[int] = None
+    verification: Optional[Dict[str, Any]] = None
 
 
 class TTSRequest(BaseModel):
@@ -361,6 +367,8 @@ def _extract_total_inr(entities: Optional[Dict[str, Any]]) -> float:
 @app.post("/api/tts")
 async def synthesize_speech(req: TTSRequest, request: Request):
     _enforce_rate_limit(request, "tts")
+    if edge_tts is None:
+        raise HTTPException(status_code=502, detail="TTS unavailable: edge_tts not installed")
     voice = VOICE_MAP.get(req.lang, "hi-IN-SwaraNeural")
     communicate = edge_tts.Communicate(req.text, voice=voice, rate="-5%")
 
@@ -391,7 +399,7 @@ async def transcribe_audio(req: TranscribeRequest, request: Request) -> Dict[str
         audio_bytes = base64.b64decode(raw_b64, validate=True)
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid base64 audio payload")
-    if len(audio_bytes) < 64:
+    if len(audio_bytes) < 32:
         raise HTTPException(status_code=400, detail="Audio recording too short")
     if len(audio_bytes) > 6_000_000:
         raise HTTPException(status_code=413, detail="Audio recording too large")
@@ -555,7 +563,15 @@ async def create_draft(
     if result["needs_clarification"]:
         result["draft_id"] = None
         result["deal_id"] = req.deal_id
+        result["verification"] = None
     else:
+        result["verification"] = verify_terms(
+            transcript,
+            result["english_draft"],
+            result["local_readback"],
+            result["lang"],
+            carried_terms=req.buyer_context,
+        )
         draft_id, resolved_deal_id = _save_draft_and_deal(
             transcript, result, device_id=device_id, deal_id=req.deal_id, is_edit=False
         )
@@ -585,7 +601,15 @@ async def edit_draft(
     if result["needs_clarification"]:
         result["draft_id"] = None
         result["deal_id"] = req.deal_id
+        result["verification"] = None
     else:
+        result["verification"] = verify_terms(
+            instruction,
+            result["english_draft"],
+            result["local_readback"],
+            result["lang"],
+            carried_terms=req.previous_entities,
+        )
         draft_id, resolved_deal_id = _save_draft_and_deal(
             f"[EDIT] {instruction}", result, device_id=device_id, deal_id=req.deal_id, is_edit=True
         )

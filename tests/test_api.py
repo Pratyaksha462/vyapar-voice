@@ -133,6 +133,7 @@ class TestAPIPrivacyAndRateLimiting(unittest.TestCase):
         )
         self.assertEqual(draft.status_code, 200)
         self.assertEqual(draft.json()["order_total"]["formatted_total"], "₹63,000")
+        self.assertTrue(draft.json()["verification"]["verified"])
 
         conf = self.client.post(
             "/api/confirm",

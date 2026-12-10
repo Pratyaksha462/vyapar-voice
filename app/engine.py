@@ -38,7 +38,7 @@ WORD_NUMBERS = {
     "barah": "12", "twelve": "12",
     "terah": "13", "thirteen": "13",
     "chaudah": "14", "fourteen": "14",
-    "pandrah": "15", "fifteen": "15",
+    "pandrah": "15", "pandhra": "15", "fifteen": "15",
     "solah": "16", "sixteen": "16",
     "satrah": "17", "seventeen": "17",
     "atharah": "18", "eighteen": "18",
@@ -47,7 +47,7 @@ WORD_NUMBERS = {
     "pachees": "25", "pachis": "25",
     "tees": "30", "thirty": "30",
     "chalis": "40", "forty": "40",
-    "pachas": "50", "fifty": "50",
+    "pachas": "50", "pachaas": "50", "fifty": "50",
     "saath": "60", "sixty": "60",
     "sattar": "70", "seventy": "70",
     "assi": "80", "eighty": "80",
@@ -135,20 +135,20 @@ _SCALE_TIERS = [
     ),
     (
         re.compile(
-            rf"(\d+(?:\.\d+)?)\s*(?:हजारां|हजारा|हजार|हज़ार|હજાર|ஆயிரம்|వెయ్యి|వేయి|వేల|হাজার|ಸಾವಿರ|ആയിരം|hajar|hazar|thousands?|thousand)"
+            rf"(\d+(?:\.\d+)?)\s*(?:हजारां|हजारा|हजार|हज़ार|હજાર|ஆயிரம்|వెయ్యి|వేయి|వేల|হাজার|ಸಾವಿರ|ആയിരം|hajaar|hazaar|hajar|hazar|thousands?|thousand)"
             rf"(च्या|ची|चे|चा|ला|त|मध्ये|ों|ो|ના|ની|નું|માં)?(?![A-Za-z{_INDIC_BLOCK}])",
             re.I,
         ),
-        {"hajar", "hazar", "thousand", "हजार", "हज़ार", "હજાર", "ஆயிரம்", "వెయ్యి", "వేయి", "হাজার", "ಸಾವಿರ", "ആയിരം"},
+        {"hajaar", "hazaar", "hajar", "hazar", "thousand", "हजार", "हज़ार", "હજાર", "ஆயிரம்", "వెయ్యి", "వేయి", "হাজার", "ಸಾವಿರ", "ആയിരം"},
         1_000,
     ),
     (
         re.compile(
-            rf"(\d+(?:\.\d+)?)\s*(?:लाखां|लाखा|लाख|લાખ|லட்சம்|లక్ష|లక్షల|লক্ষ|লাখ|ಲಕ್ಷ|ലക്ഷം|lakhs?|lakh)"
+            rf"(\d+(?:\.\d+)?)\s*(?:लाखां|लाखा|लाख|લાખ|லட்சம்|లక్ష|లక్షల|লক্ষ|লাখ|ಲಕ್ಷ|ലക്ഷം|laakhs?|laakh|lakhs?|lakh)"
             rf"(च्या|ची|चे|चा|ला|त|मध्ये|ों|ो|ના|ની|નું|માં)?(?![A-Za-z{_INDIC_BLOCK}])",
             re.I,
         ),
-        {"lakh", "lakhs", "लाख", "લાખ", "லட்சம்", "లక్ష", "লক্ষ", "লাখ", "ಲಕ್ಷ", "ലക്ഷം"},
+        {"laakh", "laakhs", "lakh", "lakhs", "लाख", "લાખ", "லட்சம்", "లక్ష", "লক্ষ", "লাখ", "ಲಕ್ಷ", "ലക്ഷം"},
         100_000,
     ),
     (
@@ -240,7 +240,7 @@ def _normalize_spoken_numbers(text: str) -> str:
     text = re.sub(r"ताना[\s\-]*बाना", "tana bana", text)
     # Regional Hindi/Gujarati-accented "be" (= 2) when used directly before an Indian scale/unit.
     text = re.sub(
-        r"\bbe(?=\s+(?:sau|hajar|hazar|lakh|crore|karod|arab|million|billion|hafte|hafta|din|mahine|mahina|"
+        r"\bbe(?=\s+(?:sau|hajaar|hazaar|hajar|hazar|laakh|lakh|crore|karod|arab|million|billion|hafte|hafta|din|mahine|mahina|"
         r"pieces?|pcs?|sarees?|rupees?|rupaye|सौ|हजार|हज़ार|लाख|करोड़|पीस|हफ्ते|दिन|रुपये|रुपए|रूपये|रूपए)\b)",
         "2",
         text,

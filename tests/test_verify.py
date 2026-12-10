@@ -1,0 +1,120 @@
+import asyncio
+import re
+import sys
+import types
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+try:
+    import httpx  # noqa: F401
+except ImportError:
+    sys.modules["httpx"] = types.ModuleType("httpx")
+
+from app.engine import generate_b2b_draft  # noqa: E402
+from app.verify import extract_terms, verify_terms  # noqa: E402
+
+
+def _run(coro):
+    return asyncio.run(coro)
+
+
+class TestExtractTerms(unittest.TestCase):
+    def test_spoken_hindi_numbers_currency_and_lead_time(self):
+        terms = extract_terms("pachas piece pandrah dollar do hafte", "hi")
+        self.assertEqual(terms["quantity"], {"value": 50, "unit": "piece"})
+        self.assertEqual(terms["price"], {"value": 15, "currency": "USD"})
+        self.assertEqual(terms["currency"], "USD")
+        self.assertEqual(terms["lead_time_days"], 14)
+
+    def test_indian_digits_scales_and_trade_units(self):
+        dev = extract_terms("रेशम साड़ी ५० पीस १५ डॉलर २ हफ्ते", "hi")
+        self.assertEqual(dev["quantity"], {"value": 50, "unit": "piece"})
+        self.assertEqual(dev["price"], {"value": 15, "currency": "USD"})
+        self.assertEqual(dev["lead_time_days"], 14)
+
+        guj = extract_terms("બનારસી સાડી ૫૦ પીસ ૧૫ ડૉલર ૨ અઠવાડિયા", "gu")
+        self.assertEqual(guj["quantity"], {"value": 50, "unit": "piece"})
+        self.assertEqual(guj["price"], {"value": 15, "currency": "USD"})
+        self.assertEqual(guj["lead_time_days"], 14)
+
+        lakh_only = extract_terms("ek lakh", "hi")
+        self.assertIn(100000, lakh_only["numbers"])
+
+        lakh_rupees = extract_terms("ek lakh rupees 2 kodi 3 hazaar", "hi")
+        self.assertEqual(lakh_rupees["price"], {"value": 100000, "currency": "INR"})
+        self.assertEqual(lakh_rupees["quantity"], {"value": 40, "unit": "piece"})
+
+        eur_darjan = extract_terms("2 darjan silk scarf 25 euros 10 days", "hi")
+        self.assertEqual(eur_darjan["quantity"], {"value": 24, "unit": "piece"})
+        self.assertEqual(eur_darjan["price"], {"value": 25, "currency": "EUR"})
+        self.assertEqual(eur_darjan["lead_time_days"], 10)
+
+
+class TestVerifyTerms(unittest.TestCase):
+    def test_pachas_piece_pandrah_dollar_do_hafte_verified(self):
+        spoken = "pachas piece pandrah dollar do hafte"
+        res = _run(generate_b2b_draft(spoken, "hi"))
+        ver = verify_terms(spoken, res["english_draft"], res["local_readback"], "hi")
+        self.assertTrue(ver["verified"])
+        self.assertEqual(ver["mismatches"], [])
+        self.assertEqual(ver["matched_count"], 4)
+        self.assertEqual(ver["total_checks"], 4)
+        self.assertIn("4 of 4 terms match", ver["summary"])
+
+    def test_corrupted_quantity_in_draft_fails_verification(self):
+        spoken = "pachas piece pandrah dollar do hafte"
+        res = _run(generate_b2b_draft(spoken, "hi"))
+        corrupted_draft = res["english_draft"].replace("50 pieces", "15 pieces")
+        ver = verify_terms(spoken, corrupted_draft, res["local_readback"], "hi")
+        self.assertFalse(ver["verified"])
+        self.assertEqual(len(ver["mismatches"]), 1)
+        self.assertEqual(ver["mismatches"][0]["key"], "quantity")
+        self.assertIsNotNone(ver["spoken_warning"])
+        self.assertFalse(re.search(r"[A-Za-z]", ver["spoken_warning"]))
+
+    def test_rupee_vs_dollar_flip_fails_verification(self):
+        spoken = "pachas piece pandrah dollar do hafte"
+        res = _run(generate_b2b_draft(spoken, "hi"))
+        flipped_draft = res["english_draft"].replace("$", "₹")
+        ver = verify_terms(spoken, flipped_draft, res["local_readback"], "hi")
+        self.assertFalse(ver["verified"])
+        self.assertTrue(any(m["key"] == "currency" for m in ver["mismatches"]))
+
+    def test_four_primary_languages_pass_and_warn_without_latin(self):
+        inputs = {
+            "hi": "रेशम साड़ी पचास पीस पंद्रह डॉलर दो हफ्ते",
+            "mr": "बनारसी साडी पन्नास नग पंधरा डॉलर दोन आठवडे",
+            "hr": "सिल्क साड़ी पचास पीस पंद्रह डॉलर दो हफ्ते",
+            "gu": "બનારસી સાડી પચાસ પીસ પંદર ડૉલર બે અઠવાડિયા",
+        }
+        for lang, spoken in inputs.items():
+            res = _run(generate_b2b_draft(spoken, lang))
+            ver = verify_terms(spoken, res["english_draft"], res["local_readback"], lang)
+            self.assertTrue(ver["verified"], f"Verification failed for {lang}: {ver}")
+
+            corrupted = res["english_draft"].replace("$15", "$99")
+            bad = verify_terms(spoken, corrupted, res["local_readback"], lang)
+            self.assertFalse(bad["verified"], f"Corrupted price should fail for {lang}")
+            self.assertIsNotNone(bad["spoken_warning"])
+            self.assertFalse(
+                re.search(r"[A-Za-z]", bad["spoken_warning"]),
+                f"Latin letters leaked in {lang} mismatch warning: {bad['spoken_warning']}",
+            )
+
+    def test_unmentioned_lead_time_is_not_a_mismatch(self):
+        spoken = "pachas piece pandrah dollar"
+        res = _run(generate_b2b_draft(spoken, "hi"))
+        ver = verify_terms(spoken, res["english_draft"], res["local_readback"], "hi")
+        self.assertTrue(ver["verified"])
+        self.assertEqual(ver["total_checks"], 3)
+        self.assertEqual(ver["summary"], "3 of 3 terms match")
+        self.assertIsNotNone(res["confidence_warning"])
+        self.assertIn("lead time", res["confidence_warning"])
+
+
+if __name__ == "__main__":
+    unittest.main()

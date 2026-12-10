@@ -182,6 +182,7 @@ const state = {
   readbackLang: "hi",
   currentEntities: null,
   currentOrderTotal: null,
+  currentVerification: null,
   verifiedAt: null,
   activeHistoryId: null,
   historyItems: [],
@@ -232,6 +233,10 @@ const els = {
   heardText: document.getElementById("heardText"),
   draftCard: document.getElementById("draftCard"),
   warningBanner: document.getElementById("warningBanner"),
+  verificationBox: document.getElementById("verificationBox"),
+  verifyBadge: document.getElementById("verifyBadge"),
+  verifyDetails: document.getElementById("verifyDetails"),
+  verifyTableBody: document.getElementById("verifyTableBody"),
   englishDraft: document.getElementById("englishDraft"),
   glossaryBadge: document.getElementById("glossaryBadge"),
   orderTotalPill: document.getElementById("orderTotalPill"),
@@ -483,6 +488,7 @@ function startNewDealSession() {
   els.transcriptCard.classList.add("hidden");
   state.currentEntities = null;
   state.currentOrderTotal = null;
+  state.currentVerification = null;
   setPhase("IDLE", "Started a fresh buyer deal. Paste a buyer message or tap Speak.");
 }
 
@@ -572,6 +578,7 @@ function loadHistoryItem(item) {
   state.currentReadback = readback;
   state.readbackLang = lang;
   state.currentEntities = item.entities || null;
+  state.currentVerification = null;
   state.currentOrderTotal = item.entities && item.entities.formatted_total
     ? { formatted_total: item.entities.formatted_total, formatted_subtotal: item.entities.formatted_total, gst_percent: 0 }
     : null;
@@ -1046,6 +1053,11 @@ async function toggleVenueRecorder() {
 if (els.venueMicBtn) els.venueMicBtn.addEventListener("click", toggleVenueRecorder);
 
 function handleVoiceConfirmation(spoken) {
+  if (state.currentVerification && state.currentVerification.verified === false) {
+    state.editMode = false;
+    processTranscript(spoken);
+    return;
+  }
   const words = spoken.toLowerCase().split(/[\s,.!?।"'()]+/).filter(Boolean);
   if (words.some((w) => CONFIRM_WORDS.includes(w))) confirmDraft();
   else {
@@ -1123,6 +1135,7 @@ async function processTranscript(transcript) {
     state.readbackLang = data.lang || state.lang;
     state.currentEntities = data.entities;
     state.currentOrderTotal = data.order_total || null;
+    state.currentVerification = data.verification || null;
     state.verifiedAt = null;
 
     recordArtisanTurn({
@@ -1136,8 +1149,14 @@ async function processTranscript(transcript) {
     loadHistory();
     loadDeals();
 
-    setPhase("VERIFYING", "Reading back the details in your language for confirmation...");
-    speakLocal(readback);
+    if (data.verification && data.verification.verified === false) {
+      const warnSpeech = data.verification.spoken_warning || readback;
+      setPhase("IDLE", `✗ ${data.verification.summary || "Terms do not match — say it again."}`);
+      speakLocal(warnSpeech);
+    } else {
+      setPhase("VERIFYING", "Reading back the details in your language for confirmation...");
+      speakLocal(readback);
+    }
   } catch {
     setPhase("IDLE", "Error reaching backend. Check that server is running.");
   }
@@ -1152,10 +1171,49 @@ function getEnglishText() {
   return edited || state.currentEnglish;
 }
 
+function renderVerificationBox(verification) {
+  if (!els.verificationBox || !els.verifyBadge || !els.verifyTableBody) return;
+  if (!verification || !Array.isArray(verification.checks) || verification.checks.length === 0) {
+    els.verificationBox.classList.add("hidden");
+    els.verificationBox.classList.remove("is-ok", "is-fail");
+    if (els.confirmBtn) els.confirmBtn.disabled = false;
+    return;
+  }
+
+  const ok = verification.verified !== false;
+  els.verificationBox.classList.remove("hidden", "is-ok", "is-fail");
+  els.verificationBox.classList.add(ok ? "is-ok" : "is-fail");
+  els.verifyBadge.textContent = ok
+    ? `✓ ${verification.matched_count} of ${verification.total_checks} terms match`
+    : `✗ ${verification.summary || "Terms do not match — say it again"}`;
+
+  if (els.verifyDetails) {
+    els.verifyDetails.open = !ok;
+  }
+
+  els.verifyTableBody.innerHTML = "";
+  verification.checks.forEach((chk) => {
+    const tr = document.createElement("tr");
+    if (!chk.match) tr.className = "verify-row-fail";
+    [chk.label, chk.spoken, chk.draft, chk.readback, chk.match ? "✓" : "✗"].forEach((val) => {
+      const td = document.createElement("td");
+      td.textContent = val == null ? "—" : String(val);
+      tr.appendChild(td);
+    });
+    els.verifyTableBody.appendChild(tr);
+  });
+
+  if (els.confirmBtn) {
+    els.confirmBtn.disabled = !ok;
+  }
+}
+
 function renderDraft(data) {
   els.draftCard.classList.remove("hidden");
   els.verifyGate.classList.remove("hidden");
   els.sendActions.classList.add("hidden");
+
+  renderVerificationBox(data.verification || null);
 
   if (data.confidence_warning) {
     els.warningBanner.textContent = `⚠️ ${data.confidence_warning}`;
@@ -1196,6 +1254,13 @@ function renderDraft(data) {
 }
 
 async function confirmDraft() {
+  if (state.currentVerification && state.currentVerification.verified === false) {
+    setPhase("IDLE", `✗ ${state.currentVerification.summary || "Terms do not match — say it again."}`);
+    if (state.currentVerification.spoken_warning) {
+      speakLocal(state.currentVerification.spoken_warning);
+    }
+    return;
+  }
   if (state.currentDraftId) {
     await fetch("/api/confirm", {
       method: "POST",
@@ -1549,6 +1614,7 @@ els.newOrderBtn.addEventListener("click", () => {
   state.editMode = false;
   state.currentEntities = null;
   state.currentOrderTotal = null;
+  state.currentVerification = null;
   setBuyerContext(null);
   els.draftCard.classList.add("hidden");
   els.transcriptCard.classList.add("hidden");

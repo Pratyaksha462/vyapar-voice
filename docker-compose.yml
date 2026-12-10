@@ -6,6 +6,8 @@ services:
       - "8000:8000"
     environment:
       # Optional: leave blank to run the built-in Zero-Key Local Engine
+      - WISPR_FLOW_API_KEY=${WISPR_FLOW_API_KEY:-}
+      - WISPR_FLOW_BASE=${WISPR_FLOW_BASE:-}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - DEMO_MODE=${DEMO_MODE:-false}
     volumes:

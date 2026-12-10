@@ -33,6 +33,7 @@ from app.engine import (
     transcribe_audio_bytes,
     translate_buyer_message,
 )
+from app.flow import generate_client_token, get_trade_glossary_terms, is_flow_configured
 from app.languages import VOICE_MAP
 from app.pricing import evaluate_price_sanity
 from app.verify import extract_terms, verify_terms
@@ -251,6 +252,7 @@ class TTSRequest(BaseModel):
 RATE_LIMITS: Dict[str, Tuple[int, int]] = {
     "tts": (int(os.getenv("RATE_LIMIT_TTS", "120")), 60),
     "llm": (int(os.getenv("RATE_LIMIT_LLM", "100")), 60),
+    "flow_token": (int(os.getenv("RATE_LIMIT_FLOW_TOKEN", "20")), 60),
     "general": (int(os.getenv("RATE_LIMIT_GENERAL", "240")), 60),
 }
 _rate_buckets: Dict[Tuple[str, str], Deque[float]] = defaultdict(deque)
@@ -463,6 +465,22 @@ async def transcribe_audio(req: TranscribeRequest, request: Request) -> Dict[str
     return await transcribe_audio_bytes(audio_bytes, mime_type=req.mime_type, lang=req.lang)
 
 
+@app.post("/api/flow/token")
+async def create_flow_token(
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
+    _enforce_rate_limit(request, "flow_token")
+    device_id = _clean_device_id(x_device_id)
+    return await generate_client_token(client_id=device_id or None)
+
+
+@app.get("/api/glossary")
+def get_glossary(request: Request) -> Dict[str, Any]:
+    _enforce_rate_limit(request, "general")
+    return get_trade_glossary_terms()
+
+
 @app.get("/api/health")
 def get_health() -> Dict[str, Any]:
     has_key = bool((os.getenv("OPENAI_API_KEY") or os.getenv("LLM_API_KEY") or "").strip())
@@ -472,6 +490,7 @@ def get_health() -> Dict[str, Any]:
         "tts_available": edge_tts is not None,
         "version": app.version,
         "demo_mode": _is_demo_mode(),
+        "flow": {"configured": is_flow_configured()},
     }
 
 

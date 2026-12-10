@@ -318,6 +318,32 @@ class TestAPIPrivacyAndRateLimiting(unittest.TestCase):
             else:
                 os.environ["DEMO_MODE"] = old_demo
 
+    def test_flow_token_glossary_health_and_rate_limit(self):
+        health = self.client.get("/api/health").json()
+        self.assertIn("flow", health)
+        self.assertFalse(health["flow"]["configured"])
+
+        glossary = self.client.get("/api/glossary")
+        self.assertEqual(glossary.status_code, 200)
+        terms = [t.lower() for t in glossary.json()["terms"]]
+        for w in ("kodi", "darjan", "zari", "tana bana"):
+            self.assertIn(w, terms)
+
+        old_limit = main_mod.RATE_LIMITS["flow_token"]
+        main_mod.RATE_LIMITS["flow_token"] = (2, 60)
+        main_mod._rate_buckets.clear()
+        try:
+            r1 = self.client.post("/api/flow/token", headers={"X-Device-Id": "flow-dev"})
+            r2 = self.client.post("/api/flow/token", headers={"X-Device-Id": "flow-dev"})
+            r3 = self.client.post("/api/flow/token", headers={"X-Device-Id": "flow-dev"})
+            self.assertEqual(r1.status_code, 200)
+            self.assertEqual(r1.json(), {"available": False})
+            self.assertEqual(r2.status_code, 200)
+            self.assertEqual(r3.status_code, 429)
+        finally:
+            main_mod.RATE_LIMITS["flow_token"] = old_limit
+            main_mod._rate_buckets.clear()
+
 
 if __name__ == "__main__":
     unittest.main()

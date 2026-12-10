@@ -949,6 +949,9 @@ function setSpeechEngine(engine) {
     });
   }
   updateEngineBadgePreview();
+  if (normalized === "flow" && state.flowConfigured === false) {
+    showSpeechToast("Flow API key not set — using Browser mic or switch to 'Speak with Wispr Flow (app)'.");
+  }
 }
 
 function buildFlowContext() {

@@ -16,10 +16,85 @@
   }
 })(typeof self !== "undefined" ? self : this, function () {
   const TARGET_SAMPLE_RATE = 16000;
-  const CHUNK_SAMPLES = 8000; // 0.5s equal-duration chunks at 16 kHz
+  const CHUNK_SAMPLES = 8000; // 0.5s equal-duration chunks at 16 kHz (tunable: 8000 or 16000)
   const PACKET_DURATION_SECS = CHUNK_SAMPLES / TARGET_SAMPLE_RATE; // 0.5
   const AUTH_TIMEOUT_MS = 2000;
   const COMMIT_TIMEOUT_MS = 6000;
+
+  function _readRuntimeNumber(searchParams, ls, paramNames, lsKey, fallback) {
+    if (searchParams) {
+      for (const p of paramNames) {
+        if (searchParams.has(p)) {
+          const n = Number(searchParams.get(p));
+          if (Number.isFinite(n) && n > 0) return n;
+        }
+      }
+    }
+    if (ls) {
+      try {
+        const raw = ls.getItem(lsKey);
+        if (raw != null && raw !== "") {
+          const n = Number(raw);
+          if (Number.isFinite(n) && n > 0) return n;
+        }
+      } catch {}
+    }
+    return fallback;
+  }
+
+  function resolveConfig(overrides = {}) {
+    let sp = null;
+    let ls = null;
+    if (overrides.search != null) {
+      try { sp = new URLSearchParams(overrides.search); } catch {}
+    } else if (typeof window !== "undefined" && window.location && window.location.search) {
+      try { sp = new URLSearchParams(window.location.search); } catch {}
+    }
+    if (overrides.storage) {
+      ls = overrides.storage;
+    } else if (typeof localStorage !== "undefined") {
+      ls = localStorage;
+    }
+
+    const rawChunk =
+      overrides.chunkSamples != null
+        ? Number(overrides.chunkSamples)
+        : _readRuntimeNumber(sp, ls, ["flow_chunk", "flow_chunk_samples"], "vyaparFlowChunkSamples", CHUNK_SAMPLES);
+    const chunkSamples = rawChunk === 16000 ? 16000 : CHUNK_SAMPLES;
+
+    const rawAuth =
+      overrides.authTimeoutMs != null
+        ? Number(overrides.authTimeoutMs)
+        : _readRuntimeNumber(sp, ls, ["flow_auth_timeout_ms", "flow_auth_timeout"], "vyaparFlowAuthTimeoutMs", AUTH_TIMEOUT_MS);
+    const authTimeoutMs = Math.max(200, Math.min(30000, Number.isFinite(rawAuth) ? rawAuth : AUTH_TIMEOUT_MS));
+
+    const rawCommit =
+      overrides.commitTimeoutMs != null
+        ? Number(overrides.commitTimeoutMs)
+        : _readRuntimeNumber(sp, ls, ["flow_commit_timeout_ms", "flow_commit_timeout"], "vyaparFlowCommitTimeoutMs", COMMIT_TIMEOUT_MS);
+    const commitTimeoutMs = Math.max(500, Math.min(60000, Number.isFinite(rawCommit) ? rawCommit : COMMIT_TIMEOUT_MS));
+
+    return {
+      chunkSamples,
+      packetDurationSecs: chunkSamples / TARGET_SAMPLE_RATE,
+      authTimeoutMs,
+      commitTimeoutMs,
+    };
+  }
+
+  function redactFrameForLog(frame) {
+    if (!frame || typeof frame !== "object") return frame;
+    const copy = JSON.parse(JSON.stringify(frame));
+    if (typeof copy.access_token === "string" && copy.access_token) {
+      copy.access_token = "[REDACTED]";
+    }
+    if (copy.audio_packets && Array.isArray(copy.audio_packets.packets)) {
+      copy.audio_packets.packets = copy.audio_packets.packets.map(
+        (p) => `<base64 wav (${typeof p === "string" ? p.length : 0} chars)>`
+      );
+    }
+    return copy;
+  }
 
   const ISO_LANG_MAP = {
     hi: "hi",
@@ -148,6 +223,18 @@
         deps.AudioContextCtor ||
         (typeof window !== "undefined" ? window.AudioContext || window.webkitAudioContext : null);
 
+      const cfg = resolveConfig({
+        chunkSamples: deps.chunkSamples,
+        authTimeoutMs: deps.authTimeoutMs,
+        commitTimeoutMs: deps.commitTimeoutMs,
+        search: deps.search,
+        storage: deps.storage,
+      });
+      this.chunkSamples = cfg.chunkSamples;
+      this.packetDurationSecs = cfg.packetDurationSecs;
+      this.authTimeoutMs = cfg.authTimeoutMs;
+      this.commitTimeoutMs = cfg.commitTimeoutMs;
+
       this.ws = null;
       this.stream = null;
       this.audioCtx = null;
@@ -167,6 +254,17 @@
       this._resolveStop = null;
       this._rejectStop = null;
       this._glossaryCache = null;
+      this._onProtocolLog = typeof deps.onProtocolLog === "function" ? deps.onProtocolLog : null;
+    }
+
+    _logProtocol(dir, frame) {
+      if (typeof this._onProtocolLog === "function") {
+        this._onProtocolLog({
+          dir,
+          ts: new Date().toISOString(),
+          frame: redactFrameForLog(frame),
+        });
+      }
     }
 
     async _getGlossary() {
@@ -215,32 +313,32 @@
 
     _sendEqualChunk(samplesFloat32) {
       if (!this.ws || this.ws.readyState !== 1 || !this.authenticated) return;
-      const fixed = new Float32Array(CHUNK_SAMPLES);
-      fixed.set(samplesFloat32.subarray(0, Math.min(samplesFloat32.length, CHUNK_SAMPLES)));
+      const fixed = new Float32Array(this.chunkSamples);
+      fixed.set(samplesFloat32.subarray(0, Math.min(samplesFloat32.length, this.chunkSamples)));
       const int16 = floatToInt16(fixed);
       const volume = calculateVolume(fixed);
       const b64 = encodeWavPacketBase64(int16, TARGET_SAMPLE_RATE);
 
-      this.ws.send(
-        JSON.stringify({
-          type: "append",
-          position: this.position,
-          audio_packets: {
-            packets: [b64],
-            volumes: [Number(volume.toFixed(6))],
-            packet_duration: PACKET_DURATION_SECS,
-            audio_encoding: "wav",
-            byte_encoding: "base64",
-          },
-        })
-      );
+      const frame = {
+        type: "append",
+        position: this.position,
+        audio_packets: {
+          packets: [b64],
+          volumes: [Number(volume.toFixed(6))],
+          packet_duration: this.packetDurationSecs,
+          audio_encoding: "wav",
+          byte_encoding: "base64",
+        },
+      };
+      this.ws.send(JSON.stringify(frame));
+      this._logProtocol("send", frame);
       this.position += 1;
       this.chunkCount += 1;
     }
 
     _flushFullChunks() {
-      while (this.sampleBuffer.length >= CHUNK_SAMPLES) {
-        const slice = new Float32Array(this.sampleBuffer.splice(0, CHUNK_SAMPLES));
+      while (this.sampleBuffer.length >= this.chunkSamples) {
+        const slice = new Float32Array(this.sampleBuffer.splice(0, this.chunkSamples));
         this._sendEqualChunk(slice);
       }
     }
@@ -256,10 +354,11 @@
       }
     }
 
-    async start({ lang = "hi", context = {}, deviceId = "", onPartial, onFinal, onError, onLevel, onState } = {}) {
+    async start({ lang = "hi", context = {}, deviceId = "", flowCode = "", onPartial, onFinal, onError, onLevel, onState, onProtocolLog } = {}) {
       if (!this._fetch || !this._WebSocket) {
         throw new Error("Browser WebSocket or fetch unavailable");
       }
+      if (typeof onProtocolLog === "function") this._onProtocolLog = onProtocolLog;
       this.aborted = false;
       this.authenticated = false;
       this.committed = false;
@@ -272,18 +371,28 @@
       this._onError = onError;
       this._onState = onState;
 
+      let effectiveCode = (flowCode || "").trim();
+      if (!effectiveCode && typeof localStorage !== "undefined") {
+        try { effectiveCode = (localStorage.getItem("vyaparFlowAccessCode") || "").trim(); } catch {}
+      }
+      const headers = {};
+      if (deviceId) headers["X-Device-Id"] = deviceId;
+      if (effectiveCode) headers["X-Flow-Code"] = effectiveCode;
+
       this._emitState(onState, "fetching_token");
       const tokRes = await this._fetch("/api/flow/token", {
         method: "POST",
-        headers: deviceId ? { "X-Device-Id": deviceId } : {},
+        headers,
       });
       if (!tokRes.ok) {
-        throw new Error(`Token request failed (${tokRes.status})`);
+        const err = new Error(`Token request failed (${tokRes.status})`);
+        err.code = tokRes.status === 403 ? "flow_access_code_invalid" : "flow_unavailable";
+        throw err;
       }
       const tokData = await tokRes.json();
       if (!tokData || !tokData.available || !tokData.access_token) {
         const err = new Error(tokData && tokData.reason ? tokData.reason : "flow_unavailable");
-        err.code = "flow_unavailable";
+        err.code = (tokData && tokData.reason) || "flow_unavailable";
         throw err;
       }
 
@@ -321,12 +430,12 @@
 
         this.authTimer = setTimeout(() => {
           if (!this.authenticated && !this.aborted) {
-            const err = new Error("Wispr Flow auth timeout (2s)");
+            const err = new Error(`Wispr Flow auth timeout (${this.authTimeoutMs}ms)`);
             err.code = "flow_auth_timeout";
             this.abort();
             rejectAuth(err);
           }
-        }, AUTH_TIMEOUT_MS);
+        }, this.authTimeoutMs);
 
         ws.onopen = () => {
           this._emitState(onState, "authenticating");
@@ -334,27 +443,27 @@
             context.conversation && Array.isArray(context.conversation.messages) && context.conversation.messages.length
               ? context.conversation
               : null;
-          ws.send(
-            JSON.stringify({
-              type: "auth",
-              access_token: tokData.access_token,
-              language: buildLanguageList(lang),
-              context: {
-                app: context.app || { name: "Vyapar-Voice", type: "other" },
-                dictionary_context: glossary,
-                user_identifier: userIdentifier,
-                textbox_contents: context.textbox_contents || {
-                  before_text: "",
-                  selected_text: "",
-                  after_text: "",
-                },
-                screenshot: null,
-                content_text: null,
-                content_html: null,
-                conversation,
+          const authFrame = {
+            type: "auth",
+            access_token: tokData.access_token,
+            language: buildLanguageList(lang),
+            context: {
+              app: context.app || { name: "Vyapar-Voice", type: "other" },
+              dictionary_context: glossary,
+              user_identifier: userIdentifier,
+              textbox_contents: context.textbox_contents || {
+                before_text: "",
+                selected_text: "",
+                after_text: "",
               },
-            })
-          );
+              screenshot: null,
+              content_text: null,
+              content_html: null,
+              conversation,
+            },
+          };
+          ws.send(JSON.stringify(authFrame));
+          this._logProtocol("send", authFrame);
         };
 
         ws.onmessage = (event) => {
@@ -365,6 +474,7 @@
           } catch {
             return;
           }
+          this._logProtocol("recv", msg);
 
           if (msg.status === "auth") {
             this.authenticated = true;
@@ -477,7 +587,9 @@
         }
         this.commitStartedAt = Date.now();
         this._emitState(this._onState, "committed");
-        this.ws.send(JSON.stringify({ type: "commit", total_packets: this.position }));
+        const commitFrame = { type: "commit", total_packets: this.position };
+        this.ws.send(JSON.stringify(commitFrame));
+        this._logProtocol("send", commitFrame);
       } else {
         throw new Error("Wispr Flow WebSocket not connected");
       }
@@ -486,11 +598,11 @@
         this._resolveStop = resolve;
         this._rejectStop = reject;
         this.commitTimer = setTimeout(() => {
-          const err = new Error("Wispr Flow commit timeout (6s)");
+          const err = new Error(`Wispr Flow commit timeout (${this.commitTimeoutMs}ms)`);
           err.code = "flow_commit_timeout";
           this.abort();
           reject(err);
-        }, COMMIT_TIMEOUT_MS);
+        }, this.commitTimeoutMs);
       });
     }
 
@@ -512,6 +624,8 @@
   FlowASR.PACKET_DURATION_SECS = PACKET_DURATION_SECS;
   FlowASR.AUTH_TIMEOUT_MS = AUTH_TIMEOUT_MS;
   FlowASR.COMMIT_TIMEOUT_MS = COMMIT_TIMEOUT_MS;
+  FlowASR.resolveConfig = resolveConfig;
+  FlowASR.redactFrameForLog = redactFrameForLog;
   FlowASR.buildLanguageList = buildLanguageList;
   FlowASR.resampleTo16kMono = resampleTo16kMono;
   FlowASR.floatToInt16 = floatToInt16;

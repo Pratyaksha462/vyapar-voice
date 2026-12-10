@@ -182,6 +182,30 @@ async function runTests() {
   });
   await assert.rejects(() => unavailAsr.start({ lang: "hi" }), /flow_unavailable/);
 
+  // 4. Tunable URL params (?flow_chunk=16000) + redacted protocol log
+  FakeFlowWebSocket.instances = [];
+  const logs = [];
+  const tunedAsr = new FlowASR({
+    fetchFn: fakeFetch,
+    WebSocketCtor: FakeFlowWebSocket,
+    search: "?flow_chunk=16000&flow_auth_timeout=3500&flow_commit_timeout=8500",
+    onProtocolLog: (entry) => logs.push(entry),
+  });
+  assert.strictEqual(tunedAsr.chunkSamples, 16000);
+  assert.strictEqual(tunedAsr.packetDurationSecs, 1.0);
+  assert.strictEqual(tunedAsr.authTimeoutMs, 3500);
+  assert.strictEqual(tunedAsr.commitTimeoutMs, 8500);
+
+  await tunedAsr.start({ lang: "hi", deviceId: "tuned-dev" });
+  tunedAsr._handleAudioFrame(new Float32Array(16000).fill(0.15), 16000);
+  const tunedRes = await tunedAsr.stop();
+  assert.strictEqual(tunedRes.chunksSent, 1);
+
+  const authLog = logs.find((l) => l.dir === "send" && l.frame.type === "auth");
+  assert.ok(authLog);
+  assert.strictEqual(authLog.frame.access_token, "[REDACTED]");
+  assert.ok(!JSON.stringify(logs).includes("jwt-fake-123"));
+
   console.log("test_flow_asr.js: all protocol assertions passed");
 }
 

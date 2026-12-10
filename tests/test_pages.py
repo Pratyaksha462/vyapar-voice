@@ -85,12 +85,15 @@ class TestStaticPagesAndModes(unittest.TestCase):
         flow_html = (STATIC_DIR / "flow-test.html").read_text(encoding="utf-8")
         for needle in (
             "/api/flow/token",
+            "Flow API: key not set (using browser/Flow app)",
+            "flow_chunk=16000",
             "Token Status",
             "WebSocket State",
             "Chunk Count",
             "Detected Language",
             "Partial Transcript",
             "Final Transcript",
+            "Copy Log",
             "flow_asr.js",
         ):
             self.assertIn(needle, flow_html)
@@ -100,6 +103,11 @@ class TestStaticPagesAndModes(unittest.TestCase):
         self.assertIn("client_ws", doc)
         self.assertIn("16 kHz", doc)
         self.assertIn("Privacy", doc)
+
+        day_doc = (DOCS_DIR / "FLOW_KEY_DAY_OF.md").read_text(encoding="utf-8")
+        self.assertIn("WISPR_FLOW_API_KEY", day_doc)
+        self.assertIn("/flow-test", day_doc)
+        self.assertIn("flow_chunk=16000", day_doc)
 
     def test_phone_usability_and_docs(self):
         css = (STATIC_DIR / "styles.css").read_text(encoding="utf-8")

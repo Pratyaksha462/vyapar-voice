@@ -47,12 +47,21 @@
 - **Files touched:** `app/main.py`, `docker-compose.yml`, `Makefile`, `.github/workflows/tests.yml`, `README.md`, `static/app.js`, `static/index.html`, `static/styles.css`, `static/sw.js`, `tests/test_api.py`, `tests/test_pages.py`.
 - **New endpoints:** `GET /api/health`.
 
-### F1–F5 — Wispr Flow Primary Speech Engine (`bf66fee`, `67dc3eb`, `2a3930b`, HEAD)
+### F1–F5 — Wispr Flow Primary Speech Engine (`bf66fee`, `67dc3eb`, `2a3930b`, `578c524`)
 - **F1 (Token broker & glossary):** Added `app/flow.py` (`WISPR_FLOW_API_KEY`, `WISPR_FLOW_BASE`), `POST /api/flow/token` (20/min per-IP rate limit, 3s timeout, org key never exposed or logged), `GET /api/glossary`, `flow: {configured}` on `/api/health`, `.env.example`, and `docker-compose.yml` pass-through. Tested with mocked `httpx` transport in `tests/test_flow.py`.
-- **F2 & F4 (Browser `FlowASR` & Desktop Dictation):** Added `static/flow_asr.js` (16 kHz mono int16 WAV resampling, equal-duration 0.5s chunks with zero-padded tail, `volumes` array, official `auth`/`append`/`commit` over `client_ws`, 2s auth / 6s commit timeouts, ISO 639-1 language list + glossary/buyer `context`), integrated **Auto | Wispr Flow | Browser** selector (`vyaparSpeechEngine`), telemetry chips (engine badge, `detected_language`, ms latency), silent fallback toast, half-duplex lock, `sw.js` `vyapar-voice-shell-v14`, and renamed desktop dictation mode to **Dictate with the Wispr Flow app** (no API involved).
-- **F3 (A/B Noise Benchmark):** Extended `/noise-test` (`static/noise-test.html`) to run Flow WebSocket streaming and Browser Web Speech in parallel per utterance across 20 prompts and `quiet`/`medium`/`loud` levels, scoring `"Numbers correct: Flow X/20 vs Browser Y/20"` with dual-engine CSV export.
-- **F5 (Debug Page, Docs & Offline Protocol Tests):** Added `GET /flow-test` (`static/flow-test.html`), `docs/WISPR_FLOW.md`, `tests/test_flow_asr.js` (fake Flow WebSocket + token endpoint), and updated `README.md` / `CHANGES.md` (50 tests total).
-- **New endpoints & fields:** `POST /api/flow/token`, `GET /api/glossary`, `GET /flow-test`, `GET /api/health -> flow.configured`.
+- **F2 & F4 (Browser `FlowASR` & Desktop Dictation):** Added `static/flow_asr.js` (16 kHz mono int16 WAV resampling, equal-duration chunks with zero-padded tail, `volumes` array, official `auth`/`append`/`commit` over `client_ws`, 2s auth / 6s commit timeouts, ISO 639-1 language list + glossary/buyer `context`), integrated **Auto | Wispr Flow | Browser** selector (`vyaparSpeechEngine`), telemetry chips (engine badge, `detected_language`, ms latency), silent fallback toast, half-duplex lock, and desktop dictation mode.
+- **F3 & F5 (Noise Test & Debug Console):** Added `GET /flow-test` (`static/flow-test.html`), `docs/WISPR_FLOW.md`, and `tests/test_flow_asr.js`.
+
+### G1–G8 — Zero-Key Hero Flow App, Phone UX, Guardrails & Demo Kit (`feat/wispr-flow-engine`)
+- **G1 (Hero Mode & Formatted Flow Output Parser):** Made **Speak with Wispr Flow (app)** the default hero mode (`localStorage` persisted, auto-focused large textarea, `lang` tracked per language, `autocapitalize="off"`, `autocorrect="off"`, hint `"Open Wispr Flow, set language to Hindi or Hinglish, click here, press your Flow shortcut"`). Hardened `app/engine.py` and `app/verify.py` for Flow-formatted text (`"We can do 50 pieces..."`, `"₹3,500"`, `"50 pcs @ 15 USD"`, Hinglish/Marathi/Gujarati punctuation & prefixes).
+- **G2 (Mobile `390×844` Keyboard Usability):** Enforced `>=16px` (`18px` textarea) to stop mobile zoom, `visualViewport`-aware scroll-into-view above soft keyboard, and added `docs/PHONE_FLOW.md`.
+- **G3 (`/noise-test` Without API):** Updated `/noise-test` to compare **(A) Browser mic live** vs **(B) Flow app dictation** (`Numbers correct: Browser X/20 vs Flow app Y/20` per level + CSV export) with **(C) Flow API** cleanly displaying `"not run – no key"` when unconfigured.
+- **G4 (Venue Switch-On Kit):** Made Flow chunk size (`8000` / `16000`) & auth/commit timeouts tunable via URL params (`?flow_chunk=16000`) and `localStorage`, added live redacted frame log + **Copy Log** and friendly `"Flow API: key not set (using browser/Flow app)"` status on `/flow-test`, and created `docs/FLOW_KEY_DAY_OF.md`.
+- **G5 (Token Abuse Guard):** Reduced Flow client token lifetime to `300s`, added `FLOW_TOKEN_DAILY_CAP` (default `200`/UTC day -> `{"available": false, "reason": "cap"}`) and constant-time `FLOW_ACCESS_CODE` (`X-Flow-Code` -> `403` when invalid/missing), plus `/api/health -> flow.access_code_required`.
+- **G6 (Honest Quote Wording):** Quantity labels no longer say `"Minimum Order Quantity (MOQ)"` unless the artisan spoke MOQ/minimum; supply statements use `"We can supply X pieces at Y per piece, delivery in Z."` while keeping highlights, totals, and 3-way verification identical across `hi/mr/hr/gu`.
+- **G7 (Language Honesty):** Primary selector shows only `hi`, `mr`, `hr`, `gu`; moved `ta`, `te`, `bn`, `kn`, `ml` under collapsible **More languages (beta)** with *"templates pending native review"*.
+- **G8 (Demo Kit & SW Bump):** Added `docs/DEMO_SCRIPT.md` and `docs/BACKUP_PLAN.md`, bumped `sw.js` to `vyapar-voice-shell-v15`, and verified all `59` tests (`50` host passed, `9` `TestClient` skipped outside Docker) + `tests/test_flow_asr.js`.
+- **New endpoints & fields:** `POST /api/flow/token`, `GET /api/glossary`, `GET /flow-test`, `GET /api/health -> flow.{configured, access_code_required}`.
 
 ---
 
@@ -81,25 +90,26 @@ All new strings below are strictly native script (zero Latin letters) and should
 
 ## Known Limitations
 
-- **Wispr Flow mode** requires `WISPR_FLOW_API_KEY` on the server; when unset or unreachable, **Auto** silently falls back to the browser's Web Speech API (`SpeechRecognition` / `webkitSpeechRecognition`).
-- **Dictate with the Wispr Flow app** mode uses OS/desktop dictation into a focused textarea (no Wispr Flow API involved).
-- Offline mode serves cached app shells via `sw.js` (`vyapar-voice-shell-v14`) and falls back from `edge-tts` to browser `speechSynthesis` when disconnected.
-- Host Python without `fastapi` installed skips the 8 `TestClient` tests in `tests/test_api.py` (all 50 tests run and pass inside Docker and in CI).
+- **Speak with Wispr Flow (app)** mode uses OS/mobile Wispr Flow keyboard/hotkey dictation into the textarea (no Wispr Flow API involved).
+- **Wispr Flow API streaming** (`Auto` / `Wispr Flow`) requires `WISPR_FLOW_API_KEY` on the server (`300s` client JWT, `FLOW_TOKEN_DAILY_CAP` default `200`/UTC day, optional `FLOW_ACCESS_CODE`); when unset or unreachable, it silently falls back to the browser's Web Speech API.
+- Offline mode serves cached app shells via `sw.js` (`vyapar-voice-shell-v15`) and falls back from `edge-tts` to browser `speechSynthesis` when disconnected.
+- Host Python without `fastapi` installed skips the 9 `TestClient` tests in `tests/test_api.py` (`50` host unittest cases pass, including `tests/test_flow_asr.js`; all `59` run and pass inside Docker and in CI).
 
 ---
 
 ## Run Tests & Boot Docker
 
 ```bash
-# Run host unittest suite
+# Run host unittest suite + standalone Node protocol suite
 python3 -m unittest discover -s tests -v
+node tests/test_flow_asr.js
 
 # Boot local Docker stack in zero-key demo mode
 DEMO_MODE=true docker compose up --build
 # or:
 make demo
 
-# Run full 50-test suite (including FastAPI endpoints) inside Docker
+# Run full 59-test suite (including FastAPI endpoints) inside Docker
 docker build -t vyapar-voice:test .
 docker run --rm -v "$(pwd)/tests:/app/tests" vyapar-voice:test python3 -m unittest discover -s tests -v
 ```

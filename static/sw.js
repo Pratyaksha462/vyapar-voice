@@ -1,15 +1,15 @@
 // Minimal service worker: makes the app installable and keeps the shell
 // available offline. Network-first, so a fresh deploy is never masked by a
 // stale cache. API calls (including /api/tts audio) are never cached.
-const CACHE = "vyapar-voice-shell-v14";
+const CACHE = "vyapar-voice-shell-v15";
 const SHELL = [
   "/",
   "/demo",
   "/noise-test",
   "/flow-test",
-  "/static/styles.css?v=14",
-  "/static/flow_asr.js?v=14",
-  "/static/app.js?v=14",
+  "/static/styles.css?v=15",
+  "/static/flow_asr.js?v=15",
+  "/static/app.js?v=15",
   "/static/noise_prompts.json",
   "/static/manifest.json",
   "/static/icons/icon-192.png",

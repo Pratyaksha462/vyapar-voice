@@ -132,6 +132,15 @@ class TestStaticPagesAndModes(unittest.TestCase):
         for beta_code in ("ta", "te", "bn", "kn", "ml"):
             self.assertIn(f'data-lang="{beta_code}"', html)
 
+    def test_demo_kit_docs_present(self):
+        demo_doc = (DOCS_DIR / "DEMO_SCRIPT.md").read_text(encoding="utf-8")
+        backup_doc = (DOCS_DIR / "BACKUP_PLAN.md").read_text(encoding="utf-8")
+        self.assertIn("Speak with Wispr Flow (app)", demo_doc)
+        self.assertIn("/noise-test", demo_doc)
+        self.assertIn("/order/", demo_doc)
+        self.assertIn("make demo", backup_doc)
+        self.assertIn("speechSynthesis", backup_doc)
+
 
 if __name__ == "__main__":
     unittest.main()

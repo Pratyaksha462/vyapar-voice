@@ -52,8 +52,8 @@
     }
     if (overrides.storage) {
       ls = overrides.storage;
-    } else if (typeof localStorage !== "undefined") {
-      ls = localStorage;
+    } else if (typeof window !== "undefined" && typeof window.localStorage !== "undefined") {
+      ls = window.localStorage;
     }
 
     const rawChunk =
@@ -372,8 +372,8 @@
       this._onState = onState;
 
       let effectiveCode = (flowCode || "").trim();
-      if (!effectiveCode && typeof localStorage !== "undefined") {
-        try { effectiveCode = (localStorage.getItem("vyaparFlowAccessCode") || "").trim(); } catch {}
+      if (!effectiveCode && typeof window !== "undefined" && typeof window.localStorage !== "undefined") {
+        try { effectiveCode = (window.localStorage.getItem("vyaparFlowAccessCode") || "").trim(); } catch {}
       }
       const headers = {};
       if (deviceId) headers["X-Device-Id"] = deviceId;

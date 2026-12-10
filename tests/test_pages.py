@@ -67,10 +67,15 @@ class TestStaticPagesAndModes(unittest.TestCase):
             self.assertTrue(ver["verified"], f"Verification failed on #{item['id']}")
 
         harness = (STATIC_DIR / "noise-test.html").read_text(encoding="utf-8")
-        self.assertIn("Numbers correct: Flow", harness)
-        self.assertIn("vs Browser", harness)
-        self.assertIn("flow_transcript", harness)
+        self.assertIn("Numbers correct: Browser", harness)
+        self.assertIn("vs Flow app", harness)
+        self.assertIn("not run – no key", harness)
+        self.assertIn("(A) Browser mic live", harness)
+        self.assertIn("(B) Flow app dictation", harness)
+        self.assertIn("(C) Flow API", harness)
         self.assertIn("browser_transcript", harness)
+        self.assertIn("flow_app_transcript", harness)
+        self.assertIn("flow_api_status", harness)
         self.assertIn("Download CSV", harness)
         self.assertIn("/static/noise_prompts.json", harness)
         if DOCS_DIR.is_dir():

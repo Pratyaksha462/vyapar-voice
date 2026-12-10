@@ -1419,7 +1419,7 @@ function handleVoiceConfirmation(spoken) {
       acknowledgeUnusualPrice();
       return;
     }
-    confirmDraft();
+    confirmDraft(spoken);
   } else {
     state.editMode = true;
     processTranscript(spoken);
@@ -1740,7 +1740,15 @@ function renderDraft(data) {
   }
 }
 
-async function confirmDraft() {
+function _currentConfirmEngineLabel() {
+  if (state.inputMode === "dictate") return "Wispr Flow app";
+  if (state.speechEngine === "flow" || (state.speechEngine === "auto" && state.flowConfigured === true)) {
+    return "Wispr Flow API";
+  }
+  return "Browser Web Speech";
+}
+
+async function confirmDraft(spokenConfirmation = "") {
   if (state.confirmChoices && state.confirmChoices.length > 0) {
     const c = state.confirmChoices[0];
     setPhase("VERIFYING", `🔢 Confirm number first: ${c.spoken_question}`);
@@ -1768,7 +1776,12 @@ async function confirmDraft() {
         "Content-Type": "application/json",
         "X-Device-Id": state.deviceId,
       },
-      body: JSON.stringify({ draft_id: state.currentDraftId, deal_id: state.currentDealId }),
+      body: JSON.stringify({
+        draft_id: state.currentDraftId,
+        deal_id: state.currentDealId,
+        confirmation_transcript: spokenConfirmation || els.heardText?.textContent?.replace(/^"|"$/g, "") || "Confirmed",
+        engine_used: _currentConfirmEngineLabel(),
+      }),
     });
   }
 
@@ -2105,7 +2118,7 @@ els.micBtn.addEventListener("click", () => {
   }
 });
 
-els.confirmBtn.addEventListener("click", confirmDraft);
+els.confirmBtn.addEventListener("click", () => confirmDraft("Tap Confirm"));
 if (els.priceAckBtn) els.priceAckBtn.addEventListener("click", acknowledgeUnusualPrice);
 if (els.choiceOptABtn) {
   els.choiceOptABtn.addEventListener("click", () => {
@@ -2495,7 +2508,12 @@ async function startHandsFreeCall() {
         await fetch("/api/confirm", {
           method: "POST",
           headers: { "Content-Type": "application/json", "X-Device-Id": state.deviceId },
-          body: JSON.stringify({ draft_id: did, deal_id: state.currentDealId }),
+          body: JSON.stringify({
+            draft_id: did,
+            deal_id: state.currentDealId,
+            confirmation_transcript: machine.lastHeard || "Haan",
+            engine_used: `${_currentConfirmEngineLabel()} (Hands-Free Call)`,
+          }),
         });
       }
       els.verifyGate.classList.add("hidden");

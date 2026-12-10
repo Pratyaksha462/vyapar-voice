@@ -447,6 +447,68 @@ class TestAPIPrivacyAndRateLimiting(unittest.TestCase):
         self.assertEqual(jr["entities"]["price"], "$50")
         self.assertTrue(jr["verification"]["verified"])
 
+    def test_voice_receipt_fingerprint_tamper_and_html_escape(self):
+        import sqlite3
+        from app.receipt import hash_device_id
+
+        hdr = {"X-Device-Id": "receipt-dev-a"}
+        d_res = self.client.post(
+            "/api/draft",
+            headers=hdr,
+            json={"transcript": "banarasi saree 50 pieces 800 rupees 2 weeks", "lang": "hi", "careful_mode": False},
+        )
+        draft_id = d_res.json()["draft_id"]
+
+        c_res = self.client.post(
+            "/api/confirm",
+            headers=hdr,
+            json={
+                "draft_id": draft_id,
+                "confirmation_transcript": "Haan <script>alert(1)</script> bhejo",
+                "engine_used": "Wispr Flow app",
+            },
+        )
+        self.assertEqual(c_res.status_code, 200)
+        self.assertIn("confirmed_at_utc", c_res.json())
+        self.assertIn("confirmed_at_ist", c_res.json())
+
+        order_resp = self.client.post("/api/orders", headers=hdr, json={"draft_id": draft_id})
+        self.assertEqual(order_resp.status_code, 200)
+        order = order_resp.json()
+        oid = order["order_id"]
+        self.assertEqual(order["device_id_hash"], hash_device_id("receipt-dev-a"))
+        self.assertEqual(len(order["terms_fingerprint"]), 64)
+        self.assertEqual(len(order["receipt_ref"]), 8)
+
+        # /api/orders/{id}/verify matches before tamper
+        ver_ok = self.client.get(f"/api/orders/{oid}/verify")
+        self.assertEqual(ver_ok.status_code, 200)
+        vjson = ver_ok.json()
+        self.assertTrue(vjson["matches"])
+        self.assertEqual(vjson["stored_fingerprint"], order["terms_fingerprint"])
+        self.assertNotIn("receipt-dev-a", ver_ok.text)
+
+        # /order/{id} renders receipt line + escapes HTML in transcript & product
+        page = self.client.get(f"/order/{oid}")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("Voice-confirmed by the artisan at", page.text)
+        self.assertIn(f"receipt ref {order['receipt_ref']}", page.text)
+        self.assertIn("terms fingerprint", page.text)
+        self.assertNotIn("<script>alert(1)</script>", page.text)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", page.text)
+        self.assertNotIn("receipt-dev-a", page.text)
+
+        # Unknown id -> 404
+        self.assertEqual(self.client.get("/api/orders/00000000-0000-0000-0000-000000000000/verify").status_code, 404)
+
+        # Tamper order price in SQLite -> verify returns matches=False
+        with sqlite3.connect(main_mod.DB_PATH) as conn:
+            conn.execute("UPDATE orders SET unit_price = 100 WHERE order_id = ?", (oid,))
+            conn.commit()
+        ver_bad = self.client.get(f"/api/orders/{oid}/verify")
+        self.assertEqual(ver_bad.status_code, 200)
+        self.assertFalse(ver_bad.json()["matches"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -44,6 +44,15 @@ from app.flow import (
 )
 from app.languages import VOICE_MAP
 from app.pricing import evaluate_price_sanity
+from app.receipt import (
+    canonical_order_terms,
+    compute_receipt_ref,
+    compute_terms_fingerprint,
+    hash_device_id,
+    render_receipt_stamp_and_box,
+    utc_and_ist_timestamps,
+    verify_order_fingerprint,
+)
 from app.verify import extract_terms, verify_terms
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
@@ -100,6 +109,14 @@ def init_db() -> None:
             conn.execute("ALTER TABLE drafts ADD COLUMN product_keyword TEXT")
         if "lead_time_days" not in columns:
             conn.execute("ALTER TABLE drafts ADD COLUMN lead_time_days REAL")
+        if "confirmation_transcript" not in columns:
+            conn.execute("ALTER TABLE drafts ADD COLUMN confirmation_transcript TEXT NOT NULL DEFAULT ''")
+        if "confirmation_engine" not in columns:
+            conn.execute("ALTER TABLE drafts ADD COLUMN confirmation_engine TEXT NOT NULL DEFAULT ''")
+        if "confirmed_at_utc" not in columns:
+            conn.execute("ALTER TABLE drafts ADD COLUMN confirmed_at_utc TEXT NOT NULL DEFAULT ''")
+        if "confirmed_at_ist" not in columns:
+            conn.execute("ALTER TABLE drafts ADD COLUMN confirmed_at_ist TEXT NOT NULL DEFAULT ''")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_drafts_device ON drafts(device_id, id DESC)")
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_drafts_price_hist ON drafts(device_id, confirmed, product_keyword, id DESC)"
@@ -172,10 +189,29 @@ def init_db() -> None:
                 formatted_total TEXT NOT NULL,
                 lead_time TEXT NOT NULL,
                 payment_details TEXT NOT NULL DEFAULT '',
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                confirmation_transcript TEXT NOT NULL DEFAULT '',
+                confirmed_at_utc TEXT NOT NULL DEFAULT '',
+                confirmed_at_ist TEXT NOT NULL DEFAULT '',
+                engine_used TEXT NOT NULL DEFAULT '',
+                device_id_hash TEXT NOT NULL DEFAULT '',
+                terms_fingerprint TEXT NOT NULL DEFAULT '',
+                receipt_ref TEXT NOT NULL DEFAULT ''
             )
             """
         )
+        order_cols = {row[1] for row in conn.execute("PRAGMA table_info(orders)")}
+        for col_name, col_def in (
+            ("confirmation_transcript", "TEXT NOT NULL DEFAULT ''"),
+            ("confirmed_at_utc", "TEXT NOT NULL DEFAULT ''"),
+            ("confirmed_at_ist", "TEXT NOT NULL DEFAULT ''"),
+            ("engine_used", "TEXT NOT NULL DEFAULT ''"),
+            ("device_id_hash", "TEXT NOT NULL DEFAULT ''"),
+            ("terms_fingerprint", "TEXT NOT NULL DEFAULT ''"),
+            ("receipt_ref", "TEXT NOT NULL DEFAULT ''"),
+        ):
+            if col_name not in order_cols:
+                conn.execute(f"ALTER TABLE orders ADD COLUMN {col_name} {col_def}")
         conn.commit()
 
 
@@ -220,6 +256,8 @@ class TranslateBuyerRequest(BaseModel):
 class ConfirmRequest(BaseModel):
     draft_id: int
     deal_id: Optional[int] = None
+    confirmation_transcript: str = Field(default="", max_length=1000)
+    engine_used: str = Field(default="", max_length=80)
 
 
 class TranscribeRequest(BaseModel):
@@ -916,9 +954,23 @@ def confirm_draft(
 ) -> Dict[str, Any]:
     _enforce_rate_limit(request, "general")
     device_id = _clean_device_id(x_device_id)
+    ts = utc_and_ist_timestamps()
+    conf_transcript = (req.confirmation_transcript or "").strip()
+    conf_engine = (req.engine_used or "").strip() or "tap"
     with sqlite3.connect(DB_PATH) as conn:
         if device_id:
-            conn.execute("UPDATE drafts SET confirmed = 1 WHERE id = ? AND device_id = ?", (req.draft_id, device_id))
+            conn.execute(
+                """
+                UPDATE drafts
+                SET confirmed = 1,
+                    confirmation_transcript = ?,
+                    confirmation_engine = ?,
+                    confirmed_at_utc = ?,
+                    confirmed_at_ist = ?
+                WHERE id = ? AND device_id = ?
+                """,
+                (conf_transcript, conf_engine, ts["utc"], ts["ist"], req.draft_id, device_id),
+            )
             row = conn.execute(
                 "SELECT deal_id, entities, english_draft, unit_price FROM drafts WHERE id = ? AND device_id = ?",
                 (req.draft_id, device_id),
@@ -952,16 +1004,32 @@ def confirm_draft(
                         updated_at = ?
                     WHERE id = ? AND device_id = ?
                     """,
-                    (total_inr, total_inr, _now_iso(), target_deal_id, device_id),
+                    (total_inr, total_inr, ts["utc"], target_deal_id, device_id),
                 )
                 conn.execute(
                     "UPDATE deal_turns SET confirmed = 1 WHERE draft_id = ? AND device_id = ?",
                     (req.draft_id, device_id),
                 )
         else:
-            conn.execute("UPDATE drafts SET confirmed = 1 WHERE id = ? AND device_id = ''", (req.draft_id,))
+            conn.execute(
+                """
+                UPDATE drafts
+                SET confirmed = 1,
+                    confirmation_transcript = ?,
+                    confirmation_engine = ?,
+                    confirmed_at_utc = ?,
+                    confirmed_at_ist = ?
+                WHERE id = ? AND device_id = ''
+                """,
+                (conf_transcript, conf_engine, ts["utc"], ts["ist"], req.draft_id),
+            )
         conn.commit()
-    return {"confirmed": True, "draft_id": req.draft_id}
+    return {
+        "confirmed": True,
+        "draft_id": req.draft_id,
+        "confirmed_at_utc": ts["utc"],
+        "confirmed_at_ist": ts["ist"],
+    }
 
 
 @app.get("/api/deals")
@@ -1129,8 +1197,9 @@ def create_order(
         conn.row_factory = sqlite3.Row
         row = conn.execute(
             """
-            SELECT id, confirmed, entities, english_draft, deal_id,
-                   qty_value, qty_unit, unit_price, currency, product_keyword, lead_time_days
+            SELECT id, confirmed, transcript, entities, english_draft, deal_id,
+                   qty_value, qty_unit, unit_price, currency, product_keyword, lead_time_days,
+                   confirmation_transcript, confirmation_engine, confirmed_at_utc, confirmed_at_ist
             FROM drafts
             WHERE id = ? AND device_id = ?
             """,
@@ -1200,16 +1269,34 @@ def create_order(
         )
 
         order_id = str(uuid.uuid4())
-        now = _now_iso()
+        ts = utc_and_ist_timestamps()
+        now = ts["utc"]
+        confirmed_at_utc = str(row["confirmed_at_utc"] or "").strip() or ts["utc"]
+        confirmed_at_ist = str(row["confirmed_at_ist"] or "").strip() or ts["ist"]
+        conf_transcript = str(row["confirmation_transcript"] or "").strip() or str(row["transcript"] or "").strip()
+        engine_used = str(row["confirmation_engine"] or "").strip() or "Artisan Desk"
+        device_id_hash = hash_device_id(device_id)
+        canonical_terms = canonical_order_terms(
+            product=product,
+            quantity=quantity,
+            price=unit_price,
+            currency=currency,
+            lead_time=lead_time,
+            total=formatted_total,
+        )
+        terms_fingerprint = compute_terms_fingerprint(canonical_terms)
+        receipt_ref = compute_receipt_ref(order_id, terms_fingerprint)
         target_deal_id = req.deal_id or row["deal_id"]
 
         conn.execute(
             """
             INSERT INTO orders (
                 order_id, device_id, draft_id, deal_id, product, quantity, qty_value,
-                unit_price, currency, total_amount, formatted_total, lead_time, payment_details, created_at
+                unit_price, currency, total_amount, formatted_total, lead_time, payment_details, created_at,
+                confirmation_transcript, confirmed_at_utc, confirmed_at_ist, engine_used,
+                device_id_hash, terms_fingerprint, receipt_ref
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 order_id,
@@ -1226,6 +1313,13 @@ def create_order(
                 lead_time,
                 payment_details,
                 now,
+                conf_transcript,
+                confirmed_at_utc,
+                confirmed_at_ist,
+                engine_used,
+                device_id_hash,
+                terms_fingerprint,
+                receipt_ref,
             ),
         )
         if target_deal_id:
@@ -1251,6 +1345,7 @@ def create_order(
         f"Unit Price: {unit_price_str} ({currency})\n"
         f"Total: {formatted_total}\n"
         f"Lead Time: {lead_time}\n"
+        f"Receipt Ref: {receipt_ref}\n"
         f"Proforma Order: {full_order_url}"
     )
     return {
@@ -1265,9 +1360,36 @@ def create_order(
         "lead_time": lead_time,
         "payment_details": payment_details,
         "created_at": now,
+        "confirmed_at_utc": confirmed_at_utc,
+        "confirmed_at_ist": confirmed_at_ist,
+        "engine_used": engine_used,
+        "device_id_hash": device_id_hash,
+        "terms_fingerprint": terms_fingerprint,
+        "receipt_ref": receipt_ref,
         "summary_text": summary_text,
         "whatsapp_url": f"https://wa.me/?text={quote(summary_text)}",
     }
+
+
+@app.get("/api/orders/{order_id}/verify")
+def verify_order_receipt(order_id: str, request: Request) -> Dict[str, Any]:
+    """Verify whether stored receipt SHA-256 fingerprint still matches canonical order terms."""
+    _enforce_rate_limit(request, "general")
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            """
+            SELECT order_id, product, quantity, unit_price, currency, formatted_total,
+                   lead_time, created_at, confirmed_at_utc, confirmed_at_ist,
+                   engine_used, device_id_hash, terms_fingerprint, receipt_ref
+            FROM orders
+            WHERE order_id = ?
+            """,
+            (order_id,),
+        ).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Order not found")
+    return verify_order_fingerprint(dict(row))
 
 
 @app.get("/order/{order_id}", response_class=HTMLResponse)
@@ -1279,7 +1401,9 @@ def get_order_confirmation_page(order_id: str, request: Request) -> HTMLResponse
         row = conn.execute(
             """
             SELECT order_id, product, quantity, unit_price, currency, formatted_total,
-                   lead_time, payment_details, created_at
+                   lead_time, payment_details, created_at, confirmation_transcript,
+                   confirmed_at_utc, confirmed_at_ist, engine_used, device_id_hash,
+                   terms_fingerprint, receipt_ref
             FROM orders
             WHERE order_id = ?
             """,
@@ -1288,24 +1412,29 @@ def get_order_confirmation_page(order_id: str, request: Request) -> HTMLResponse
     if not row:
         raise HTTPException(status_code=404, detail="Order not found")
 
-    currency = str(row["currency"] or "INR").upper()
+    row_dict = dict(row)
+    currency = str(row_dict["currency"] or "INR").upper()
     sym = "$" if currency == "USD" else ("€" if currency == "EUR" else ("£" if currency == "GBP" else "₹"))
-    up = row["unit_price"]
+    up = row_dict["unit_price"]
     unit_price_str = (
         f"{sym}{int(up) if float(up).is_integer() else f'{float(up):g}'}"
         if up is not None
         else "As agreed"
     )
-    created_raw = str(row["created_at"] or "")
+    created_raw = str(row_dict["confirmed_at_utc"] or row_dict["created_at"] or "")
     date_display = created_raw[:10] if len(created_raw) >= 10 else created_raw
+    receipt_ref = str(row_dict["receipt_ref"] or row_dict["order_id"][:8])
+    verify_res = verify_order_fingerprint(row_dict)
+    receipt_blocks = render_receipt_stamp_and_box(row_dict, verify_res)
 
     base_url = str(request.base_url).rstrip("/")
-    full_url = f"{base_url}/order/{row['order_id']}"
+    full_url = f"{base_url}/order/{row_dict['order_id']}"
     wa_summary = (
-        f"Order Confirmed ({row['order_id'][:8]})\n"
-        f"Product: {row['product']} | Qty: {row['quantity']} | "
-        f"Unit: {unit_price_str} ({currency}) | Total: {row['formatted_total']} | "
-        f"Lead Time: {row['lead_time']}\n"
+        f"Order Confirmed ({row_dict['order_id'][:8]})\n"
+        f"Product: {row_dict['product']} | Qty: {row_dict['quantity']} | "
+        f"Unit: {unit_price_str} ({currency}) | Total: {row_dict['formatted_total']} | "
+        f"Lead Time: {row_dict['lead_time']}\n"
+        f"Receipt Ref: {receipt_ref}\n"
         f"{full_url}"
     )
     wa_href = f"https://wa.me/?text={quote(wa_summary)}"
@@ -1316,7 +1445,7 @@ def get_order_confirmation_page(order_id: str, request: Request) -> HTMLResponse
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Proforma Order Confirmation — {esc(row['order_id'][:8])}</title>
+  <title>Proforma Order Confirmation — {esc(row_dict['order_id'][:8])}</title>
   <style>
     * {{ box-sizing: border-box; }}
     body {{
@@ -1350,7 +1479,7 @@ def get_order_confirmation_page(order_id: str, request: Request) -> HTMLResponse
     .meta {{ text-align: right; font-size: 0.85rem; color: #334155; }}
     .stamp {{
       display: inline-block;
-      margin-bottom: 18px;
+      margin-bottom: 14px;
       padding: 8px 14px;
       border: 2px solid #15803d;
       color: #15803d;
@@ -1359,6 +1488,17 @@ def get_order_confirmation_page(order_id: str, request: Request) -> HTMLResponse
       font-weight: 700;
       font-size: 0.88rem;
     }}
+    .receipt-box {{
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-size: 0.82rem;
+      color: #334155;
+      margin-bottom: 18px;
+      word-break: break-word;
+    }}
+    .receipt-box code {{ font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; }}
     table {{ width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 0.95rem; }}
     th, td {{ border: 1px solid #cbd5e1; padding: 10px 12px; text-align: left; }}
     th {{ background: #f8fafc; font-weight: 700; color: #334155; }}
@@ -1399,12 +1539,12 @@ def get_order_confirmation_page(order_id: str, request: Request) -> HTMLResponse
         <p class="sub">Vyapar-Voice Verified B2B Trade Record</p>
       </div>
       <div class="meta">
-        <div><strong>Order ID:</strong> {esc(row['order_id'])}</div>
+        <div><strong>Order ID:</strong> {esc(row_dict['order_id'])}</div>
         <div><strong>Date:</strong> {esc(date_display)}</div>
       </div>
     </div>
 
-    <div class="stamp">✓ Terms confirmed by the artisan by voice</div>
+    {receipt_blocks['stamp_html']}
 
     <table>
       <thead>
@@ -1419,19 +1559,21 @@ def get_order_confirmation_page(order_id: str, request: Request) -> HTMLResponse
       </thead>
       <tbody>
         <tr>
-          <td>{esc(row['product'])}</td>
-          <td>{esc(row['quantity'])}</td>
+          <td>{esc(row_dict['product'])}</td>
+          <td>{esc(row_dict['quantity'])}</td>
           <td>{esc(unit_price_str)}</td>
           <td>{esc(currency)}</td>
-          <td class="total-cell">{esc(row['formatted_total'])}</td>
-          <td>{esc(row['lead_time'])}</td>
+          <td class="total-cell">{esc(row_dict['formatted_total'])}</td>
+          <td>{esc(row_dict['lead_time'])}</td>
         </tr>
       </tbody>
     </table>
 
+    {receipt_blocks['box_html']}
+
     <div class="pay-box">
       <strong>Payment Details (Placeholder):</strong><br />
-      {esc(row['payment_details'])}
+      {esc(row_dict['payment_details'])}
     </div>
 
     <div class="actions no-print">

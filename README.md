@@ -100,17 +100,20 @@ flowchart LR
 ```bash
 python3 -m unittest discover -s tests -v
 node tests/test_flow_asr.js
+node tests/test_call_flow.js
 # or via Makefile:
 make test
 ```
 
-**59 automated tests** (`tests/test_engine.py`, `tests/test_verify.py`, `tests/test_pricing.py`, `tests/test_flow.py`, `tests/test_pages.py`, `tests/test_api.py`):
+**72 automated tests** (`tests/test_engine.py`, `tests/test_verify.py`, `tests/test_pricing.py`, `tests/test_confusables.py`, `tests/test_receipt.py`, `tests/test_flow.py`, `tests/test_pages.py`, `tests/test_api.py`):
 - `tests/test_engine.py` (23): trade glossary conversions (`2 kodi → 40 pieces`, `zari`, `tana bana`), formatted Flow outputs (`"We can do 50 pieces at $15 each..."`, `"50 pcs @ 15 USD"`, Hinglish/Marathi/Gujarati), statement/counter/acceptance/explicit-MOQ wording (`"We can supply ..."` vs MOQ), slang & `[inaudible]` refusal, `"50"` vs `"15"` and `₹` vs `$` read-back survival, 9-language parsing, voice edits, Order Total + GST, and buyer translation.
 - `tests/test_verify.py` (8): `extract_terms` & 3-way `verify_terms` (`"pachas piece pandrah dollar do hafte"` -> `50 / 15 USD / 14 days`, formatted Flow outputs verification, corrupted quantity/currency mismatch lock, Indian digits, `ek lakh`, `kodi`, `darjan`, `hazaar`, `hi/mr/hr/gu`, unmentioned lead time).
+- `tests/test_confusables.py` (5): noisy-room confusable teen/ty twins (`13/30..19/90` in English + Indic words across `hi/mr/hr/gu`), strict single-question priority (`unit_price` before `quantity`), zero false triggers for `12/100/200`, `careful_mode=False`, and draft/verification update on forced choice.
+- `tests/test_receipt.py` (4): canonical terms SHA-256 stability, tamper detection across quantity/price/currency/lead-time/total/product, one-way `device_id` hashing & IST timestamps, and XSS HTML escaping in receipt rendering.
 - `tests/test_pricing.py` (4): per-device price sanity checks (3 prior quotes ~12 USD vs 1.2 USD -> `unusual`, INR vs USD flip -> `unusual`, cross-device privacy -> `no_history`, normal range -> `ok`).
 - `tests/test_flow.py` (8): mocked `httpx` token broker tests (missing key, `300s` JWT success + org-key redaction, `500`/timeout handling, `FLOW_TOKEN_DAILY_CAP` UTC cap & rollover, constant-time `FLOW_ACCESS_CODE`), `/api/glossary` terms, plus offline fake-WebSocket `FlowASR` protocol, tunable `?flow_chunk=16000` & redacted log test (`tests/test_flow_asr.js`).
-- `tests/test_pages.py` (7): hero Flow-app dictation markup & persistence, `390×844` mobile font/CSS & `docs/PHONE_FLOW.md`, `/demo` split-screen bridge, all 20 `/noise-test` Browser vs Flow-app prompts passing end-to-end, `/flow-test` + `docs/FLOW_KEY_DAY_OF.md` + `docs/WISPR_FLOW.md`, primary vs beta language honesty, and `docs/DEMO_SCRIPT.md` + `docs/BACKUP_PLAN.md`.
-- `tests/test_api.py` (9, runs when `fastapi` is installed; skipped on host without `fastapi`): per-device history isolation, proxy-safe rate limiting, SQLite migration, `/api/orders` + `/order/{id}` 404/cross-device isolation, `/api/health`, `/api/flow/token` cap & `403` `X-Flow-Code` guard, `/api/glossary`, `/flow-test`.
+- `tests/test_pages.py` (9): hero Flow-app dictation markup & persistence, `390×844` mobile font/CSS & `docs/PHONE_FLOW.md`, `/demo` split-screen bridge, all 20 `/noise-test` Browser vs Flow-app prompts passing end-to-end, `/flow-test` + `docs/FLOW_KEY_DAY_OF.md` + `docs/WISPR_FLOW.md`, primary vs beta language honesty, `docs/DEMO_SCRIPT.md` + `docs/BACKUP_PLAN.md`, `carefulModeToggle` + `#confirmChoiceCard`, and Hands-Free Call Mode UI + `tests/test_call_flow.js` (transitions, half-duplex enforcement, 8s silence re-prompts, stop words, forced choice).
+- `tests/test_api.py` (11, runs when `fastapi` is installed; skipped on host without `fastapi`): per-device history isolation, proxy-safe rate limiting, SQLite migration, `/api/orders` + `/order/{id}` 404/cross-device isolation, `/api/health`, `/api/flow/token` cap & `403` `X-Flow-Code` guard, `/api/glossary`, `/flow-test`, `/api/draft` `confirm_choices` + `/api/resolve-choice`, and `/api/orders/{id}/verify` + receipt tamper detection.
 
 ---
 
@@ -124,11 +127,11 @@ make test
   - [docs/PHONE_FLOW.md](docs/PHONE_FLOW.md) — iPhone & Android Wispr Flow keyboard + PWA setup
   - [docs/FLOW_KEY_DAY_OF.md](docs/FLOW_KEY_DAY_OF.md) — 10-minute venue switch-on kit if a Flow API key is provisioned
 - **Interactive Pages:**
-  - `/` — Artisan Voice Trade Desk (**Speak with Wispr Flow (app)** hero mode, primary/beta language selector, 3-way Terms Verified gate, Price Sanity Check)
+  - `/` — Artisan Voice Trade Desk (**Speak with Wispr Flow (app)** hero mode, **Careful mode** forced-choice 15/50 twin confirmation, **Start Call** hands-free voice loop with big status ring, primary/beta language selector, 3-way Terms Verified gate, Price Sanity Check)
   - `/demo` — Two-sided split-screen live demo (English Buyer WhatsApp chat <-> Artisan Trade Desk via `postMessage`)
   - `/noise-test` — 20-prompt **(A) Browser mic live** vs **(B) Flow app dictation** noise harness across `quiet` / `medium` / `loud` (with **(C) Flow API** cleanly showing `not run – no key` when unconfigured, plus CSV export)
   - `/flow-test` — Wispr Flow WebSocket debug console (friendly no-key status, runtime-tunable chunk size & timeouts via URL/UI/`localStorage`, redacted frame log + Copy Log)
-  - `/order/<uuid>` — Server-rendered, print-friendly one-page proforma order confirmation + WhatsApp share link
+  - `/order/<uuid>` — Server-rendered proforma order confirmation with IST voice-confirmation receipt stamp, terms SHA-256 fingerprint, WhatsApp share link & `GET /api/orders/<uuid>/verify`
 
 ### Local Docker Boot & Hotspot Tips
 
@@ -138,7 +141,7 @@ make demo
 DEMO_MODE=true docker compose up --build
 ```
 
-- **Phone Hotspot Tip:** College/hackathon hall Wi-Fi sometimes blocks `edge-tts` or Chrome Web Speech upstream endpoints. Tethering via a phone hotspot enables Indian neural voices (`edge-tts`) and live Web Speech; if internet drops completely, the PWA service worker (`sw.js` `vyapar-voice-shell-v15`) serves cached pages and speaks via browser `speechSynthesis` fallback (indicated in the top-right status badge via `/api/health`).
+- **Phone Hotspot Tip:** College/hackathon hall Wi-Fi sometimes blocks `edge-tts` or Chrome Web Speech upstream endpoints. Tethering via a phone hotspot enables Indian neural voices (`edge-tts`) and live Web Speech; if internet drops completely, the PWA service worker (`sw.js` `vyapar-voice-shell-v16`) serves cached pages and speaks via browser `speechSynthesis` fallback (indicated in the top-right status badge via `/api/health`).
 - **`DEMO_MODE=true`:** Raises per-IP rate limits for back-to-back judge testing without disabling any safety or verification gate.
 
 ### Screenshot Placeholders (Finale Views)
@@ -165,14 +168,17 @@ vyapar-voice/
 ├── LICENSE                   # MIT License
 ├── app/
 │   ├── languages.py          # 9 Indian language packs, native tokens & neural voice map
+│   ├── confusables.py        # Confusable number twin detection (13/30..19/90) + forced-choice helpers
+│   ├── confusables_data.json # English & Indic twin word pairs (Indic table marked 'needs native review')
+│   ├── receipt.py            # Canonical terms SHA-256 fingerprint, device hash, IST receipt stamp
 │   ├── flow.py               # Wispr Flow client-token broker (/api/flow/token, daily cap & code guard) & /api/glossary
 │   ├── engine.py             # Zero-Key parser, statement/counter/MOQ wording, Order Total & optional LLM fallback
 │   ├── verify.py             # 3-way term verification (spoken vs English draft vs native readback)
 │   ├── pricing.py            # Per-device historical price sanity check
-│   └── main.py               # FastAPI routes (/api/health, /api/flow/token, /api/orders, /order/{id}, /demo, /noise-test, /flow-test)
+│   └── main.py               # FastAPI routes (/api/health, /api/resolve-choice, /api/orders/{id}/verify, /order/{id}, /demo, /noise-test, /flow-test)
 ├── docs/                     # DEMO_SCRIPT.md, BACKUP_PLAN.md, PHONE_FLOW.md, FLOW_KEY_DAY_OF.md, WISPR_FLOW.md, NOISE_TEST.md, GIF & screenshots
-├── static/                   # PWA: index.html, flow_asr.js, flow-test.html, demo.html, noise-test.html, noise_prompts.json, sw.js
-└── tests/                    # 59 unit, protocol & API tests (unittest + Node)
+├── static/                   # PWA: index.html, call_flow.js, flow_asr.js, flow-test.html, demo.html, noise-test.html, noise_prompts.json, sw.js
+└── tests/                    # 72 Python unittest cases + pure Node suites (test_flow_asr.js, test_call_flow.js)
 ```
 
 > 🗣️ **Language review note:** Hindi, Marathi, and Haryanvi-aware Hindi read-back templates were authored and reviewed by the team (with Haryanvi-aware Hindi using `hi-IN` recognition and `hi-IN-SwaraNeural` TTS); Gujarati, Tamil, Telugu, Bengali, Kannada, and Malayalam templates provide pan-India prototype coverage with verified neural voices and should be reviewed by native speakers before production rollout.

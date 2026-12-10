@@ -63,6 +63,12 @@
 - **G8 (Demo Kit & SW Bump):** Added `docs/DEMO_SCRIPT.md` and `docs/BACKUP_PLAN.md`, bumped `sw.js` to `vyapar-voice-shell-v15`, and verified all `59` tests (`50` host passed, `9` `TestClient` skipped outside Docker) + `tests/test_flow_asr.js`.
 - **New endpoints & fields:** `POST /api/flow/token`, `GET /api/glossary`, `GET /flow-test`, `GET /api/health -> flow.{configured, access_code_required}`.
 
+### H1–H3 — Confusable-Number Guard, Hands-Free Call Mode & Voice Receipt (`feat/wispr-flow-engine`)
+- **H1 (Confusable-Number Forced-Choice Confirmation):** Added `app/confusables.py` + `app/confusables_data.json` (English `13/30..19/90` teen/ty pairs + Indic word twins for `hi/mr/hr/gu` marked *"needs native review"*). Additive `confirm_choices` on `/api/draft` & `/api/edit` (at most 1 per draft; priority: `unit_price`, then `quantity`, then `lead_time`, then `order_total`; none for `12/100/200`), `careful_mode` toggle (default ON, `vyaparCarefulMode`), `POST /api/resolve-choice`, large digit tap buttons + spoken disambiguation keeping the Send Gate locked until resolved.
+- **H2 (Hands-Free Call Mode):** Added pure-JS zero-DOM state machine `static/call_flow.js` (`CallFlowMachine`) + `tests/test_call_flow.js` covering strict half-duplex (mic OFF while TTS plays), buyer -> reply -> readback -> forced choice -> send yes/no -> next buyer transitions, 8s silence re-prompts (ending after 2 re-prompts), and `"ruko/stop"` termination across `hi/mr/hr/gu`. Added **📞 Start Call** + animated status ring + live captions + text-mode switch hint in `static/index.html` / `static/app.js`, and bumped `sw.js` to `vyapar-voice-shell-v16`.
+- **H3 (Voice Receipt on Order Page):** Added `app/receipt.py` storing confirmation transcript, UTC & IST timestamps, engine used, one-way `device_id` SHA-256 hash, deterministic 8-char `receipt_ref`, and canonical terms SHA-256 fingerprint on `/api/confirm` + `/api/orders`. `/order/{id}` renders HTML-escaped `"Voice-confirmed by the artisan at HH:MM IST · receipt ref ab12cd34 · terms fingerprint …"` and `GET /api/orders/{id}/verify` detects any post-confirmation tampering.
+- **New endpoints & fields:** `DraftResponse.confirm_choices`, `DraftRequest.careful_mode`, `POST /api/resolve-choice`, `ConfirmRequest.{confirmation_transcript, engine_used}`, `GET /api/orders/{id}/verify`.
+
 ---
 
 ## New Native-Script Strings — Needs Native Review
@@ -86,30 +92,38 @@ All new strings below are strictly native script (zero Latin letters) and should
 3. **Noise Benchmark Prompts (`static/noise_prompts.json`, prompts #1–#20 across `hi`, `mr`, `hr`, `gu`):**
    - Spoken phrasing for `mr` (#6–#10), `hr` (#11–#15), and `gu` (#16–#20) *(needs native review)*.
 
+4. **Confusable Number Twins Table & Forced-Choice Prompts (`app/confusables_data.json` — `indic_twins`, `question_templates`):**
+   - Indic number-word twins (`13/30` through `19/90`) across `hi`, `mr`, `hr`, `gu` *(needs native review)*.
+   - Question templates in `hi` (`"कीमत/मात्रा: {heard} या {twin}?"`), `mr` (`"किंमत/संख्या: {heard} की {twin}?"`), `hr` (`"भाव/गिनती: {heard} कै {twin}?"`), and `gu` (`"ભાવ/જથ્થો: {heard} કે {twin}?"`) *(needs native review)*.
+
+5. **Hands-Free Call Mode Prompts (`static/call_flow.js` — `CALL_PROMPTS`):**
+   - Call loop prompts (`buyerFallback`, `reprompt`, `askSend`, `reaskEdit`, `sentNext`, `sentDone`, `endedSilence`, `endedStopped`, `clarifyRetry`) across `hi`, `mr`, `hr`, `gu` *(needs native review)*.
+
 ---
 
 ## Known Limitations
 
 - **Speak with Wispr Flow (app)** mode uses OS/mobile Wispr Flow keyboard/hotkey dictation into the textarea (no Wispr Flow API involved).
 - **Wispr Flow API streaming** (`Auto` / `Wispr Flow`) requires `WISPR_FLOW_API_KEY` on the server (`300s` client JWT, `FLOW_TOKEN_DAILY_CAP` default `200`/UTC day, optional `FLOW_ACCESS_CODE`); when unset or unreachable, it silently falls back to the browser's Web Speech API.
-- Offline mode serves cached app shells via `sw.js` (`vyapar-voice-shell-v15`) and falls back from `edge-tts` to browser `speechSynthesis` when disconnected.
-- Host Python without `fastapi` installed skips the 9 `TestClient` tests in `tests/test_api.py` (`50` host unittest cases pass, including `tests/test_flow_asr.js`; all `59` run and pass inside Docker and in CI).
+- Offline mode serves cached app shells via `sw.js` (`vyapar-voice-shell-v16`) and falls back from `edge-tts` to browser `speechSynthesis` when disconnected.
+- Host Python without `fastapi` installed skips the 11 `TestClient` tests in `tests/test_api.py` (`61` host unittest cases pass, including `tests/test_flow_asr.js` and `tests/test_call_flow.js`; all `72` run and pass inside Docker and in CI).
 
 ---
 
 ## Run Tests & Boot Docker
 
 ```bash
-# Run host unittest suite + standalone Node protocol suite
+# Run host unittest suite + standalone Node suites
 python3 -m unittest discover -s tests -v
 node tests/test_flow_asr.js
+node tests/test_call_flow.js
 
 # Boot local Docker stack in zero-key demo mode
 DEMO_MODE=true docker compose up --build
 # or:
 make demo
 
-# Run full 59-test suite (including FastAPI endpoints) inside Docker
+# Run full 72-test suite (including FastAPI endpoints) inside Docker
 docker build -t vyapar-voice:test .
 docker run --rm -v "$(pwd)/tests:/app/tests" vyapar-voice:test python3 -m unittest discover -s tests -v
 ```

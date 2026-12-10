@@ -25,12 +25,18 @@ class TestStaticPagesAndModes(unittest.TestCase):
     def test_wispr_dictation_mode_markup_and_persistence(self):
         html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
         js = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+        flow_js = (STATIC_DIR / "flow_asr.js").read_text(encoding="utf-8")
 
-        self.assertIn("Speak (browser mic)", html)
-        self.assertIn("Dictate with Wispr Flow / type", html)
-        self.assertIn("Click here, then use your Wispr Flow shortcut to dictate", html)
+        self.assertIn("Auto", html)
+        self.assertIn("Wispr Flow", html)
+        self.assertIn("Browser", html)
+        self.assertIn("Dictate with the Wispr Flow app", html)
+        self.assertIn("Click here, then use your Wispr Flow shortcut", html)
+        self.assertIn("Dictation via the Wispr Flow desktop app (no API involved)", html)
         self.assertIn('id="wisprDictateInput"', html)
         self.assertIn("vyaparInputMode", js)
+        self.assertIn("vyaparSpeechEngine", js)
+        self.assertIn("FlowASR", flow_js)
         self.assertIn("processTranscript(val)", js)
 
     def test_demo_page_has_split_screen_scripts_and_postmessage(self):

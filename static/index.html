@@ -16,7 +16,7 @@
   <meta name="apple-mobile-web-app-title" content="VyaparVoice" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 
-  <link rel="stylesheet" href="/static/styles.css?v=13" />
+  <link rel="stylesheet" href="/static/styles.css?v=14" />
 </head>
 <body>
   <main class="container app-shell">
@@ -118,14 +118,28 @@
 
         <div class="input-mode-toggle" role="radiogroup" aria-label="Input Mode">
           <button id="modeSpeakBtn" type="button" class="mode-pill active" data-input-mode="speak" role="radio" aria-checked="true">
-            🎙️ Speak (browser mic)
+            🎙️ Speak (voice)
           </button>
           <button id="modeDictateBtn" type="button" class="mode-pill" data-input-mode="dictate" role="radio" aria-checked="false">
-            ⌨️ Dictate with Wispr Flow / type
+            ⌨️ Dictate with the Wispr Flow app
           </button>
         </div>
 
         <div id="speakModePanel">
+          <div class="speech-engine-row">
+            <div class="speech-engine-toggle" role="radiogroup" aria-label="Speech Engine">
+              <button type="button" class="engine-pill active" data-speech-engine="auto" role="radio" aria-checked="true">Auto</button>
+              <button type="button" class="engine-pill" data-speech-engine="flow" role="radio" aria-checked="false">Wispr Flow</button>
+              <button type="button" class="engine-pill" data-speech-engine="browser" role="radio" aria-checked="false">Browser</button>
+            </div>
+            <div class="speech-chips">
+              <span id="activeSpeechBadge" class="telemetry-chip">Engine: Auto</span>
+              <span id="detectedLangChip" class="telemetry-chip hidden"></span>
+              <span id="latencyChip" class="telemetry-chip hidden"></span>
+            </div>
+          </div>
+          <div id="speechToast" class="speech-toast hidden" role="status" aria-live="polite"></div>
+
           <button id="micBtn" class="mic-btn state-idle" aria-label="Tap to Speak">
             <span class="mic-icon">🎙️</span>
             <span id="micLabel" class="mic-label">Tap to Speak (Bolein)</span>
@@ -150,9 +164,12 @@
         </div>
 
         <div id="dictateModePanel" class="dictate-panel hidden">
-          <label for="wisprDictateInput" class="dictate-hint">
-            Click here, then use your Wispr Flow shortcut to dictate
-          </label>
+          <div class="dictate-head">
+            <label for="wisprDictateInput" class="dictate-hint">
+              Click here, then use your Wispr Flow shortcut
+            </label>
+            <span class="dictate-sub">Dictation via the Wispr Flow desktop app (no API involved)</span>
+          </div>
           <textarea
             id="wisprDictateInput"
             class="dictate-textarea"
@@ -160,7 +177,7 @@
             placeholder="Dictate in Hindi, Marathi, Haryanvi, Gujarati, or Hinglish... e.g. 'पचास पीस पंद्रह डॉलर दो हफ्ते'"
           ></textarea>
           <button id="wisprSubmitBtn" type="button" class="btn btn-primary dictate-submit">
-            ✨ Draft &amp; Verify Terms (Enter)
+            Submit &amp; Draft Quote
           </button>
         </div>
 
@@ -385,6 +402,7 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=13"></script>
+  <script src="/static/flow_asr.js?v=14"></script>
+  <script src="/static/app.js?v=14"></script>
 </body>
 </html>

@@ -160,6 +160,20 @@ class TestFlowTokenBrokerAndGlossary(unittest.TestCase):
             self.assertIn(expected, terms_lower)
         self.assertEqual(g["count"], len(g["terms"]))
 
+    def test_browser_flow_asr_protocol_via_node(self):
+        import shutil
+        import subprocess
+        node_bin = shutil.which("node") or ("/opt/homebrew/bin/node" if Path("/opt/homebrew/bin/node").is_file() else None)
+        if not node_bin:
+            self.skipTest("node not installed in this environment")
+        proc = subprocess.run(
+            [node_bin, str(ROOT / "tests" / "test_flow_asr.js")],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, f"node failed:\n{proc.stdout}\n{proc.stderr}")
+
 
 if __name__ == "__main__":
     unittest.main()

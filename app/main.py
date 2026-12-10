@@ -641,10 +641,11 @@ def _structured_terms_from_result(result: Dict[str, Any]) -> Tuple[Optional[floa
     lead_days = terms.get("lead_time_days")
     if lead_days is None and entities.get("timeline"):
         lead_days = extract_terms(str(entities["timeline"]), "hi").get("lead_time_days")
+    is_lot_total = entities.get("price_scope") == "total"
     return (
         float(q["value"]) if q else None,
         str(q["unit"]) if q else None,
-        float(p["value"]) if p else None,
+        None if is_lot_total else (float(p["value"]) if p else None),
         str(p["currency"]) if p else None,
         product_kw,
         float(lead_days) if lead_days is not None else None,

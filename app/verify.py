@@ -21,6 +21,7 @@ _EXTRA_NUM_REPLACEMENTS: Tuple[Tuple[re.Pattern[str], str], ...] = (
 _TOTAL_CLAUSE_RE = re.compile(
     r"(?:"
     r"estimated\s+order\s+total\s*:[^\n•]*"
+    r"|total\s+order\s+price\s*:[^\n•]*"
     r"|order\s+total\s*:[^\n•]*"
     r"|कुल\s+ऑर्डर\s+कीमत[^।\n.]*"
     r"|एकूण\s+ऑर्डर\s+रक्कम[^।\n.]*"

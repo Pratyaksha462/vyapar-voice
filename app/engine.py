@@ -570,13 +570,34 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
             currency_spoken = "rupaye"
             excluded_spans.append(price_connector.span())
 
-    # Implicit Quantity fallback
-    if quantity is None:
+    # Implicit Quantity fallback (skip stray numbers inside pure slang without commercial units/terms)
+    has_slang_noise = any(
+        w in lower
+        for w in ("jhakas", "zhakas", "झकास", "bakwas", "बकवास", "fokat", "फोकट", "timepass", "टाइमपास", "ek number")
+    )
+    if quantity is None and not (has_slang_noise and price is None and timeline is None and product == DEFAULT_PRODUCT):
         for num_match in re.finditer(r"(?<!\d\.)\b\d+\b(?!\.\d)", lower):
             if not _overlaps(num_match.span(), excluded_spans):
                 q_num = num_match.group(0)
                 quantity = f"{q_num} {'piece' if q_num == '1' else 'pieces'}"
                 break
+
+    _unit_price_hint = re.search(
+        r"(?:\b(?:per\s*(?:piece|pc|unit|saree|item|meter|yard)|each|per)\b|प्रति\s*(?:पीस|नग|साड़ी|साडी|मीटर)|"
+        r"हर\s+(?:एक|पीस)|एक\s+(?:पीस|साड़ी)\s*(?:का|की|के)|प्रत्येक|પ્રતિ\s*(?:પીસ|નંગ))",
+        lower,
+        re.I,
+    )
+    _total_price_hint = re.search(
+        r"(?:\btotal(?:\s+price|\s+amount|\s+cost)?\b|\ball\s+together\b|\baltogether\b|\bfull\s+order\b|"
+        r"टोटल(?:\s*प्राइस|\s*कीमत|\s*दाम|\s*रेट)?|"
+        r"कुल(?:\s*कीमत|\s*दाम|\s*रकम|\s*प्राइस|\s*भाव)?|"
+        r"सब\s*मिलाकर|सबका\s*मिलाकर|सगळ[ाे]?\s*मिळून|एकूण(?:\s*किंमत|\s*रक्कम)?|"
+        r"કુલ(?:\s*કિંમત|\s*રકમ|\s*ભાવ)?|બધ[ાું]\s*મળીને)",
+        lower,
+        re.I,
+    )
+    price_scope = "total" if (price and quantity and _total_price_hint and not _unit_price_hint) else "unit"
 
     specs: List[str] = []
     if "metallic zari thread" in lower and product != "metallic zari thread":
@@ -633,6 +654,7 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
         "polite": polite,
         "stance": stance,
         "is_moq": is_moq,
+        "price_scope": price_scope,
     }
 
 
@@ -650,6 +672,7 @@ def _with_defaults(entities: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         "polite": False,
         "stance": None,
         "is_moq": False,
+        "price_scope": "unit",
     }
     base.update({k: v for k, v in (entities or {}).items() if k in base})
     if not isinstance(base["specs"], list):
@@ -667,6 +690,7 @@ def _merge_entities(previous: Dict[str, Any], new: Dict[str, Any]) -> Dict[str, 
         merged["price"] = new["price"]
         merged["currency_symbol"] = new["currency_symbol"]
         merged["currency_spoken"] = new["currency_spoken"]
+        merged["price_scope"] = new.get("price_scope", "unit")
     if new["timeline"]:
         merged["timeline"] = new["timeline"]
         merged["timeline_hindi"] = new["timeline_hindi"]
@@ -705,18 +729,25 @@ def compute_order_total(
     quantity: Optional[str],
     price: Optional[str],
     gst_percent: float = 0.0,
+    price_scope: str = "unit",
 ) -> Optional[Dict[str, Any]]:
-    """Compute Quantity x Unit Price (+ optional GST) when both values are present."""
-    if not quantity or not price:
+    """Compute Quantity x Unit Price (or direct lot total if price_scope == 'total') + optional GST."""
+    if not price:
         return None
-    qm = re.match(r"(\d+(?:\.\d+)?)\s*(.+)", quantity.strip())
     pm = re.match(r"([₹$])\s*(\d+(?:\.\d+)?)", price.strip())
-    if not qm or not pm:
+    if not pm:
         return None
-    q_num = float(qm.group(1))
     sym = pm.group(1)
     unit_val = float(pm.group(2))
-    subtotal = q_num * unit_val
+    if price_scope == "total":
+        subtotal = unit_val
+    else:
+        if not quantity:
+            return None
+        qm = re.match(r"(\d+(?:\.\d+)?)\s*(.+)", quantity.strip())
+        if not qm:
+            return None
+        subtotal = float(qm.group(1)) * unit_val
     gst_pct = max(0.0, min(28.0, float(gst_percent or 0.0)))
     gst_amount = round(subtotal * gst_pct / 100.0, 2) if gst_pct > 0 else 0.0
     grand_total = round(subtotal + gst_amount, 2)
@@ -817,9 +848,15 @@ def _build_readback(entities: Dict[str, Any], lang: str, gst_percent: float = 0.
     if e["quantity"]:
         qty_template = pack.get("moq_qty", pack["qty"]) if e.get("is_moq") else pack["qty"]
         parts.append(qty_template.format(_localize_quantity(e["quantity"], pack)))
-    if e["price"]:
+    is_lot_total = e.get("price_scope") == "total"
+    if e["price"] and not is_lot_total:
         parts.append(pack["price"].format(_localize_price(e["price"], pack)))
-    total_info = compute_order_total(e["quantity"], e["price"], gst_percent=gst_percent)
+    total_info = compute_order_total(
+        e["quantity"],
+        e["price"],
+        gst_percent=gst_percent,
+        price_scope="total" if is_lot_total else "unit",
+    )
     if total_info and "total" in pack:
         parts.append(pack["total"].format(_localize_price(total_info["plain_total"], pack)))
     if e["timeline"]:
@@ -922,6 +959,14 @@ def _compose_from_entities(
     polite = entities["polite"]
     stance = entities.get("stance")
     is_moq = bool(entities.get("is_moq"))
+    is_lot_total = entities.get("price_scope") == "total"
+
+    order_total = compute_order_total(
+        quantity,
+        price,
+        gst_percent=gst_percent,
+        price_scope="total" if is_lot_total else "unit",
+    )
 
     if stance == "accept":
         greeting = "Hello,\n\nThank you for confirming. We are pleased to accept these terms and proceed with your order."
@@ -936,7 +981,15 @@ def _compose_from_entities(
 
     lines = [greeting]
     if stance is None and not is_moq and (quantity or price):
-        if quantity and price and timeline:
+        if is_lot_total and order_total:
+            tot_disp = order_total["formatted_total"]
+            if quantity and timeline:
+                lines.append(f"\nWe can supply {quantity} for a total price of {tot_disp}, delivery in {timeline}.")
+            elif quantity:
+                lines.append(f"\nWe can supply {quantity} for a total price of {tot_disp}.")
+            else:
+                lines.append(f"\nTotal order price is {tot_disp}.")
+        elif quantity and price and timeline:
             lines.append(f"\nWe can supply {quantity} at {price} per piece, delivery in {timeline}.")
         elif quantity and price:
             lines.append(f"\nWe can supply {quantity} at {price} per piece.")
@@ -963,20 +1016,25 @@ def _compose_from_entities(
         details.append(f"{qty_label}: {quantity}")
         highlights.append(quantity)
 
-    if price:
+    if price and not is_lot_total:
         details.append(f"Unit Price: {price} per piece")
         highlights.append(price)
 
-    order_total = compute_order_total(quantity, price, gst_percent=gst_percent)
     if order_total:
-        if order_total["gst_percent"] > 0:
+        if is_lot_total:
+            if order_total["gst_percent"] > 0:
+                details.append(
+                    f"Total Order Price: {order_total['formatted_subtotal']} + {order_total['gst_percent']:g}% GST = {order_total['formatted_total']}"
+                )
+            else:
+                details.append(f"Total Order Price: {order_total['formatted_total']}")
+        elif order_total["gst_percent"] > 0:
             details.append(
                 f"Estimated Order Total: {order_total['formatted_subtotal']} + {order_total['gst_percent']:g}% GST = {order_total['formatted_total']}"
             )
-            highlights.append(order_total["formatted_total"])
         else:
             details.append(f"Estimated Order Total: {order_total['formatted_total']}")
-            highlights.append(order_total["formatted_total"])
+        highlights.append(order_total["formatted_total"])
         entities["total_price"] = order_total["plain_total"]
         entities["formatted_total"] = order_total["formatted_total"]
 

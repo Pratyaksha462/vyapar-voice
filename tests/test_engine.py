@@ -80,10 +80,11 @@ class TestTradeGlossaryAndCurrencies(unittest.TestCase):
 
 class TestNeverGuessesSafetyGate(unittest.TestCase):
     def test_slang_refusal(self):
-        res = _run(generate_b2b_draft("bhaiya woh jhakas wala patti bhej dena", "hi"))
-        self.assertTrue(res["needs_clarification"])
-        self.assertEqual(res["english_draft"], "")
-        self.assertEqual(res["highlights"], [])
+        for slang in ("bhaiya woh jhakas wala patti bhej dena", "ek number jhakas hai"):
+            res = _run(generate_b2b_draft(slang, "hi"))
+            self.assertTrue(res["needs_clarification"], slang)
+            self.assertEqual(res["english_draft"], "")
+            self.assertEqual(res["highlights"], [])
 
     def test_inaudible_marker_refusal(self):
         res = _run(generate_b2b_draft("silk saree [inaudible]", "hi"))
@@ -515,6 +516,25 @@ class TestHeadlineRiskReadback(unittest.TestCase):
             self.assertIn("Minimum Order Quantity (MOQ): 50 pieces", res["english_draft"])
             ver = verify_terms(spoken, res["english_draft"], res["local_readback"], lang)
             self.assertTrue(ver["verified"], f"MOQ verification failed in {lang}: {ver}")
+
+    def test_total_price_lot_quote_does_not_multiply_as_unit_price(self):
+        from app.verify import verify_terms
+
+        spoken = "तीन साड़ियां का टोटल प्राइस ₹40000"
+        res = _run(generate_b2b_draft(spoken, "hi"))
+        self.assertFalse(res["needs_clarification"])
+        self.assertEqual(res["entities"]["product"], "saree")
+        self.assertEqual(res["entities"]["quantity"], "3 sarees")
+        self.assertEqual(res["entities"]["price_scope"], "total")
+        self.assertEqual(res["order_total"]["formatted_total"], "₹40,000")
+        self.assertIn("for a total price of ₹40,000", res["english_draft"])
+        self.assertIn("Total Order Price: ₹40,000", res["english_draft"])
+        self.assertNotIn("per piece", res["english_draft"])
+        self.assertNotIn("1,20,000", res["english_draft"])
+        self.assertIn("कुल ऑर्डर कीमत 40000 रुपये", res["local_readback"])
+        self.assertNotIn("प्रति पीस", res["local_readback"])
+        ver = verify_terms(spoken, res["english_draft"], res["local_readback"], "hi")
+        self.assertTrue(ver["verified"], f"Verification failed: {ver}")
 
 
 if __name__ == "__main__":

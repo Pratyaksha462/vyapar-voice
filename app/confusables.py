@@ -96,8 +96,9 @@ def find_confirm_choices(
     entities = result.get("entities") or {}
     order_total = result.get("order_total") or {}
 
+    is_lot_total = entities.get("price_scope") == "total"
     candidates: List[Tuple[str, Optional[int]]] = [
-        ("unit_price", _extract_leading_number(entities.get("price"))),
+        ("order_total" if is_lot_total else "unit_price", _extract_leading_number(entities.get("price"))),
         ("quantity", _extract_leading_number(entities.get("quantity"))),
         ("lead_time", _extract_leading_number(entities.get("timeline"))),
         ("order_total", _extract_leading_number(order_total.get("grand_total") if "grand_total" in order_total else order_total.get("total"))),

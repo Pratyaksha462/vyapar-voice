@@ -585,12 +585,40 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
         specs.append("Warp and weft construction")
 
     polite = any(w in lower for w in ["polite", "formal", "respect", "warm", "namaste", "please"])
+    is_moq = bool(
+        re.search(
+            r"(?:\bmoq\b|minimum\s+(?:order|qty|quantity|pieces|pcs|units?|sarees?|items?)|"
+            r"min\.?\s*(?:order|qty|quantity)|\bminimum\s+\d+\s*(?:पीस|नग|साड़ी|साडी|પીસ|pieces?|pcs?|units?|sarees?)?|"
+            r"(?:न्यूनतम|कम[\s\-]*से[\s\-]*कम|कम\s+तै\s+कम|किमान|कमीत\s+कमी|ઓછામાં\s+ઓછ[ાો])\s+"
+            r"(?:ऑर्डर|आर्डर|गिनती|मात्रा|संख्या|જથ્થો|ઓર્ડર|\d+\s*(?:पीस|नग|साड़ी|साडी|સાડી|પીસ|pieces?|pcs?|units?|sarees?)))",
+            lower,
+            re.I,
+        )
+    )
     stance: Optional[str] = None
     if any(k in lower for k in ("bank", "बैंक", "upi", "यूपीआई", "account", "खाता", "gpay", "phonepe", "payment details")):
         stance = "payment_details"
-    elif any(k in lower for k in ("kam se kam", "कम से कम", "कम तै कम", "कमीत कमी", "is se kam", "इससे कम", "से कम नहीं", "से कम नही", "कम नहीं होगा", "कम नही होगा", "या तै कम", "यापेक्षा कमी", "final price", "फाइनल", "last price", "discount", "डिस्काउंट", "nahi hoga", "नहीं होगा", "नही होगा", "nahi chalega", "नहीं चलेगा", "नही चलेगा", "कोनी होवै", "नाही जमणार", "best price")):
+    elif any(
+        k in lower
+        for k in (
+            "kam se kam", "कम से कम", "कम तै कम", "कमीत कमी", "is se kam", "इससे कम",
+            "से कम नहीं", "से कम नही", "कम नहीं होगा", "कम नही होगा", "या तै कम", "यापेक्षा कमी",
+            "final price", "फाइनल", "last price", "discount", "डिस्काउंट", "nahi hoga",
+            "नहीं होगा", "नही होगा", "nahi chalega", "नहीं चलेगा", "नही चलेगा",
+            "कोनी होवै", "नाही जमणार", "best price",
+            "ઓછું નહીં", "છેલ્લો ભાવ", "આનાથી ઓછું", "મળશે નહીં",
+        )
+    ):
         stance = "counter"
-    elif any(k in lower for k in ("manzoor", "मंजूर", "मंज़ूर", "मंजूर आहे", "मंज़ूर सै", "ok deal", "order confirm", "ऑर्डर पक्का", "हम तैयार हैं", "तैयार हैं", "तयार आहे", "तैयार सूं", "पक्का है", "सही है", "बरोबर आहे", "ठीक सै", "deal ok", "accept")):
+    elif any(
+        k in lower
+        for k in (
+            "manzoor", "मंजूर", "मंज़ूर", "मंजूर आहे", "मंज़ूर सै", "ok deal", "order confirm",
+            "ऑर्डर पक्का", "हम तैयार हैं", "तैयार हैं", "तयार आहे", "तैयार सूं",
+            "पक्का है", "सही है", "बरोबर आहे", "ठीक सै", "deal ok", "accept",
+            "મંજૂર છે", "તૈયાર છીએ", "બરાબર છે", "પાક્કું છે",
+        )
+    ):
         stance = "accept"
 
     return {
@@ -604,6 +632,7 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
         "specs": specs,
         "polite": polite,
         "stance": stance,
+        "is_moq": is_moq,
     }
 
 
@@ -620,6 +649,7 @@ def _with_defaults(entities: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         "specs": [],
         "polite": False,
         "stance": None,
+        "is_moq": False,
     }
     base.update({k: v for k, v in (entities or {}).items() if k in base})
     if not isinstance(base["specs"], list):
@@ -645,6 +675,8 @@ def _merge_entities(previous: Dict[str, Any], new: Dict[str, Any]) -> Dict[str, 
         merged["polite"] = True
     if new.get("stance"):
         merged["stance"] = new["stance"]
+    if new.get("is_moq"):
+        merged["is_moq"] = True
     return merged
 
 
@@ -783,7 +815,8 @@ def _build_readback(entities: Dict[str, Any], lang: str, gst_percent: float = 0.
     if e["specs"]:
         parts.append(pack["spec"].format(", ".join(pack["specs"].get(s, s) for s in e["specs"])))
     if e["quantity"]:
-        parts.append(pack["qty"].format(_localize_quantity(e["quantity"], pack)))
+        qty_template = pack.get("moq_qty", pack["qty"]) if e.get("is_moq") else pack["qty"]
+        parts.append(qty_template.format(_localize_quantity(e["quantity"], pack)))
     if e["price"]:
         parts.append(pack["price"].format(_localize_price(e["price"], pack)))
     total_info = compute_order_total(e["quantity"], e["price"], gst_percent=gst_percent)
@@ -869,6 +902,7 @@ def _compose_from_entities(
     specs = entities["specs"]
     polite = entities["polite"]
     stance = entities.get("stance")
+    is_moq = bool(entities.get("is_moq"))
 
     if stance == "accept":
         greeting = "Hello,\n\nThank you for confirming. We are pleased to accept these terms and proceed with your order."
@@ -882,6 +916,20 @@ def _compose_from_entities(
         greeting = "Hello,\n\nThank you for your inquiry regarding our work."
 
     lines = [greeting]
+    if stance is None and not is_moq and (quantity or price):
+        if quantity and price and timeline:
+            lines.append(f"\nWe can supply {quantity} at {price} per piece, delivery in {timeline}.")
+        elif quantity and price:
+            lines.append(f"\nWe can supply {quantity} at {price} per piece.")
+        elif quantity and timeline:
+            lines.append(f"\nWe can supply {quantity}, delivery in {timeline}.")
+        elif quantity:
+            lines.append(f"\nWe can supply {quantity}.")
+        elif price and timeline:
+            lines.append(f"\nWe can quote {price} per piece, delivery in {timeline}.")
+        else:
+            lines.append(f"\nWe can quote {price} per piece.")
+
     details = []
     highlights: List[str] = []
 
@@ -892,7 +940,8 @@ def _compose_from_entities(
         details.append(f"Specification: {', '.join(specs)}")
 
     if quantity:
-        details.append(f"Minimum Order Quantity (MOQ): {quantity}")
+        qty_label = "Minimum Order Quantity (MOQ)" if is_moq else "Quantity"
+        details.append(f"{qty_label}: {quantity}")
         highlights.append(quantity)
 
     if price:
@@ -988,7 +1037,7 @@ def _system_prompt(lang: str) -> str:
         "Never invent a product, quantity, price or lead time that was not said. "
         "If no identifiable commercial terms exist, set 'needs_clarification' to true and 'english_draft' to ''. "
         "Return ONLY valid JSON with keys: 'english_draft', "
-        f"'local_readback' (strictly {pack['script']}-script {pack['name']} with zero Latin letters, reading back MOQ, unit price, total order price, and timeline, ending with \"{pack['confirm']}\"), "
+        f"'local_readback' (strictly {pack['script']}-script {pack['name']} with zero Latin letters, reading back stated quantity (or MOQ only if explicitly mentioned), unit price, total order price, and timeline, ending with \"{pack['confirm']}\"), "
         "'highlights' (array), 'confidence_warning' (string or null), 'needs_clarification' (boolean)."
     )
 

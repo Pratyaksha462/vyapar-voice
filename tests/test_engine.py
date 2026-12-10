@@ -448,6 +448,74 @@ class TestHeadlineRiskReadback(unittest.TestCase):
             self.assertEqual(res["entities"]["timeline"], exp_time, f"Time mismatch on: {spoken}")
             self.assertFalse(re.search(r"[A-Za-z]", res["local_readback"]), f"Latin in readback: {spoken}")
 
+    def test_quote_wording_follows_statement_counter_accept_and_moq(self):
+        from app.verify import verify_terms
+
+        # 1. Supply statements across hi/mr/hr/gu: never say MOQ; use "We can supply X pieces at Y per piece, delivery in Z."
+        statements = {
+            "hi": "पचास पीस पंद्रह डॉलर दो हफ्ते",
+            "mr": "पन्नास नग पंधरा डॉलर दोन आठवडे",
+            "hr": "पचास पीस पंद्रह डॉलर दो हफ्ते",
+            "gu": "૫૦ પીસ ૧૫ ડૉલર ૨ અઠવાડિયા",
+        }
+        for lang, spoken in statements.items():
+            res = _run(generate_b2b_draft(spoken, lang))
+            self.assertIn(
+                "We can supply 50 pieces at $15 per piece, delivery in 2 weeks.",
+                res["english_draft"],
+                f"Missing supply wording in {lang}",
+            )
+            self.assertNotIn("MOQ", res["english_draft"])
+            self.assertNotIn("Minimum Order Quantity", res["english_draft"])
+            self.assertIn("Quantity: 50 pieces", res["english_draft"])
+            self.assertIn("50 pieces", res["highlights"])
+            self.assertIn("$15", res["highlights"])
+            self.assertIn("2 weeks", res["highlights"])
+            self.assertNotIn(LANG_PACKS[lang]["moq_qty"].split("{}")[0], res["local_readback"])
+            ver = verify_terms(spoken, res["english_draft"], res["local_readback"], lang)
+            self.assertTrue(ver["verified"], f"Verification failed in {lang}: {ver}")
+
+        # 2. Counter-offers across hi/mr/hr/gu: counter greeting, no MOQ label unless requested
+        counters = {
+            "hi": "50 पीस कम से कम 3800 रुपये लगेगा दो हफ्ते",
+            "mr": "50 नग कमीत कमी 3800 रुपये लागतील दोन आठवडे",
+            "hr": "50 पीस कम तै कम 3800 रुपये लागेंगे दो हफ्ते",
+            "gu": "50 પીસ 3800 રૂપિયા છેલ્લો ભાવ 2 અઠવાડિયા",
+        }
+        for lang, spoken in counters.items():
+            res = _run(generate_b2b_draft(spoken, lang))
+            self.assertEqual(res["entities"]["stance"], "counter", f"Counter stance missed in {lang}")
+            self.assertIn("best quote we can offer", res["english_draft"])
+            self.assertNotIn("Minimum Order Quantity (MOQ)", res["english_draft"])
+            self.assertIn("Quantity: 50 pieces", res["english_draft"])
+
+        # 3. Acceptances across hi/mr/hr/gu
+        accepts = {
+            "hi": "50 पीस 1500 रुपये 2 हफ्ते मंजूर है",
+            "mr": "50 नग 1500 रुपये 2 आठवडे मंजूर आहे",
+            "hr": "50 पीस 1500 रुपये 2 हफ्ते मंज़ूर सै",
+            "gu": "50 પીસ 1500 રૂપિયા 2 અઠવાડિયા મંજૂર છે",
+        }
+        for lang, spoken in accepts.items():
+            res = _run(generate_b2b_draft(spoken, lang))
+            self.assertEqual(res["entities"]["stance"], "accept", f"Accept stance missed in {lang}")
+            self.assertIn("pleased to accept these terms", res["english_draft"])
+            self.assertNotIn("Minimum Order Quantity (MOQ)", res["english_draft"])
+
+        # 4. Explicit MOQ / minimum order across hi/mr/hr/gu -> DOES label MOQ
+        moqs = {
+            "hi": "न्यूनतम ऑर्डर 50 पीस 1500 रुपये 2 हफ्ते",
+            "mr": "किमान ऑर्डर 50 नग 1500 रुपये 2 आठवडे",
+            "hr": "कम तै कम ऑर्डर 50 पीस 1500 रुपये 2 हफ्ते",
+            "gu": "ઓછામાં ઓછો ઓર્ડર 50 પીસ 1500 રૂપિયા 2 અઠવાડિયા",
+        }
+        for lang, spoken in moqs.items():
+            res = _run(generate_b2b_draft(spoken, lang))
+            self.assertTrue(res["entities"]["is_moq"], f"MOQ flag missed in {lang}")
+            self.assertIn("Minimum Order Quantity (MOQ): 50 pieces", res["english_draft"])
+            ver = verify_terms(spoken, res["english_draft"], res["local_readback"], lang)
+            self.assertTrue(ver["verified"], f"MOQ verification failed in {lang}: {ver}")
+
 
 if __name__ == "__main__":
     unittest.main()

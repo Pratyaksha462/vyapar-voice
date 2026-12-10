@@ -149,6 +149,15 @@ function loadSavedLang() {
   }
 }
 
+function loadSavedInputMode() {
+  try {
+    const saved = localStorage.getItem("vyaparInputMode");
+    return saved === "dictate" ? "dictate" : "speak";
+  } catch {
+    return "speak";
+  }
+}
+
 function loadSavedDealId() {
   try {
     const raw = localStorage.getItem("vyaparActiveDealId");
@@ -171,6 +180,7 @@ function saveActiveDealId(dealId) {
 
 const state = {
   lang: loadSavedLang(),
+  inputMode: loadSavedInputMode(),
   deviceId: getOrCreateDeviceId(),
   phase: "IDLE", // IDLE | LISTENING | PROCESSING | VERIFYING | CONFIRMED
   editMode: false,
@@ -224,6 +234,11 @@ const els = {
   activeDealLabel: document.getElementById("activeDealLabel"),
   newDealBtn: document.getElementById("newDealBtn"),
   startFreshDealBtn: document.getElementById("startFreshDealBtn"),
+  modePills: document.querySelectorAll(".mode-pill"),
+  speakModePanel: document.getElementById("speakModePanel"),
+  dictateModePanel: document.getElementById("dictateModePanel"),
+  wisprDictateInput: document.getElementById("wisprDictateInput"),
+  wisprSubmitBtn: document.getElementById("wisprSubmitBtn"),
   micBtn: document.getElementById("micBtn"),
   micLabel: document.getElementById("micLabel"),
   venueMicBtn: document.getElementById("venueMicBtn"),
@@ -1742,6 +1757,51 @@ els.manualInput.addEventListener("keydown", (e) => {
   }
 });
 
+function setInputMode(mode) {
+  const normalized = mode === "dictate" ? "dictate" : "speak";
+  state.inputMode = normalized;
+  try { localStorage.setItem("vyaparInputMode", normalized); } catch {}
+
+  if (els.modePills) {
+    els.modePills.forEach((pill) => {
+      const active = pill.dataset.inputMode === normalized;
+      pill.classList.toggle("active", active);
+      pill.setAttribute("aria-checked", String(active));
+    });
+  }
+  if (els.speakModePanel) els.speakModePanel.classList.toggle("hidden", normalized !== "speak");
+  if (els.dictateModePanel) els.dictateModePanel.classList.toggle("hidden", normalized !== "dictate");
+
+  if (normalized === "dictate") {
+    if (state.phase === "LISTENING" && state.abortListeningFn) state.abortListeningFn();
+    if (els.wisprDictateInput) els.wisprDictateInput.focus();
+  }
+}
+
+function submitWisprDictation() {
+  if (!els.wisprDictateInput) return;
+  const val = els.wisprDictateInput.value.trim();
+  if (!val) return;
+  els.wisprDictateInput.value = "";
+  state.editMode = false;
+  processTranscript(val);
+}
+
+if (els.modePills) {
+  els.modePills.forEach((pill) => {
+    pill.addEventListener("click", () => setInputMode(pill.dataset.inputMode));
+  });
+}
+if (els.wisprSubmitBtn) els.wisprSubmitBtn.addEventListener("click", submitWisprDictation);
+if (els.wisprDictateInput) {
+  els.wisprDictateInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      submitWisprDictation();
+    }
+  });
+}
+
 if (els.listenBuyerBtn) {
   els.listenBuyerBtn.addEventListener("click", () => {
     translateBuyerMessage(els.buyerMsgInput.value);
@@ -1782,6 +1842,7 @@ if ("serviceWorker" in navigator) {
 }
 
 setLang(state.lang);
+setInputMode(state.inputMode);
 loadStatus();
 loadShopProfile();
 loadDeals();

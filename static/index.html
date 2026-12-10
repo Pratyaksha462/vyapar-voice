@@ -16,7 +16,7 @@
   <meta name="apple-mobile-web-app-title" content="VyaparVoice" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 
-  <link rel="stylesheet" href="/static/styles.css?v=10" />
+  <link rel="stylesheet" href="/static/styles.css?v=11" />
 </head>
 <body>
   <main class="container app-shell">
@@ -116,26 +116,52 @@
           <button id="clearBuyerCtxBtn" type="button" class="ctx-clear" aria-label="Clear buyer context">×</button>
         </div>
 
-        <button id="micBtn" class="mic-btn state-idle" aria-label="Tap to Speak">
-          <span class="mic-icon">🎙️</span>
-          <span id="micLabel" class="mic-label">Tap to Speak (Bolein)</span>
-        </button>
-
-        <div class="venue-row">
-          <button id="venueMicBtn" type="button" class="btn-small btn-venue" title="Records raw audio via MediaRecorder for Whisper/ASR when configured">
-            🎙️ Venue Audio Backup
+        <div class="input-mode-toggle" role="radiogroup" aria-label="Input Mode">
+          <button id="modeSpeakBtn" type="button" class="mode-pill active" data-input-mode="speak" role="radio" aria-checked="true">
+            🎙️ Speak (browser mic)
           </button>
-          <span id="venueMicHint" class="venue-hint">Works offline-keyless with Chrome Web Speech; Whisper audio backup ready if key set.</span>
+          <button id="modeDictateBtn" type="button" class="mode-pill" data-input-mode="dictate" role="radio" aria-checked="false">
+            ⌨️ Dictate with Wispr Flow / type
+          </button>
         </div>
 
-        <div class="noise-wrap">
-          <div class="noise-header">
-            <span>Ambient Room Noise</span>
-            <span id="noiseStatus">Calm</span>
+        <div id="speakModePanel">
+          <button id="micBtn" class="mic-btn state-idle" aria-label="Tap to Speak">
+            <span class="mic-icon">🎙️</span>
+            <span id="micLabel" class="mic-label">Tap to Speak (Bolein)</span>
+          </button>
+
+          <div class="venue-row">
+            <button id="venueMicBtn" type="button" class="btn-small btn-venue" title="Records raw audio via MediaRecorder for Whisper/ASR when configured">
+              🎙️ Venue Audio Backup
+            </button>
+            <span id="venueMicHint" class="venue-hint">Works offline-keyless with Chrome Web Speech; Whisper audio backup ready if key set.</span>
           </div>
-          <div class="noise-bar-bg">
-            <div id="noiseBar" class="noise-bar"></div>
+
+          <div class="noise-wrap">
+            <div class="noise-header">
+              <span>Ambient Room Noise</span>
+              <span id="noiseStatus">Calm</span>
+            </div>
+            <div class="noise-bar-bg">
+              <div id="noiseBar" class="noise-bar"></div>
+            </div>
           </div>
+        </div>
+
+        <div id="dictateModePanel" class="dictate-panel hidden">
+          <label for="wisprDictateInput" class="dictate-hint">
+            Click here, then use your Wispr Flow shortcut to dictate
+          </label>
+          <textarea
+            id="wisprDictateInput"
+            class="dictate-textarea"
+            rows="4"
+            placeholder="Dictate in Hindi, Marathi, Haryanvi, Gujarati, or Hinglish... e.g. 'पचास पीस पंद्रह डॉलर दो हफ्ते'"
+          ></textarea>
+          <button id="wisprSubmitBtn" type="button" class="btn btn-primary dictate-submit">
+            ✨ Draft &amp; Verify Terms (Enter)
+          </button>
         </div>
 
         <p id="statusText" class="status-text">
@@ -359,6 +385,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=10"></script>
+  <script src="/static/app.js?v=11"></script>
 </body>
 </html>

@@ -734,3 +734,54 @@ h1 { margin: 0; font-size: 1.6rem; }
 .price-check-title { font-weight: 700; font-size: 0.9rem; }
 .price-check-reason, .price-check-local { margin: 0; font-size: 0.84rem; line-height: 1.4; }
 .btn-price-ack { background: #d97706; color: #fff; min-height: 44px; font-size: 0.9rem; }
+
+/* Phase 4: Input Mode Toggle + Wispr Flow Dictation Mode */
+.input-mode-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 5px;
+  background: #0f172a;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.mode-pill {
+  min-height: 42px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: #cbd5e1;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.mode-pill.active {
+  background: var(--blue);
+  color: #ffffff;
+}
+.dictate-panel {
+  display: grid;
+  gap: 10px;
+  text-align: left;
+}
+.dictate-hint {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #93c5fd;
+}
+.dictate-textarea {
+  width: 100%;
+  padding: 14px;
+  border-radius: 12px;
+  border: 2px solid #3b82f6;
+  background: #0f172a;
+  color: #f8fafc;
+  font-family: inherit;
+  font-size: 1.1rem;
+  line-height: 1.5;
+  resize: vertical;
+}
+.dictate-textarea:focus { outline: 3px solid #60a5fa; outline-offset: 2px; }
+.dictate-submit { width: 100%; min-height: 50px; }

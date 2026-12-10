@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Vyapar-Voice — Live Two-Sided Demo</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0b1120;
+      color: #f8fafc;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 16px;
+      background: #0f172a;
+      border-bottom: 1px solid #334155;
+    }
+    .topbar h1 { margin: 0; font-size: 1.05rem; }
+    .topbar-sub { font-size: 0.78rem; color: #94a3b8; }
+    .topbar-actions { display: flex; gap: 8px; align-items: center; }
+    .btn-top {
+      padding: 7px 12px;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: #1e293b;
+      color: #f8fafc;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .btn-reset { background: #7f1d1d; border-color: #ef4444; }
+    .split {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1fr 1.15fr;
+    }
+    @media (max-width: 900px) {
+      body { height: auto; min-height: 100vh; }
+      .split { grid-template-columns: 1fr; }
+      .artisan-pane iframe { min-height: 760px; }
+    }
+    .buyer-pane {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      border-right: 1px solid #334155;
+      background: #0b141a;
+    }
+    .wa-header {
+      padding: 12px 16px;
+      background: #1f2c34;
+      border-bottom: 1px solid #2a3942;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .wa-title { font-weight: 700; font-size: 0.95rem; color: #e9edef; }
+    .wa-sub { font-size: 0.75rem; color: #8696a0; }
+    .wa-scripts {
+      padding: 10px 12px;
+      background: #111b21;
+      border-bottom: 1px solid #2a3942;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .script-label { font-size: 0.75rem; color: #8696a0; font-weight: 600; }
+    .script-btn {
+      padding: 7px 12px;
+      border-radius: 999px;
+      border: 1px solid #25d366;
+      background: rgba(37, 211, 102, 0.12);
+      color: #d9fdd3;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .script-btn.accept {
+      background: #15803d;
+      border-color: #22c55e;
+      color: #ffffff;
+    }
+    .chat-log {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .bubble {
+      max-width: 86%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .bubble.buyer {
+      align-self: flex-end;
+      background: #005c4b;
+      color: #e9edef;
+    }
+    .bubble.artisan {
+      align-self: flex-start;
+      background: #202c33;
+      color: #e9edef;
+      border: 1px solid #2a3942;
+    }
+    .bubble-role {
+      display: block;
+      font-size: 0.68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #8696a0;
+      margin-bottom: 3px;
+    }
+    .order-banner {
+      margin: 0 12px 10px;
+      padding: 12px;
+      border-radius: 10px;
+      background: rgba(22, 163, 74, 0.18);
+      border: 1px solid #22c55e;
+      color: #dcfce7;
+      font-size: 0.86rem;
+      display: grid;
+      gap: 8px;
+    }
+    .order-banner.hidden { display: none; }
+    .order-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .order-link {
+      display: inline-block;
+      padding: 7px 12px;
+      border-radius: 8px;
+      background: #16a34a;
+      color: #fff;
+      font-weight: 700;
+      text-decoration: none;
+      font-size: 0.8rem;
+    }
+    .order-link.wa { background: #075e54; }
+    .chat-compose {
+      padding: 10px 12px;
+      background: #1f2c34;
+      border-top: 1px solid #2a3942;
+      display: flex;
+      gap: 8px;
+    }
+    .chat-compose input {
+      flex: 1;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      background: #2a3942;
+      color: #f8fafc;
+      font-size: 15px;
+    }
+    .chat-compose button {
+      padding: 10px 16px;
+      border: none;
+      border-radius: 8px;
+      background: #00a884;
+      color: #0b141a;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .artisan-pane {
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background: #0f172a;
+    }
+    .artisan-pane iframe {
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      border: none;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>Vyapar-Voice — Two-Sided Live Demo</h1>
+      <div class="topbar-sub">Left: Overseas Buyer (English WhatsApp) • Right: Artisan Voice Trade Desk</div>
+    </div>
+    <div class="topbar-actions">
+      <a class="btn-top" href="/">Open Full Artisan App</a>
+      <a class="btn-top" href="/noise-test">Noise Test</a>
+      <button id="resetDemoBtn" type="button" class="btn-top btn-reset">🔄 Reset demo</button>
+    </div>
+  </header>
+
+  <div class="split">
+    <section class="buyer-pane" aria-label="Buyer WhatsApp Simulation">
+      <div class="wa-header">
+        <div>
+          <div class="wa-title">Buyer (English, WhatsApp-style chat)</div>
+          <div class="wa-sub">London Boutique • Online</div>
+        </div>
+      </div>
+
+      <div class="wa-scripts">
+        <span class="script-label">One-tap Buyer Scripts:</span>
+        <button id="btnInquiry" type="button" class="script-btn">1. Inquiry</button>
+        <button id="btnCounter" type="button" class="script-btn">2. Counter-offer</button>
+        <button id="btnAccept" type="button" class="script-btn accept">3. Accept</button>
+      </div>
+
+      <div id="chatLog" class="chat-log">
+        <div class="bubble artisan">
+          <span class="bubble-role">Demo Ready</span>
+          Tap "1. Inquiry" on the left to send an English buyer message to the artisan on the right.
+        </div>
+      </div>
+
+      <div id="orderBanner" class="order-banner hidden">
+        <strong>✅ Order confirmed!</strong>
+        <span id="orderSummaryText"></span>
+        <div class="order-actions">
+          <a id="orderPageLink" class="order-link" href="#" target="_blank" rel="noopener">📄 View Proforma Order</a>
+          <a id="orderWaLink" class="order-link wa" href="#" target="_blank" rel="noopener">💬 Share order on WhatsApp</a>
+        </div>
+      </div>
+
+      <form id="buyerForm" class="chat-compose">
+        <input id="buyerCustomInput" type="text" placeholder="Type custom buyer English message..." autocomplete="off" />
+        <button type="submit">Send</button>
+      </form>
+    </section>
+
+    <section class="artisan-pane" aria-label="Artisan App">
+      <iframe id="artisanFrame" src="/" title="Vyapar-Voice Artisan Workspace"></iframe>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      const origin = window.location.origin;
+      const frame = document.getElementById("artisanFrame");
+      const chatLog = document.getElementById("chatLog");
+      const orderBanner = document.getElementById("orderBanner");
+      const orderSummaryText = document.getElementById("orderSummaryText");
+      const orderPageLink = document.getElementById("orderPageLink");
+      const orderWaLink = document.getElementById("orderWaLink");
+      const customInput = document.getElementById("buyerCustomInput");
+
+      let lastConfirmedReply = null;
+
+      function appendBubble(role, label, text) {
+        const div = document.createElement("div");
+        div.className = `bubble ${role}`;
+        const span = document.createElement("span");
+        span.className = "bubble-role";
+        span.textContent = label;
+        div.appendChild(span);
+        div.appendChild(document.createTextNode(text));
+        chatLog.appendChild(div);
+        chatLog.scrollTop = chatLog.scrollHeight;
+      }
+
+      async function createOrderForConfirmedQuote() {
+        if (!lastConfirmedReply || !lastConfirmedReply.draft_id) return;
+        const headers = { "Content-Type": "application/json" };
+        if (lastConfirmedReply.device_id) {
+          headers["X-Device-Id"] = lastConfirmedReply.device_id;
+        } else {
+          try {
+            const dev = localStorage.getItem("vyaparDeviceId");
+            if (dev) headers["X-Device-Id"] = dev;
+          } catch {}
+        }
+        try {
+          const res = await fetch("/api/orders", {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+              draft_id: lastConfirmedReply.draft_id,
+              deal_id: lastConfirmedReply.deal_id || null,
+            }),
+          });
+          if (!res.ok) return;
+          const order = await res.json();
+          orderSummaryText.textContent = `${order.product} • ${order.quantity} • ${order.formatted_total} (${order.lead_time})`;
+          orderPageLink.href = order.order_url;
+          orderWaLink.href = order.whatsapp_url;
+          orderBanner.classList.remove("hidden");
+        } catch {}
+      }
+
+      function sendBuyerMessage(text, isAccept = false) {
+        const clean = (text || "").trim();
+        if (!clean) return;
+        appendBubble("buyer", "Buyer (English)", clean);
+        if (frame && frame.contentWindow) {
+          frame.contentWindow.postMessage({ type: "buyer_message", text: clean }, origin);
+        }
+        if (isAccept && lastConfirmedReply && lastConfirmedReply.draft_id) {
+          createOrderForConfirmedQuote();
+        }
+      }
+
+      document.getElementById("btnInquiry").addEventListener("click", () => {
+        sendBuyerMessage(
+          "Hi! We love your Banarasi silk sarees. What is your MOQ, price per piece in USD, and delivery time for 50 pieces?"
+        );
+      });
+
+      document.getElementById("btnCounter").addEventListener("click", () => {
+        sendBuyerMessage(
+          "Price is a bit high. Can you do $14 per piece if we order 50 pieces with delivery in 2 weeks?"
+        );
+      });
+
+      document.getElementById("btnAccept").addEventListener("click", () => {
+        sendBuyerMessage(
+          "Great, we accept these terms and confirm the order! Please share payment details.",
+          true
+        );
+      });
+
+      document.getElementById("buyerForm").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const text = customInput.value.trim();
+        if (!text) return;
+        customInput.value = "";
+        const looksLikeAccept = /\b(accept|confirm|agreed|deal)\b/i.test(text);
+        sendBuyerMessage(text, looksLikeAccept);
+      });
+
+      document.getElementById("resetDemoBtn").addEventListener("click", () => {
+        lastConfirmedReply = null;
+        orderBanner.classList.add("hidden");
+        chatLog.innerHTML = "";
+        appendBubble(
+          "artisan",
+          "Demo Reset",
+          'Ready. Tap "1. Inquiry" to start a new buyer negotiation.'
+        );
+        if (frame && frame.contentWindow) {
+          frame.contentWindow.postMessage({ type: "reset_demo" }, origin);
+        }
+      });
+
+      window.addEventListener("message", (event) => {
+        if (event.origin !== origin) return;
+        const msg = event.data;
+        if (!msg || typeof msg !== "object") return;
+        if (msg.type === "artisan_reply" && msg.text) {
+          lastConfirmedReply = msg;
+          appendBubble("artisan", "Artisan (Confirmed English Reply)", msg.text);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

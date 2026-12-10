@@ -1,14 +1,17 @@
 import base64
+import html
 import json
 import os
 import re
 import sqlite3
 import time
+import uuid
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Deque, Dict, List, Literal, Optional, Tuple
+from urllib.parse import quote
 
 try:
     import edge_tts
@@ -16,7 +19,7 @@ except ImportError:
     edge_tts = None  # type: ignore[assignment]
 
 from fastapi import FastAPI, Header, HTTPException, Request
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -143,6 +146,27 @@ def init_db() -> None:
             """
         )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_turns_deal ON deal_turns(deal_id, id ASC)")
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS orders (
+                order_id TEXT PRIMARY KEY,
+                device_id TEXT NOT NULL,
+                draft_id INTEGER,
+                deal_id INTEGER,
+                product TEXT NOT NULL,
+                quantity TEXT NOT NULL,
+                qty_value REAL,
+                unit_price REAL,
+                currency TEXT NOT NULL,
+                total_amount REAL,
+                formatted_total TEXT NOT NULL,
+                lead_time TEXT NOT NULL,
+                payment_details TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL
+            )
+            """
+        )
         conn.commit()
 
 
@@ -194,6 +218,11 @@ class ShopProfileRequest(BaseModel):
 
 class NewDealRequest(BaseModel):
     title: str = Field(default="New Buyer Deal", max_length=140)
+
+
+class CreateOrderRequest(BaseModel):
+    draft_id: int
+    deal_id: Optional[int] = None
 
 
 class DraftResponse(BaseModel):
@@ -954,6 +983,342 @@ async def static_no_cache(request: Request, call_next):
     if request.url.path.startswith("/static/"):
         response.headers.setdefault("Cache-Control", "no-cache")
     return response
+
+
+@app.post("/api/orders")
+def create_order(
+    req: CreateOrderRequest,
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
+    """Create an order confirmation record from a device-scoped confirmed draft."""
+    _enforce_rate_limit(request, "general")
+    device_id = _clean_device_id(x_device_id)
+    if not device_id:
+        raise HTTPException(status_code=400, detail="Missing X-Device-Id header")
+
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            """
+            SELECT id, confirmed, entities, english_draft, deal_id,
+                   qty_value, qty_unit, unit_price, currency, product_keyword, lead_time_days
+            FROM drafts
+            WHERE id = ? AND device_id = ?
+            """,
+            (req.draft_id, device_id),
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Confirmed quote not found for this device")
+        if int(row["confirmed"] or 0) != 1:
+            raise HTTPException(status_code=400, detail="Quote must be confirmed by the artisan before creating an order")
+
+        ent: Dict[str, Any] = {}
+        if row["entities"]:
+            try:
+                parsed = json.loads(row["entities"])
+                if isinstance(parsed, dict):
+                    ent = parsed
+            except Exception:
+                ent = {}
+
+        product = str(ent.get("product") or row["product_keyword"] or "Handcrafted Order").strip()
+        if product == "handcrafted order":
+            product = "Handcrafted Order"
+        else:
+            product = product.title()
+
+        quantity = str(ent.get("quantity") or "").strip()
+        if not quantity and row["qty_value"] is not None:
+            qv = float(row["qty_value"])
+            q_num = str(int(qv)) if qv.is_integer() else f"{qv:g}"
+            qu = str(row["qty_unit"] or "piece")
+            quantity = f"{q_num} {qu if q_num == '1' or qu == 'kg' else qu + 's'}"
+        if not quantity:
+            quantity = "As agreed"
+
+        currency = str(row["currency"] or "").strip().upper()
+        if not currency:
+            currency = "USD" if str(ent.get("price") or "").startswith("$") else "INR"
+
+        unit_price = float(row["unit_price"]) if row["unit_price"] is not None else None
+        qty_val = float(row["qty_value"]) if row["qty_value"] is not None else None
+
+        formatted_total = str(ent.get("formatted_total") or "").strip()
+        total_amount: Optional[float] = None
+        if qty_val is not None and unit_price is not None:
+            total_amount = round(qty_val * unit_price, 2)
+        if not formatted_total:
+            if total_amount is not None:
+                sym = "$" if currency == "USD" else ("€" if currency == "EUR" else ("£" if currency == "GBP" else "₹"))
+                t_str = str(int(total_amount)) if total_amount.is_integer() else f"{total_amount:,.2f}"
+                formatted_total = f"{sym}{t_str}"
+            else:
+                formatted_total = str(ent.get("price") or "As agreed")
+
+        lead_time = str(ent.get("timeline") or "").strip()
+        if not lead_time and row["lead_time_days"] is not None:
+            ld = float(row["lead_time_days"])
+            lead_time = f"{int(ld) if ld.is_integer() else ld:g} days"
+        if not lead_time:
+            lead_time = "As agreed"
+
+        prof = _get_shop_profile(device_id)
+        upi_id = str(prof.get("upi_id") or "").strip()
+        payment_details = (
+            f"UPI ID: {upi_id} (or Bank Transfer upon dispatch)"
+            if upi_id
+            else "Bank Transfer / UPI (To be shared directly by the artisan)"
+        )
+
+        order_id = str(uuid.uuid4())
+        now = _now_iso()
+        target_deal_id = req.deal_id or row["deal_id"]
+
+        conn.execute(
+            """
+            INSERT INTO orders (
+                order_id, device_id, draft_id, deal_id, product, quantity, qty_value,
+                unit_price, currency, total_amount, formatted_total, lead_time, payment_details, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                order_id,
+                device_id,
+                req.draft_id,
+                target_deal_id,
+                product,
+                quantity,
+                qty_val,
+                unit_price,
+                currency,
+                total_amount,
+                formatted_total,
+                lead_time,
+                payment_details,
+                now,
+            ),
+        )
+        if target_deal_id:
+            conn.execute(
+                "UPDATE deals SET status = 'confirmed', updated_at = ? WHERE id = ? AND device_id = ?",
+                (now, target_deal_id, device_id),
+            )
+        conn.commit()
+
+    base_url = str(request.base_url).rstrip("/")
+    order_url = f"/order/{order_id}"
+    full_order_url = f"{base_url}{order_url}"
+    sym = "$" if currency == "USD" else ("€" if currency == "EUR" else ("£" if currency == "GBP" else "₹"))
+    unit_price_str = (
+        f"{sym}{int(unit_price) if unit_price.is_integer() else f'{unit_price:g}'}"
+        if unit_price is not None
+        else "As agreed"
+    )
+    summary_text = (
+        f"Order Confirmed ({order_id[:8]})\n"
+        f"Product: {product}\n"
+        f"Quantity: {quantity}\n"
+        f"Unit Price: {unit_price_str} ({currency})\n"
+        f"Total: {formatted_total}\n"
+        f"Lead Time: {lead_time}\n"
+        f"Proforma Order: {full_order_url}"
+    )
+    return {
+        "order_id": order_id,
+        "order_url": order_url,
+        "product": product,
+        "quantity": quantity,
+        "unit_price": unit_price,
+        "unit_price_display": unit_price_str,
+        "currency": currency,
+        "formatted_total": formatted_total,
+        "lead_time": lead_time,
+        "payment_details": payment_details,
+        "created_at": now,
+        "summary_text": summary_text,
+        "whatsapp_url": f"https://wa.me/?text={quote(summary_text)}",
+    }
+
+
+@app.get("/order/{order_id}", response_class=HTMLResponse)
+def get_order_confirmation_page(order_id: str, request: Request) -> HTMLResponse:
+    """Server-rendered, print-friendly one-page proforma order confirmation."""
+    _enforce_rate_limit(request, "general")
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            """
+            SELECT order_id, product, quantity, unit_price, currency, formatted_total,
+                   lead_time, payment_details, created_at
+            FROM orders
+            WHERE order_id = ?
+            """,
+            (order_id,),
+        ).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Order not found")
+
+    currency = str(row["currency"] or "INR").upper()
+    sym = "$" if currency == "USD" else ("€" if currency == "EUR" else ("£" if currency == "GBP" else "₹"))
+    up = row["unit_price"]
+    unit_price_str = (
+        f"{sym}{int(up) if float(up).is_integer() else f'{float(up):g}'}"
+        if up is not None
+        else "As agreed"
+    )
+    created_raw = str(row["created_at"] or "")
+    date_display = created_raw[:10] if len(created_raw) >= 10 else created_raw
+
+    base_url = str(request.base_url).rstrip("/")
+    full_url = f"{base_url}/order/{row['order_id']}"
+    wa_summary = (
+        f"Order Confirmed ({row['order_id'][:8]})\n"
+        f"Product: {row['product']} | Qty: {row['quantity']} | "
+        f"Unit: {unit_price_str} ({currency}) | Total: {row['formatted_total']} | "
+        f"Lead Time: {row['lead_time']}\n"
+        f"{full_url}"
+    )
+    wa_href = f"https://wa.me/?text={quote(wa_summary)}"
+
+    esc = html.escape
+    body = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Proforma Order Confirmation — {esc(row['order_id'][:8])}</title>
+  <style>
+    * {{ box-sizing: border-box; }}
+    body {{
+      margin: 0;
+      padding: 24px 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f1f5f9;
+      color: #0f172a;
+      line-height: 1.5;
+    }}
+    .sheet {{
+      max-width: 720px;
+      margin: 0 auto;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 28px;
+      box-shadow: 0 8px 30px rgba(15, 23, 42, 0.08);
+    }}
+    .head {{
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      border-bottom: 2px solid #0f172a;
+      padding-bottom: 14px;
+      margin-bottom: 20px;
+    }}
+    h1 {{ margin: 0; font-size: 1.3rem; letter-spacing: 0.03em; }}
+    .sub {{ margin: 4px 0 0; color: #475569; font-size: 0.9rem; }}
+    .meta {{ text-align: right; font-size: 0.85rem; color: #334155; }}
+    .stamp {{
+      display: inline-block;
+      margin-bottom: 18px;
+      padding: 8px 14px;
+      border: 2px solid #15803d;
+      color: #15803d;
+      background: #f0fdf4;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 0.88rem;
+    }}
+    table {{ width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 0.95rem; }}
+    th, td {{ border: 1px solid #cbd5e1; padding: 10px 12px; text-align: left; }}
+    th {{ background: #f8fafc; font-weight: 700; color: #334155; }}
+    .total-cell {{ font-weight: 800; font-size: 1.05rem; }}
+    .pay-box {{
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 14px;
+      font-size: 0.9rem;
+      margin-bottom: 20px;
+    }}
+    .actions {{ display: flex; flex-wrap: wrap; gap: 10px; }}
+    .btn {{
+      display: inline-block;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 0.9rem;
+      text-decoration: none;
+      color: #ffffff;
+    }}
+    .btn-wa {{ background: #15803d; }}
+    .btn-home {{ background: #1e293b; }}
+    @page {{ size: A4; margin: 14mm; }}
+    @media print {{
+      body {{ background: #ffffff; padding: 0; }}
+      .sheet {{ border: none; box-shadow: none; padding: 0; max-width: 100%; }}
+      .no-print {{ display: none !important; }}
+    }}
+  </style>
+</head>
+<body>
+  <main class="sheet">
+    <div class="head">
+      <div>
+        <h1>PROFORMA ORDER CONFIRMATION</h1>
+        <p class="sub">Vyapar-Voice Verified B2B Trade Record</p>
+      </div>
+      <div class="meta">
+        <div><strong>Order ID:</strong> {esc(row['order_id'])}</div>
+        <div><strong>Date:</strong> {esc(date_display)}</div>
+      </div>
+    </div>
+
+    <div class="stamp">✓ Terms confirmed by the artisan by voice</div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Product</th>
+          <th>Quantity</th>
+          <th>Unit Price</th>
+          <th>Currency</th>
+          <th>Total</th>
+          <th>Lead Time</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>{esc(row['product'])}</td>
+          <td>{esc(row['quantity'])}</td>
+          <td>{esc(unit_price_str)}</td>
+          <td>{esc(currency)}</td>
+          <td class="total-cell">{esc(row['formatted_total'])}</td>
+          <td>{esc(row['lead_time'])}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="pay-box">
+      <strong>Payment Details (Placeholder):</strong><br />
+      {esc(row['payment_details'])}
+    </div>
+
+    <div class="actions no-print">
+      <a class="btn btn-wa" href="{esc(wa_href)}" target="_blank" rel="noopener">💬 Share order on WhatsApp</a>
+      <a class="btn btn-home" href="/demo">← Back to Live Demo</a>
+    </div>
+  </main>
+</body>
+</html>"""
+    return HTMLResponse(content=body, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/demo", include_in_schema=False)
+def serve_demo() -> FileResponse:
+    return FileResponse(STATIC_DIR / "demo.html", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/")

@@ -1348,6 +1348,22 @@ async function confirmDraft() {
   els.whatsappBtn.href = `https://wa.me/?text=${encodeURIComponent(finalEnglish)}`;
 
   markLatestArtisanTurnConfirmed(finalEnglish);
+  if (window.parent && window.parent !== window) {
+    try {
+      window.parent.postMessage(
+        {
+          type: "artisan_reply",
+          text: finalEnglish,
+          terms: state.currentEntities,
+          draft_id: state.currentDraftId,
+          deal_id: state.currentDealId,
+          order_total: state.currentOrderTotal,
+          device_id: state.deviceId,
+        },
+        window.location.origin
+      );
+    } catch {}
+  }
   setPhase("CONFIRMED", "Verified! Message is ready to copy, WhatsApp, or export as PDF Quote Sheet.");
   speakLocal(LANGS[state.lang].thanks);
   loadHistory();
@@ -1744,7 +1760,21 @@ document.querySelectorAll(".buyer-chip[data-buyer-sample]").forEach((btn) => {
   });
 });
 
-// 8. PWA: register service worker & boot workspace
+// 8. Two-Sided Demo postMessage bridge (same-origin only)
+window.addEventListener("message", (event) => {
+  if (event.origin !== window.location.origin) return;
+  const payload = event.data;
+  if (!payload || typeof payload !== "object") return;
+  if (payload.type === "buyer_message" && typeof payload.text === "string" && payload.text.trim()) {
+    if (els.buyerMsgInput) els.buyerMsgInput.value = payload.text.trim();
+    switchTab("negotiate");
+    translateBuyerMessage(payload.text.trim());
+  } else if (payload.type === "reset_demo") {
+    startNewDealSession();
+  }
+});
+
+// 9. PWA: register service worker & boot workspace
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/sw.js").catch(() => {});

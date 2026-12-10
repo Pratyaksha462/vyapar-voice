@@ -3,6 +3,7 @@ import sys
 import sqlite3
 import tempfile
 import unittest
+import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -226,6 +227,66 @@ class TestAPIPrivacyAndRateLimiting(unittest.TestCase):
             json={"transcript": "silk saree 50 pieces 1.2 dollars 2 weeks", "lang": "hi"},
         ).json()
         self.assertEqual(other["price_check"]["status"], "no_history")
+
+    def test_order_creation_proforma_html_404_and_cross_device_isolation(self):
+        hdr_a = {"X-Device-Id": "artisan-order-a"}
+        hdr_b = {"X-Device-Id": "artisan-order-b"}
+
+        draft_res = self.client.post(
+            "/api/draft",
+            headers=hdr_a,
+            json={"transcript": "banarasi saree 50 pieces 15 dollars 2 weeks", "lang": "hi"},
+        )
+        self.assertEqual(draft_res.status_code, 200)
+        draft_id = draft_res.json()["draft_id"]
+
+        # Unconfirmed draft cannot create an order
+        unconfirmed = self.client.post("/api/orders", headers=hdr_a, json={"draft_id": draft_id})
+        self.assertEqual(unconfirmed.status_code, 400)
+
+        # Confirm the quote as device A
+        conf = self.client.post("/api/confirm", headers=hdr_a, json={"draft_id": draft_id})
+        self.assertEqual(conf.status_code, 200)
+
+        # Cross-device isolation: device B cannot create an order for device A's draft
+        leak = self.client.post("/api/orders", headers=hdr_b, json={"draft_id": draft_id})
+        self.assertEqual(leak.status_code, 404)
+
+        # Device A creates the order
+        order_resp = self.client.post("/api/orders", headers=hdr_a, json={"draft_id": draft_id})
+        self.assertEqual(order_resp.status_code, 200)
+        order = order_resp.json()
+        parsed_uuid = uuid.UUID(order["order_id"])
+        self.assertEqual(str(parsed_uuid), order["order_id"])
+        self.assertIn("https://wa.me/?text=", order["whatsapp_url"])
+        self.assertIn(f"/order/{order['order_id']}", order["summary_text"])
+
+        # Proforma HTML renders confirmed terms, print CSS, and zero device_id
+        html_resp = self.client.get(order["order_url"])
+        self.assertEqual(html_resp.status_code, 200)
+        html_text = html_resp.text
+        self.assertIn("Banarasi Saree", html_text)
+        self.assertIn("50 pieces", html_text)
+        self.assertIn("$15", html_text)
+        self.assertIn("USD", html_text)
+        self.assertIn("$750", html_text)
+        self.assertIn("2 weeks", html_text)
+        self.assertIn("Terms confirmed by the artisan by voice", html_text)
+        self.assertIn("@media print", html_text)
+        self.assertNotIn("artisan-order-a", html_text)
+
+        # Unknown order_id -> 404
+        missing = self.client.get("/order/00000000-0000-0000-0000-000000000000")
+        self.assertEqual(missing.status_code, 404)
+
+        # No listing endpoint
+        no_list = self.client.get("/api/orders", headers=hdr_a)
+        self.assertIn(no_list.status_code, (404, 405))
+
+        # Split-screen /demo route serves cleanly
+        demo = self.client.get("/demo")
+        self.assertEqual(demo.status_code, 200)
+        self.assertIn("Buyer (English, WhatsApp-style chat)", demo.text)
 
 
 if __name__ == "__main__":

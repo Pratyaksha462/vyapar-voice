@@ -2053,12 +2053,29 @@ if (els.enginePills) {
 }
 if (els.wisprSubmitBtn) els.wisprSubmitBtn.addEventListener("click", submitWisprDictation);
 if (els.wisprDictateInput) {
+  const ensureMobileFieldVisible = () => {
+    if (window.innerWidth <= 640 && els.wisprSubmitBtn) {
+      setTimeout(() => {
+        try {
+          els.wisprSubmitBtn.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        } catch {}
+      }, 180);
+    }
+  };
+  els.wisprDictateInput.addEventListener("focus", ensureMobileFieldVisible);
   els.wisprDictateInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       submitWisprDictation();
     }
   });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", () => {
+      if (document.activeElement === els.wisprDictateInput) {
+        ensureMobileFieldVisible();
+      }
+    });
+  }
 }
 
 if (els.listenBuyerBtn) {

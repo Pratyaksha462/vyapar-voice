@@ -96,6 +96,16 @@ class TestStaticPagesAndModes(unittest.TestCase):
         self.assertIn("16 kHz", doc)
         self.assertIn("Privacy", doc)
 
+    def test_phone_usability_and_docs(self):
+        css = (STATIC_DIR / "styles.css").read_text(encoding="utf-8")
+        self.assertIn("font-size: 18px;", css)
+        self.assertIn("font-size: max(16px, 1rem);", css)
+        self.assertIn("@media (max-width: 480px)", css)
+        phone_doc = (DOCS_DIR / "PHONE_FLOW.md").read_text(encoding="utf-8")
+        self.assertIn("iPhone", phone_doc)
+        self.assertIn("Android", phone_doc)
+        self.assertIn("Speak with Wispr Flow (app)", phone_doc)
+
 
 if __name__ == "__main__":
     unittest.main()

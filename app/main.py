@@ -280,8 +280,19 @@ def _prune_rate_buckets(now: float) -> None:
             del _rate_buckets[key]
 
 
-def _enforce_rate_limit(request: Request, bucket: str) -> None:
+def _is_demo_mode() -> bool:
+    return os.getenv("DEMO_MODE", "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _effective_rate_limit(bucket: str) -> Tuple[int, int]:
     limit, window = RATE_LIMITS[bucket]
+    if _is_demo_mode() and limit > 0:
+        return max(limit * 10, 1000), window
+    return limit, window
+
+
+def _enforce_rate_limit(request: Request, bucket: str) -> None:
+    limit, window = _effective_rate_limit(bucket)
     if limit <= 0:
         return
     now = time.monotonic()
@@ -450,6 +461,18 @@ async def transcribe_audio(req: TranscribeRequest, request: Request) -> Dict[str
     if len(audio_bytes) > 6_000_000:
         raise HTTPException(status_code=413, detail="Audio recording too large")
     return await transcribe_audio_bytes(audio_bytes, mime_type=req.mime_type, lang=req.lang)
+
+
+@app.get("/api/health")
+def get_health() -> Dict[str, Any]:
+    has_key = bool((os.getenv("OPENAI_API_KEY") or os.getenv("LLM_API_KEY") or "").strip())
+    return {
+        "status": "ok",
+        "engine_mode": "llm" if has_key else "rules",
+        "tts_available": edge_tts is not None,
+        "version": app.version,
+        "demo_mode": _is_demo_mode(),
+    }
 
 
 @app.get("/api/status")

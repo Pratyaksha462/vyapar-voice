@@ -83,6 +83,16 @@ h1 { margin: 0; font-size: 1.6rem; }
   border: 1px solid rgba(34, 197, 94, 0.5);
   color: #86efac;
 }
+.badge-online {
+  background: rgba(22, 163, 74, 0.16);
+  border: 1px solid rgba(34, 197, 94, 0.45);
+  color: #bbf7d0;
+}
+.badge-offline {
+  background: rgba(234, 179, 8, 0.2);
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  color: #fde047;
+}
 
 .voice-hub {
   background: var(--card);

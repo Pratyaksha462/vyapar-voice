@@ -347,21 +347,44 @@ if (els.installAppBtn) {
   });
 }
 
-// 1. Backend Status, Shop Profile & Persistent Deals
+// 1. Backend Health/Status, Offline Indicator, Shop Profile & Persistent Deals
+function setEngineOfflineBadge(offlineMsg) {
+  if (!els.engineBadge) return;
+  els.engineBadge.textContent = offlineMsg || "Offline Shell • Browser Voice";
+  els.engineBadge.classList.add("badge-offline");
+  els.engineBadge.classList.remove("badge-online");
+}
+
 async function loadStatus() {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    setEngineOfflineBadge("Offline • Browser Voice Fallback");
+    return;
+  }
   try {
-    const res = await fetch("/api/status");
-    const data = await res.json();
-    els.engineBadge.textContent = data.engine_label;
+    const [healthRes, statusRes] = await Promise.all([
+      fetch("/api/health"),
+      fetch("/api/status"),
+    ]);
+    const health = healthRes.ok ? await healthRes.json() : null;
+    const data = statusRes.ok ? await statusRes.json() : {};
+    const modeTag = health && health.engine_mode === "llm" ? "LLM" : "Rules";
+    const ttsTag = health && health.tts_available ? "Neural TTS" : "Browser Voice";
+    const demoTag = health && health.demo_mode ? " • DEMO" : "";
+    els.engineBadge.textContent = `● Online (${modeTag} • ${ttsTag}${demoTag})`;
+    els.engineBadge.classList.add("badge-online");
+    els.engineBadge.classList.remove("badge-offline");
     if (els.venueMicHint) {
       els.venueMicHint.textContent = data.asr_key_set
         ? "Venue Audio Backup active (Whisper ASR ready alongside Web Speech)."
         : "Zero-Key Chrome Web Speech ready (Whisper backup activates automatically if ASR key is set).";
     }
   } catch {
-    els.engineBadge.textContent = "Backend Offline";
+    setEngineOfflineBadge("Offline • Browser Voice Fallback");
   }
 }
+
+window.addEventListener("online", () => loadStatus());
+window.addEventListener("offline", () => setEngineOfflineBadge("Offline • Browser Voice Fallback"));
 
 function formatInrCompact(val) {
   const num = Math.round(Number(val) || 0);

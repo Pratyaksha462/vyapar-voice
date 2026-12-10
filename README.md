@@ -99,25 +99,79 @@ flowchart LR
 
 ```bash
 python3 -m unittest discover -s tests -v
+# or via Makefile:
+make test
 ```
 
-`tests/test_engine.py` verifies trade glossary conversions (`2 kodi → 40 pieces`, `zari`, `tana bana`), slang & `[inaudible]` refusal, missing price/lead-time double-check warnings, `"50 pieces"` vs. `"15 pieces"` and `₹` vs. `$` read-back survival, Devanagari/Marathi/Haryanvi/Gujarati parsing, voice edits, and multi-turn buyer negotiation. `tests/test_api.py` (when `fastapi` is installed, e.g. inside Docker) verifies per-device history isolation, proxy-safe `X-Forwarded-For` rate limiting, and stale bucket cleanup.
+**42 automated tests** (`tests/test_engine.py`, `tests/test_verify.py`, `tests/test_pricing.py`, `tests/test_pages.py`, `tests/test_api.py`):
+- `tests/test_engine.py` (18): trade glossary conversions (`2 kodi → 40 pieces`, `zari`, `tana bana`), slang & `[inaudible]` refusal, double-check warnings, `"50"` vs `"15"` and `₹` vs `$` read-back survival, Devanagari/Marathi/Haryanvi/Gujarati & South/East parsing, voice edits, Order Total + GST, and buyer translation.
+- `tests/test_verify.py` (7): `extract_terms` & 3-way `verify_terms` (`"pachas piece pandrah dollar do hafte"` -> `50 / 15 USD / 14 days`, corrupted quantity/currency mismatch lock, Indian digits, `ek lakh`, `kodi`, `darjan`, `hazaar`, `hi/mr/hr/gu`, unmentioned lead time).
+- `tests/test_pricing.py` (4): per-device price sanity checks (3 prior quotes ~12 USD vs 1.2 USD -> `unusual`, INR vs USD flip -> `unusual`, cross-device privacy -> `no_history`, normal range -> `ok`).
+- `tests/test_pages.py` (3): Wispr Flow dictation toggle markup & persistence, `/demo` split-screen bridge, and all 20 `/noise-test` prompts passing end-to-end.
+- `tests/test_api.py` (10, runs when `fastapi` is installed): per-device history isolation, proxy-safe rate limiting, SQLite migration, `/api/orders` + `/order/{id}` 404/cross-device isolation, `/api/health` + `DEMO_MODE`.
+
+---
+
+## 🏆 Finale Demo
+
+- **Live Deployment:** https://vyapar-voice.onrender.com/
+- **Demo Video:** https://youtu.be/vwILFdDneSI
+- **Interactive Pages:**
+  - `/` — Artisan Voice Trade Desk (Speak or **Dictate with Wispr Flow / type**, 3-way Terms Verified gate, Price Sanity Check)
+  - `/demo` — Two-sided split-screen live demo (English Buyer WhatsApp chat <-> Artisan Trade Desk via `postMessage`)
+  - `/noise-test` — 20-prompt factory/loom noise robustness harness (`quiet` / `medium` / `loud` + CSV export)
+  - `/order/<uuid>` — Server-rendered, print-friendly one-page proforma order confirmation + WhatsApp share link
+
+### Local Docker Boot & Hotspot Tips
+
+```bash
+make demo
+# or directly:
+DEMO_MODE=true docker compose up --build
+```
+
+- **Phone Hotspot Tip:** College/hackathon hall Wi-Fi sometimes blocks `edge-tts` or Chrome Web Speech upstream endpoints. Tethering via a phone hotspot enables Indian neural voices (`edge-tts`) and live Web Speech; if internet drops completely, the PWA service worker serves cached pages and speaks via the browser's built-in `speechSynthesis` fallback (indicated in the top-right status badge via `/api/health`).
+- **`DEMO_MODE=true`:** Raises per-IP rate limits for back-to-back judge testing without disabling any safety or verification gate.
+
+### 90-Second Finale Demo Script
+
+1. **0:00–0:20 — Buyer Inquiry (`/demo`):** Open `http://localhost:8000/demo`. Tap **1. Inquiry** on the left Buyer WhatsApp panel; the artisan panel on the right speaks the inquiry aloud in Hindi.
+2. **0:20–0:40 — Speak or Dictate with Wispr Flow:** Switch to **Dictate with Wispr Flow / type** (or tap the mic) and enter *"pachas piece pandrah dollar do hafte"*. Show the yellow-highlighted English draft (`50 pieces`, `$15`, `2 weeks`, `$750` total), the green **`✓ 4 of 4 terms match`** badge + collapsible comparison table, and the Hindi audio read-back.
+3. **0:40–1:00 — Price Sanity Guard:** Switch to a repeat quote at `1.2 dollars` vs 3 confirmed `12 dollar` quotes; show the amber **Unusual Price** card and spoken native question requiring explicit artisan confirmation before Copy/WhatsApp unlocks.
+4. **1:00–1:20 — Confirm & Proforma Order:** Tap **Confirm** (`Haan, Theek Hai`) -> reply appears on the Buyer WhatsApp chat -> tap **3. Accept** on the Buyer panel -> open the generated **`/order/<id>`** proforma PDF-ready confirmation & WhatsApp share link.
+5. **1:20–1:30 — Noise Evidence (`/noise-test`):** Show `/noise-test` (`20/20` baseline across `hi/mr/hr/gu`, noise-tier selector, CSV export) and `/api/health`.
+
+### Screenshot Placeholders (Finale Views)
+
+| `/demo` Split-Screen | `/noise-test` Harness | `/order/<id>` Proforma |
+|---|---|---|
+| `[Screenshot placeholder: /demo buyer + artisan split view]` | `[Screenshot placeholder: /noise-test 20-prompt results]` | `[Screenshot placeholder: /order/<uuid> print proforma]` |
+
+### Honest Limits
+
+- **Speech recognition:** Browser-mode ASR relies on Chrome's built-in Web Speech API; Wispr Flow mode provides a large dictation textarea triggered by the user's OS/Wispr shortcut (no proprietary Wispr API integration is claimed).
+- **Language review:** Hindi templates are team-reviewed; new Gujarati, Marathi, Haryanvi-aware Hindi, and pan-India verification/price-check warning strings are marked **"needs native review"** in `CHANGES.md`.
+- **Single-node SQLite:** Per-device state (`X-Device-Id`) lives in local SQLite (`vyapar_data` Docker volume).
 
 ## 🗂️ Project layout
 
 ```
 vyapar-voice/
-├── docker-compose.yml        # one service + SQLite volume
+├── docker-compose.yml        # one service + SQLite volume (supports DEMO_MODE)
 ├── Dockerfile
+├── Makefile                  # make demo / make test / make health
 ├── requirements.txt
+├── CHANGES.md                # phase-by-phase changelog & native review list
 ├── LICENSE                   # MIT License
 ├── app/
 │   ├── languages.py          # 9 Indian language packs, native tokens & neural voice map
 │   ├── engine.py             # Zero-Key parser, Order Total, buyer reader & optional ASR/LLM fallback
-│   └── main.py               # FastAPI routes, SQLite deals/history/profiles, rate limiting, /api/tts
-├── docs/                     # Walkthrough GIF and live UI screenshots
-├── static/                   # PWA: index.html, styles.css, app.js, manifest.json, sw.js, icons/
-└── tests/                    # Unit & API tests (unittest)
+│   ├── verify.py             # 3-way term verification (spoken vs English draft vs native readback)
+│   ├── pricing.py            # Per-device historical price sanity check
+│   └── main.py               # FastAPI routes (/api/health, /api/orders, /order/{id}, /demo, /noise-test)
+├── docs/                     # NOISE_TEST.md protocol, walkthrough GIF and screenshots
+├── static/                   # PWA: index.html, demo.html, noise-test.html, noise_prompts.json, sw.js
+└── tests/                    # 42 unit & API tests (unittest)
 ```
 
 > 🗣️ **Language review note:** Hindi, Marathi, and Haryanvi-aware Hindi read-back templates were authored and reviewed by the team (with Haryanvi-aware Hindi using `hi-IN` recognition and `hi-IN-SwaraNeural` TTS); Gujarati, Tamil, Telugu, Bengali, Kannada, and Malayalam templates provide pan-India prototype coverage with verified neural voices and should be reviewed by native speakers before production rollout.

@@ -288,6 +288,36 @@ class TestAPIPrivacyAndRateLimiting(unittest.TestCase):
         self.assertEqual(demo.status_code, 200)
         self.assertIn("Buyer (English, WhatsApp-style chat)", demo.text)
 
+    def test_health_endpoint_and_demo_mode_rate_limit(self):
+        health = self.client.get("/api/health")
+        self.assertEqual(health.status_code, 200)
+        hdata = health.json()
+        self.assertEqual(hdata["status"], "ok")
+        self.assertIn(hdata["engine_mode"], ("rules", "llm"))
+        self.assertIn("tts_available", hdata)
+        self.assertEqual(hdata["version"], main_mod.app.version)
+
+        old_limit = main_mod.RATE_LIMITS["llm"]
+        old_demo = os.environ.get("DEMO_MODE")
+        main_mod.RATE_LIMITS["llm"] = (1, 60)
+        os.environ["DEMO_MODE"] = "true"
+        main_mod._rate_buckets.clear()
+        try:
+            for _ in range(5):
+                r = self.client.post(
+                    "/api/translate-buyer",
+                    json={"message": "What is your MOQ for 50 pieces?", "lang": "hi"},
+                )
+                self.assertEqual(r.status_code, 200)
+            self.assertTrue(self.client.get("/api/health").json()["demo_mode"])
+        finally:
+            main_mod.RATE_LIMITS["llm"] = old_limit
+            main_mod._rate_buckets.clear()
+            if old_demo is None:
+                os.environ.pop("DEMO_MODE", None)
+            else:
+                os.environ["DEMO_MODE"] = old_demo
+
 
 if __name__ == "__main__":
     unittest.main()

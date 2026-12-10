@@ -835,6 +835,25 @@ def render_readback(entities: Dict[str, Any], lang: str = DEFAULT_LANG, gst_perc
     return _build_readback(entities, lang, gst_percent=gst_percent)
 
 
+def regenerate_draft_from_entities(
+    entities: Dict[str, Any],
+    raw_transcript: str = "",
+    lang: str = DEFAULT_LANG,
+    shop_profile: Optional[Dict[str, Any]] = None,
+    glossary_applied: Optional[List[str]] = None,
+    mode: str = "local_fallback",
+) -> Dict[str, Any]:
+    """Re-compose English draft, readback, highlights, and order total from updated entities."""
+    return _compose_from_entities(
+        entities,
+        raw_transcript,
+        glossary_applied=glossary_applied or [],
+        mode=mode,
+        lang=lang,
+        shop_profile=shop_profile,
+    )
+
+
 # ---------------------------------------------------------------------------
 # One result builder => identical JSON schema from every engine / code path
 # ---------------------------------------------------------------------------

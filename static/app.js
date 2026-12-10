@@ -167,6 +167,14 @@ function loadSavedSpeechEngine() {
   }
 }
 
+function loadSavedCarefulMode() {
+  try {
+    return localStorage.getItem("vyaparCarefulMode") !== "false";
+  } catch {
+    return true;
+  }
+}
+
 function loadSavedDealId() {
   try {
     const raw = localStorage.getItem("vyaparActiveDealId");
@@ -191,6 +199,7 @@ const state = {
   lang: loadSavedLang(),
   inputMode: loadSavedInputMode(),
   speechEngine: loadSavedSpeechEngine(), // "auto" | "flow" | "browser"
+  carefulMode: loadSavedCarefulMode(),
   flowConfigured: null,
   flowAsr: null,
   deviceId: getOrCreateDeviceId(),
@@ -206,6 +215,7 @@ const state = {
   currentOrderTotal: null,
   currentVerification: null,
   currentPriceCheck: null,
+  confirmChoices: [],
   priceSanityConfirmed: true,
   verifiedAt: null,
   activeHistoryId: null,
@@ -275,6 +285,12 @@ const els = {
   priceCheckReason: document.getElementById("priceCheckReason"),
   priceCheckLocal: document.getElementById("priceCheckLocal"),
   priceAckBtn: document.getElementById("priceAckBtn"),
+  carefulModeToggle: document.getElementById("carefulModeToggle"),
+  confirmChoiceCard: document.getElementById("confirmChoiceCard"),
+  confirmChoiceQuestion: document.getElementById("confirmChoiceQuestion"),
+  choiceOptABtn: document.getElementById("choiceOptABtn"),
+  choiceOptBBtn: document.getElementById("choiceOptBBtn"),
+  choiceSpeakBtn: document.getElementById("choiceSpeakBtn"),
   englishDraft: document.getElementById("englishDraft"),
   glossaryBadge: document.getElementById("glossaryBadge"),
   orderTotalPill: document.getElementById("orderTotalPill"),
@@ -554,7 +570,9 @@ function startNewDealSession() {
   state.currentOrderTotal = null;
   state.currentVerification = null;
   state.currentPriceCheck = null;
+  state.confirmChoices = [];
   state.priceSanityConfirmed = true;
+  renderConfirmChoiceCard([]);
   setPhase("IDLE", "Started a fresh buyer deal. Paste a buyer message or tap Speak.");
 }
 
@@ -646,7 +664,9 @@ function loadHistoryItem(item) {
   state.currentEntities = item.entities || null;
   state.currentVerification = null;
   state.currentPriceCheck = null;
+  state.confirmChoices = [];
   state.priceSanityConfirmed = true;
+  renderConfirmChoiceCard([]);
   state.currentOrderTotal = item.entities && item.entities.formatted_total
     ? { formatted_total: item.entities.formatted_total, formatted_subtotal: item.entities.formatted_total, gst_percent: 0 }
     : null;
@@ -1331,7 +1351,49 @@ async function toggleVenueRecorder() {
 
 if (els.venueMicBtn) els.venueMicBtn.addEventListener("click", toggleVenueRecorder);
 
+const TWIN_CHOICE_WORDS = {
+  13: ["13", "thirteen", "terah", "tera", "तेरह", "तेरा", "તેર"],
+  30: ["30", "thirty", "tees", "तीस", "ત્રીસ"],
+  14: ["14", "fourteen", "chaudah", "chauda", "chaud", "चौदह", "चौदा", "ચૌદ"],
+  40: ["40", "forty", "chalis", "chaalis", "चालीस", "चाळीस", "ચાલીસ"],
+  15: ["15", "fifteen", "pandrah", "pandhra", "pandra", "pandar", "पंद्रह", "पंधरा", "પંદર"],
+  50: ["50", "fifty", "pachas", "pachaas", "pannas", "पचास", "पन्नास", "પચાસ"],
+  16: ["16", "sixteen", "solah", "sola", "sol", "सोलह", "सोळा", "સોળ"],
+  60: ["60", "sixty", "saath", "sath", "साठ", "સાઠ"],
+  17: ["17", "seventeen", "satrah", "satra", "sattar", "सत्रह", "सतरा", "સત્તર"],
+  70: ["70", "seventy", "sattar", "sitter", "सत्तर", "સિત્તેર"],
+  18: ["18", "eighteen", "atharah", "athra", "adhar", "अठारह", "अठरा", "અઢાર"],
+  80: ["80", "eighty", "assi", "ainshi", "ensi", "अस्सी", "ऐंशी", "એંસી"],
+  19: ["19", "nineteen", "unnis", "ekonis", "ognis", "उन्नीस", "एकोणीस", "ઓગણીસ"],
+  90: ["90", "ninety", "nabbe", "navvad", "nevu", "नब्बे", "नव्वद", "નેવું"],
+};
+
+function matchSpokenChoiceNumber(spoken, valA, valB) {
+  const clean = String(spoken || "").toLowerCase();
+  const tokens = clean.split(/[\s,.!?।"'():]+/).filter(Boolean);
+  const matchesVal = (v) => {
+    const words = TWIN_CHOICE_WORDS[Number(v)] || [String(v)];
+    return words.some((w) => tokens.includes(w) || clean.includes(w));
+  };
+  const aHit = matchesVal(valA);
+  const bHit = matchesVal(valB);
+  if (aHit && !bHit) return valA;
+  if (bHit && !aHit) return valB;
+  return null;
+}
+
 function handleVoiceConfirmation(spoken) {
+  if (state.confirmChoices && state.confirmChoices.length > 0) {
+    const choice = state.confirmChoices[0];
+    const picked = matchSpokenChoiceNumber(spoken, choice.heard_value, choice.twin_value);
+    if (picked !== null) {
+      resolveForcedChoice(choice.term, picked);
+    } else {
+      setPhase("VERIFYING", `🔢 ${choice.spoken_question}`);
+      speakLocal(choice.spoken_question);
+    }
+    return;
+  }
   if (state.currentVerification && state.currentVerification.verified === false) {
     state.editMode = false;
     processTranscript(spoken);
@@ -1366,12 +1428,14 @@ async function processTranscript(transcript) {
             previous_entities: state.currentEntities,
             lang: state.lang,
             deal_id: state.currentDealId,
+            careful_mode: state.carefulMode,
           }
         : {
             transcript,
             lang: state.lang,
             buyer_context: state.activeBuyerContext,
             deal_id: state.currentDealId,
+            careful_mode: state.carefulMode,
           };
 
     const res = await fetch(endpoint, {
@@ -1421,6 +1485,7 @@ async function processTranscript(transcript) {
     state.currentOrderTotal = data.order_total || null;
     state.currentVerification = data.verification || null;
     state.currentPriceCheck = data.price_check || null;
+    state.confirmChoices = Array.isArray(data.confirm_choices) ? data.confirm_choices : [];
     state.priceSanityConfirmed = !(data.price_check && data.price_check.status === "unusual");
     state.verifiedAt = null;
 
@@ -1439,6 +1504,10 @@ async function processTranscript(transcript) {
       const warnSpeech = data.verification.spoken_warning || readback;
       setPhase("IDLE", `✗ ${data.verification.summary || "Terms do not match — say it again."}`);
       speakLocal(warnSpeech);
+    } else if (state.confirmChoices.length > 0) {
+      const q = state.confirmChoices[0].spoken_question;
+      setPhase("VERIFYING", `🔢 Confirm number: ${q}`);
+      speakLocal(q);
     } else if (data.price_check && data.price_check.status === "unusual") {
       const qSpeech = data.price_check.spoken_question || readback;
       setPhase("VERIFYING", "⚠️ Unusual price vs your past deals. Confirm price before unlocking.");
@@ -1469,7 +1538,79 @@ function updateSendGateState() {
     state.currentPriceCheck.status === "unusual" &&
     !state.priceSanityConfirmed
   );
-  els.confirmBtn.disabled = termsBad || priceBlocked;
+  const choicePending = Boolean(state.confirmChoices && state.confirmChoices.length > 0);
+  els.confirmBtn.disabled = termsBad || priceBlocked || choicePending;
+}
+
+function renderConfirmChoiceCard(choices) {
+  if (!els.confirmChoiceCard) return;
+  const list = Array.isArray(choices) ? choices : [];
+  if (!list.length) {
+    els.confirmChoiceCard.classList.add("hidden");
+    return;
+  }
+  const c = list[0];
+  els.confirmChoiceCard.classList.remove("hidden");
+  if (els.confirmChoiceQuestion) els.confirmChoiceQuestion.textContent = c.spoken_question || "";
+  if (els.choiceOptABtn) {
+    els.choiceOptABtn.textContent = String(c.heard_value);
+    els.choiceOptABtn.dataset.term = c.term;
+    els.choiceOptABtn.dataset.val = String(c.heard_value);
+  }
+  if (els.choiceOptBBtn) {
+    els.choiceOptBBtn.textContent = String(c.twin_value);
+    els.choiceOptBBtn.dataset.term = c.term;
+    els.choiceOptBBtn.dataset.val = String(c.twin_value);
+  }
+}
+
+async function resolveForcedChoice(term, chosenValue) {
+  if (!state.currentEntities) return;
+  setPhase("PROCESSING", `Updating ${term} to ${chosenValue}...`);
+  try {
+    const res = await fetch("/api/resolve-choice", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Device-Id": state.deviceId,
+      },
+      body: JSON.stringify({
+        draft_id: state.currentDraftId,
+        entities: state.currentEntities,
+        chosen_term: term,
+        chosen_value: Number(chosenValue),
+        lang: state.lang,
+        deal_id: state.currentDealId,
+        careful_mode: state.carefulMode,
+      }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const readback = data.local_readback || data.hindi_readback;
+    state.currentDraftId = data.draft_id;
+    state.currentEnglish = data.english_draft;
+    state.currentReadback = readback;
+    state.readbackLang = data.lang || state.lang;
+    state.currentEntities = data.entities;
+    state.currentOrderTotal = data.order_total || null;
+    state.currentVerification = data.verification || null;
+    state.currentPriceCheck = data.price_check || null;
+    state.confirmChoices = [];
+    state.priceSanityConfirmed = !(data.price_check && data.price_check.status === "unusual");
+
+    renderDraft(data);
+    loadHistory();
+    loadDeals();
+    if (data.price_check && data.price_check.status === "unusual") {
+      setPhase("VERIFYING", "⚠️ Unusual price vs your past deals. Confirm price before unlocking.");
+      speakLocal(data.price_check.spoken_question || readback);
+    } else {
+      setPhase("VERIFYING", "Choice saved. Reading back updated details for confirmation...");
+      speakLocal(readback);
+    }
+  } catch {
+    setPhase("VERIFYING", "Could not update choice. Tap the number again.");
+  }
 }
 
 function acknowledgeUnusualPrice() {
@@ -1543,6 +1684,7 @@ function renderDraft(data) {
   els.sendActions.classList.add("hidden");
 
   renderVerificationBox(data.verification || null);
+  renderConfirmChoiceCard(data.confirm_choices || []);
   renderPriceCheckCard(data.price_check || null);
   updateSendGateState();
 
@@ -1585,6 +1727,12 @@ function renderDraft(data) {
 }
 
 async function confirmDraft() {
+  if (state.confirmChoices && state.confirmChoices.length > 0) {
+    const c = state.confirmChoices[0];
+    setPhase("VERIFYING", `🔢 Confirm number first: ${c.spoken_question}`);
+    speakLocal(c.spoken_question);
+    return;
+  }
   if (state.currentVerification && state.currentVerification.verified === false) {
     setPhase("IDLE", `✗ ${state.currentVerification.summary || "Terms do not match — say it again."}`);
     if (state.currentVerification.spoken_warning) {
@@ -1945,6 +2093,31 @@ els.micBtn.addEventListener("click", () => {
 
 els.confirmBtn.addEventListener("click", confirmDraft);
 if (els.priceAckBtn) els.priceAckBtn.addEventListener("click", acknowledgeUnusualPrice);
+if (els.choiceOptABtn) {
+  els.choiceOptABtn.addEventListener("click", () => {
+    resolveForcedChoice(els.choiceOptABtn.dataset.term, els.choiceOptABtn.dataset.val);
+  });
+}
+if (els.choiceOptBBtn) {
+  els.choiceOptBBtn.addEventListener("click", () => {
+    resolveForcedChoice(els.choiceOptBBtn.dataset.term, els.choiceOptBBtn.dataset.val);
+  });
+}
+if (els.choiceSpeakBtn) {
+  els.choiceSpeakBtn.addEventListener("click", () => startListening(true));
+}
+if (els.carefulModeToggle) {
+  els.carefulModeToggle.checked = state.carefulMode;
+  els.carefulModeToggle.addEventListener("change", () => {
+    state.carefulMode = Boolean(els.carefulModeToggle.checked);
+    try { localStorage.setItem("vyaparCarefulMode", String(state.carefulMode)); } catch {}
+    if (!state.carefulMode) {
+      state.confirmChoices = [];
+      renderConfirmChoiceCard([]);
+      updateSendGateState();
+    }
+  });
+}
 
 els.voiceEditBtn.addEventListener("click", () => {
   if (!state.currentEntities) {
@@ -1979,7 +2152,9 @@ els.newOrderBtn.addEventListener("click", () => {
   state.currentOrderTotal = null;
   state.currentVerification = null;
   state.currentPriceCheck = null;
+  state.confirmChoices = [];
   state.priceSanityConfirmed = true;
+  renderConfirmChoiceCard([]);
   setBuyerContext(null);
   els.draftCard.classList.add("hidden");
   els.transcriptCard.classList.add("hidden");

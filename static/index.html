@@ -95,7 +95,13 @@
       <section class="voice-hub">
         <div class="deal-bar">
           <span id="activeDealLabel" class="deal-badge">Active Deal: New Negotiation</span>
-          <button id="newDealBtn" type="button" class="btn-mini">+ New Deal</button>
+          <div class="deal-bar-actions">
+            <label class="careful-toggle" title="Ask forced-choice confirmation on confusable number twins like 15/50 or 14/40">
+              <input id="carefulModeToggle" type="checkbox" checked />
+              <span>🛡️ Careful mode</span>
+            </label>
+            <button id="newDealBtn" type="button" class="btn-mini">+ New Deal</button>
+          </div>
         </div>
 
         <!-- Primary Languages (reviewed read-back templates) -->
@@ -274,6 +280,16 @@
         <div class="readback-box">
           <strong id="readbackTitle">Audio Read-Back (Hindi Verification):</strong>
           <p id="hindiReadback"></p>
+        </div>
+
+        <div id="confirmChoiceCard" class="choice-card hidden" role="alertdialog" aria-labelledby="confirmChoiceTitle">
+          <div id="confirmChoiceTitle" class="choice-title">🔢 Confirm Number (Tap or Speak)</div>
+          <p id="confirmChoiceQuestion" class="choice-question"></p>
+          <div class="choice-btn-row">
+            <button id="choiceOptABtn" type="button" class="btn btn-choice"></button>
+            <button id="choiceOptBBtn" type="button" class="btn btn-choice"></button>
+          </div>
+          <button id="choiceSpeakBtn" type="button" class="btn-small btn-choice-mic">🎙️ Speak Choice</button>
         </div>
 
         <!-- Verification Gate -->

@@ -23,12 +23,14 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Streamin
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from app.confusables import apply_chosen_term, canonical_terms_text, find_confirm_choices
 from app.engine import (
     SUPPORTED_LANGS,
     apply_voice_edit,
     generate_b2b_draft,
     highlights_for,
     recover_history_context,
+    regenerate_draft_from_entities,
     render_readback,
     transcribe_audio_bytes,
     translate_buyer_message,
@@ -182,6 +184,7 @@ class DraftRequest(BaseModel):
     lang: str = "hi"
     buyer_context: Optional[Dict[str, Any]] = None
     deal_id: Optional[int] = None
+    careful_mode: bool = True
 
 
 class EditRequest(BaseModel):
@@ -190,6 +193,17 @@ class EditRequest(BaseModel):
     previous_entities: Dict[str, Any]
     lang: str = "hi"
     deal_id: Optional[int] = None
+    careful_mode: bool = True
+
+
+class ResolveChoiceRequest(BaseModel):
+    draft_id: Optional[int] = None
+    entities: Dict[str, Any]
+    chosen_term: str
+    chosen_value: int
+    lang: str = "hi"
+    deal_id: Optional[int] = None
+    careful_mode: bool = True
 
 
 class ReadbackRequest(BaseModel):
@@ -248,6 +262,7 @@ class DraftResponse(BaseModel):
     deal_id: Optional[int] = None
     verification: Optional[Dict[str, Any]] = None
     price_check: Optional[Dict[str, Any]] = None
+    confirm_choices: List[Dict[str, Any]] = Field(default_factory=list)
 
 
 class TTSRequest(BaseModel):
@@ -700,6 +715,7 @@ async def create_draft(
         result["deal_id"] = req.deal_id
         result["verification"] = None
         result["price_check"] = None
+        result["confirm_choices"] = []
     else:
         result["verification"] = verify_terms(
             transcript,
@@ -716,6 +732,11 @@ async def create_draft(
             unit_price=unit_price,
             currency=currency,
             lang=result["lang"],
+        )
+        result["confirm_choices"] = find_confirm_choices(
+            result,
+            result["lang"],
+            careful_mode=req.careful_mode,
         )
         draft_id, resolved_deal_id = _save_draft_and_deal(
             transcript, result, device_id=device_id, deal_id=req.deal_id, is_edit=False
@@ -748,6 +769,7 @@ async def edit_draft(
         result["deal_id"] = req.deal_id
         result["verification"] = None
         result["price_check"] = None
+        result["confirm_choices"] = []
     else:
         result["verification"] = verify_terms(
             instruction,
@@ -765,11 +787,63 @@ async def edit_draft(
             currency=currency,
             lang=result["lang"],
         )
+        result["confirm_choices"] = find_confirm_choices(
+            result,
+            result["lang"],
+            careful_mode=req.careful_mode,
+        )
         draft_id, resolved_deal_id = _save_draft_and_deal(
             f"[EDIT] {instruction}", result, device_id=device_id, deal_id=req.deal_id, is_edit=True
         )
         result["draft_id"] = draft_id
         result["deal_id"] = resolved_deal_id
+    return result
+
+
+@app.post("/api/resolve-choice", response_model=DraftResponse)
+def resolve_choice(
+    req: ResolveChoiceRequest,
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
+    """Resolve a confusable-number forced choice and regenerate draft, readback, and verification."""
+    _enforce_rate_limit(request, "general")
+    device_id = _clean_device_id(x_device_id)
+    profile = _get_shop_profile(device_id)
+
+    updated_entities = apply_chosen_term(req.entities, req.chosen_term, req.chosen_value)
+    canon_spoken = canonical_terms_text(updated_entities)
+    result = regenerate_draft_from_entities(
+        updated_entities,
+        raw_transcript=canon_spoken,
+        lang=req.lang,
+        shop_profile=profile,
+    )
+    result["verification"] = verify_terms(
+        canon_spoken,
+        result["english_draft"],
+        result["local_readback"],
+        result["lang"],
+    )
+    _, _, unit_price, currency, product_kw, _ = _structured_terms_from_result(result)
+    result["price_check"] = evaluate_price_sanity(
+        DB_PATH,
+        device_id=device_id,
+        product_keyword=product_kw,
+        unit_price=unit_price,
+        currency=currency,
+        lang=result["lang"],
+    )
+    result["confirm_choices"] = []
+    draft_id, resolved_deal_id = _save_draft_and_deal(
+        f"[CHOICE:{req.chosen_term}={req.chosen_value}] {canon_spoken}",
+        result,
+        device_id=device_id,
+        deal_id=req.deal_id,
+        is_edit=True,
+    )
+    result["draft_id"] = draft_id
+    result["deal_id"] = resolved_deal_id
     return result
 
 

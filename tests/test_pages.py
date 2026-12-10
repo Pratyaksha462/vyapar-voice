@@ -141,6 +141,16 @@ class TestStaticPagesAndModes(unittest.TestCase):
         self.assertIn("make demo", backup_doc)
         self.assertIn("speechSynthesis", backup_doc)
 
+    def test_confusables_careful_mode_and_forced_choice_ui(self):
+        html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+        js = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+        self.assertIn('id="carefulModeToggle"', html)
+        self.assertIn('id="confirmChoiceCard"', html)
+        self.assertIn('id="choiceOptABtn"', html)
+        self.assertIn('id="choiceOptBBtn"', html)
+        self.assertIn("/api/resolve-choice", js)
+        self.assertIn("vyaparCarefulMode", js)
+
 
 if __name__ == "__main__":
     unittest.main()

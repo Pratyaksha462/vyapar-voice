@@ -401,6 +401,52 @@ class TestAPIPrivacyAndRateLimiting(unittest.TestCase):
                 else:
                     os.environ[k] = v
 
+    def test_confusables_forced_choice_and_send_gate(self):
+        hdr = {"X-Device-Id": "confusable-dev"}
+        # Legacy request without careful_mode defaults to careful_mode=True and adds confirm_choices
+        d1 = self.client.post("/api/draft", headers=hdr, json={"transcript": "50 pieces 15 dollars 2 weeks", "lang": "hi"})
+        self.assertEqual(d1.status_code, 200)
+        j1 = d1.json()
+        self.assertEqual(len(j1["confirm_choices"]), 1)
+        self.assertEqual(j1["confirm_choices"][0]["term"], "unit_price")
+
+        # Careful mode OFF suppresses confirm_choices
+        d_off = self.client.post(
+            "/api/draft",
+            headers=hdr,
+            json={"transcript": "50 pieces 15 dollars 2 weeks", "lang": "hi", "careful_mode": False},
+        )
+        self.assertEqual(d_off.status_code, 200)
+        self.assertEqual(d_off.json()["confirm_choices"], [])
+
+        # Non-twins (12, 100, 200) return empty confirm_choices
+        d_safe = self.client.post(
+            "/api/draft",
+            headers=hdr,
+            json={"transcript": "100 pieces 200 rupees 12 days", "lang": "hi"},
+        )
+        self.assertEqual(d_safe.status_code, 200)
+        self.assertEqual(d_safe.json()["confirm_choices"], [])
+
+        # Resolve choice ($15 -> $50) clears confirm_choices and verifies cleanly
+        resolved = self.client.post(
+            "/api/resolve-choice",
+            headers=hdr,
+            json={
+                "draft_id": j1["draft_id"],
+                "entities": j1["entities"],
+                "chosen_term": "unit_price",
+                "chosen_value": 50,
+                "lang": "hi",
+                "deal_id": j1["deal_id"],
+            },
+        )
+        self.assertEqual(resolved.status_code, 200)
+        jr = resolved.json()
+        self.assertEqual(jr["confirm_choices"], [])
+        self.assertEqual(jr["entities"]["price"], "$50")
+        self.assertTrue(jr["verification"]["verified"])
+
 
 if __name__ == "__main__":
     unittest.main()

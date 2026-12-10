@@ -348,6 +348,59 @@ class TestAPIPrivacyAndRateLimiting(unittest.TestCase):
         self.assertEqual(flow_page.status_code, 200)
         self.assertIn("Wispr Flow Streaming Debug Console", flow_page.text)
 
+    def test_flow_token_access_code_and_daily_cap_endpoint(self):
+        import app.flow as flow_mod
+
+        old_code = os.environ.get("FLOW_ACCESS_CODE")
+        old_key = os.environ.get("WISPR_FLOW_API_KEY")
+        old_cap = os.environ.get("FLOW_TOKEN_DAILY_CAP")
+        flow_mod.reset_daily_cap_state()
+        main_mod._rate_buckets.clear()
+        os.environ["FLOW_ACCESS_CODE"] = "secret-venue-code"
+        os.environ.pop("WISPR_FLOW_API_KEY", None)
+        try:
+            missing = self.client.post("/api/flow/token", headers={"X-Device-Id": "flow-guard"})
+            self.assertEqual(missing.status_code, 403)
+            self.assertEqual(missing.json(), {"available": False, "reason": "unauthorized"})
+            self.assertNotIn("secret-venue-code", missing.text)
+
+            wrong = self.client.post(
+                "/api/flow/token",
+                headers={"X-Device-Id": "flow-guard", "X-Flow-Code": "nope"},
+            )
+            self.assertEqual(wrong.status_code, 403)
+            self.assertNotIn("secret-venue-code", wrong.text)
+
+            ok_no_key = self.client.post(
+                "/api/flow/token",
+                headers={"X-Device-Id": "flow-guard", "X-Flow-Code": "secret-venue-code"},
+            )
+            self.assertEqual(ok_no_key.status_code, 200)
+            self.assertEqual(ok_no_key.json(), {"available": False})
+
+            os.environ["WISPR_FLOW_API_KEY"] = "fl-secret-key"
+            os.environ["FLOW_TOKEN_DAILY_CAP"] = "0"
+            capped = self.client.post(
+                "/api/flow/token",
+                headers={"X-Device-Id": "flow-guard", "X-Flow-Code": "secret-venue-code"},
+            )
+            self.assertEqual(capped.status_code, 200)
+            self.assertEqual(capped.json(), {"available": False, "reason": "cap"})
+            self.assertNotIn("fl-secret-key", capped.text)
+            self.assertNotIn("secret-venue-code", capped.text)
+        finally:
+            flow_mod.reset_daily_cap_state()
+            main_mod._rate_buckets.clear()
+            for k, v in (
+                ("FLOW_ACCESS_CODE", old_code),
+                ("WISPR_FLOW_API_KEY", old_key),
+                ("FLOW_TOKEN_DAILY_CAP", old_cap),
+            ):
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+
 
 if __name__ == "__main__":
     unittest.main()

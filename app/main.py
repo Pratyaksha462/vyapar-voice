@@ -19,7 +19,7 @@ except ImportError:
     edge_tts = None  # type: ignore[assignment]
 
 from fastapi import FastAPI, Header, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -33,7 +33,13 @@ from app.engine import (
     transcribe_audio_bytes,
     translate_buyer_message,
 )
-from app.flow import generate_client_token, get_trade_glossary_terms, is_flow_configured
+from app.flow import (
+    generate_client_token,
+    get_trade_glossary_terms,
+    is_access_code_required,
+    is_flow_configured,
+    verify_flow_access_code,
+)
 from app.languages import VOICE_MAP
 from app.pricing import evaluate_price_sanity
 from app.verify import extract_terms, verify_terms
@@ -469,8 +475,11 @@ async def transcribe_audio(req: TranscribeRequest, request: Request) -> Dict[str
 async def create_flow_token(
     request: Request,
     x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
-) -> Dict[str, Any]:
+    x_flow_code: Optional[str] = Header(default=None, alias="X-Flow-Code"),
+):
     _enforce_rate_limit(request, "flow_token")
+    if not verify_flow_access_code(x_flow_code):
+        return JSONResponse(status_code=403, content={"available": False, "reason": "unauthorized"})
     device_id = _clean_device_id(x_device_id)
     return await generate_client_token(client_id=device_id or None)
 
@@ -490,7 +499,10 @@ def get_health() -> Dict[str, Any]:
         "tts_available": edge_tts is not None,
         "version": app.version,
         "demo_mode": _is_demo_mode(),
-        "flow": {"configured": is_flow_configured()},
+        "flow": {
+            "configured": is_flow_configured(),
+            "access_code_required": is_access_code_required(),
+        },
     }
 
 

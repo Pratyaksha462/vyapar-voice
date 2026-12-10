@@ -8,6 +8,8 @@ services:
       # Optional: leave blank to run the built-in Zero-Key Local Engine
       - WISPR_FLOW_API_KEY=${WISPR_FLOW_API_KEY:-}
       - WISPR_FLOW_BASE=${WISPR_FLOW_BASE:-}
+      - FLOW_TOKEN_DAILY_CAP=${FLOW_TOKEN_DAILY_CAP:-200}
+      - FLOW_ACCESS_CODE=${FLOW_ACCESS_CODE:-}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - DEMO_MODE=${DEMO_MODE:-false}
     volumes:

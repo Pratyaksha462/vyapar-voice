@@ -1,7 +1,24 @@
+import asyncio
+import json
+import sys
+import types
 import unittest
 from pathlib import Path
 
-STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+try:
+    import httpx  # noqa: F401
+except ImportError:
+    sys.modules["httpx"] = types.ModuleType("httpx")
+
+from app.engine import generate_b2b_draft  # noqa: E402
+from app.verify import extract_terms, verify_terms  # noqa: E402
+
+STATIC_DIR = ROOT / "static"
+DOCS_DIR = ROOT / "docs"
 
 
 class TestStaticPagesAndModes(unittest.TestCase):
@@ -25,6 +42,28 @@ class TestStaticPagesAndModes(unittest.TestCase):
         self.assertIn("Reset demo", demo)
         self.assertIn("postMessage", demo)
         self.assertIn("/api/orders", demo)
+
+    def test_noise_test_prompts_all_20_pass_and_docs_present(self):
+        prompts = json.loads((STATIC_DIR / "noise_prompts.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(prompts), 20)
+        self.assertEqual({p["lang"] for p in prompts}, {"hi", "mr", "hr", "gu"})
+
+        for item in prompts:
+            res = asyncio.run(generate_b2b_draft(item["prompt"], item["lang"]))
+            self.assertFalse(res["needs_clarification"], f"Prompt {item['id']} needed clarification")
+            terms = extract_terms(res["english_draft"], "hi")
+            ver = verify_terms(item["prompt"], res["english_draft"], res["local_readback"], item["lang"])
+            self.assertEqual(terms["quantity"]["value"], item["expected_qty"], f"Qty mismatch on #{item['id']}")
+            self.assertEqual(terms["price"]["value"], item["expected_price"], f"Price mismatch on #{item['id']}")
+            self.assertEqual(terms["currency"], item["expected_currency"], f"Currency mismatch on #{item['id']}")
+            self.assertEqual(terms["lead_time_days"], item["expected_lead_time_days"], f"Days mismatch on #{item['id']}")
+            self.assertTrue(ver["verified"], f"Verification failed on #{item['id']}")
+
+        harness = (STATIC_DIR / "noise-test.html").read_text(encoding="utf-8")
+        self.assertIn("numbers correct:", harness)
+        self.assertIn("Download CSV", harness)
+        self.assertIn("/static/noise_prompts.json", harness)
+        self.assertTrue((DOCS_DIR / "NOISE_TEST.md").is_file())
 
 
 if __name__ == "__main__":

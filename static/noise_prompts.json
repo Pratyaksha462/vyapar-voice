@@ -1,0 +1,182 @@
+[
+  {
+    "id": 1,
+    "lang": "hi",
+    "prompt": "पचास पीस पंद्रह डॉलर दो हफ्ते",
+    "expected_qty": 50,
+    "expected_price": 15,
+    "expected_currency": "USD",
+    "expected_lead_time_days": 14
+  },
+  {
+    "id": 2,
+    "lang": "hi",
+    "prompt": "बनारसी साड़ी सौ पीस पंद्रह सौ रुपये दस दिन",
+    "expected_qty": 100,
+    "expected_price": 1500,
+    "expected_currency": "INR",
+    "expected_lead_time_days": 10
+  },
+  {
+    "id": 3,
+    "lang": "hi",
+    "prompt": "दो कोड़ी सिल्क साड़ी अठारह सौ रुपये दो हफ्ते",
+    "expected_qty": 40,
+    "expected_price": 1800,
+    "expected_currency": "INR",
+    "expected_lead_time_days": 14
+  },
+  {
+    "id": 4,
+    "lang": "hi",
+    "prompt": "पच्चीस दुपट्टा बीस डॉलर तीन हफ्ते",
+    "expected_qty": 25,
+    "expected_price": 20,
+    "expected_currency": "USD",
+    "expected_lead_time_days": 21
+  },
+  {
+    "id": 5,
+    "lang": "hi",
+    "prompt": "तीन दर्जन कॉटन कुर्ता बारह सौ रुपये एक महीना",
+    "expected_qty": 36,
+    "expected_price": 1200,
+    "expected_currency": "INR",
+    "expected_lead_time_days": 30
+  },
+  {
+    "id": 6,
+    "lang": "mr",
+    "prompt": "बनारसी साडी वीस नग पंधराशे रुपये दोन आठवडे",
+    "expected_qty": 20,
+    "expected_price": 1500,
+    "expected_currency": "INR",
+    "expected_lead_time_days": 14
+  },
+  {
+    "id": 7,
+    "lang": "mr",
+    "prompt": "पन्नास साडी पंचवीस डॉलर तीन आठवडे",
+    "expected_qty": 50,
+    "expected_price": 25,
+    "expected_currency": "USD",
+    "expected_lead_time_days": 21
+  },
+  {
+    "id": 8,
+    "lang": "mr",
+    "prompt": "चाळीस नग रेशीम कापड आठशे रुपये दहा दिवस",
+    "expected_qty": 40,
+    "expected_price": 800,
+    "expected_currency": "INR",
+    "expected_lead_time_days": 10
+  },
+  {
+    "id": 9,
+    "lang": "mr",
+    "prompt": "पंचवीस पीस पन्नास हजार रुपये एक महिना",
+    "expected_qty": 25,
+    "expected_price": 50000,
+    "expected_currency": "INR",
+    "expected_lead_time_days": 30
+  },
+  {
+    "id": 10,
+    "lang": "mr",
+    "prompt": "तीस साडी बारा डॉलर दोन आठवडे",
+    "expected_qty": 30,
+    "expected_price": 12,
+    "expected_currency": "USD",
+    "expected_lead_time_days": 14
+  },
+  {
+    "id": 11,
+    "lang": "hr",
+    "prompt": "सिल्क साड़ी तीस पीस बारा सौ रुपये दो हफ्ते",
+    "expected_qty": 30,
+    "expected_price": 1200,
+    "expected_currency": "INR",
+    "expected_lead_time_days": 14
+  },
+  {
+    "id": 12,
+    "lang": "hr",
+    "prompt": "पचास पीस अठारह डॉलर दो हफ्ते",
+    "expected_qty": 50,
+    "expected_price": 18,
+    "expected_currency": "USD",
+    "expected_lead_time_days": 14
+  },
+  {
+    "id": 13,
+    "lang": "hr",
+    "prompt": "चालीस लत्ता पांच सौ रुपये दस दिन",
+    "expected_qty": 40,
+    "expected_price": 500,
+    "expected_currency": "INR",
+    "expected_lead_time_days": 10
+  },
+  {
+    "id": 14,
+    "lang": "hr",
+    "prompt": "बीस पीस पंद्रह सौ रुपये एक महीना",
+    "expected_qty": 20,
+    "expected_price": 1500,
+    "expected_currency": "INR",
+    "expected_lead_time_days": 30
+  },
+  {
+    "id": 15,
+    "lang": "hr",
+    "prompt": "साठ पीस दस डॉलर तीन हफ्ते",
+    "expected_qty": 60,
+    "expected_price": 10,
+    "expected_currency": "USD",
+    "expected_lead_time_days": 21
+  },
+  {
+    "id": 16,
+    "lang": "gu",
+    "prompt": "બનારસી સાડી પચીસ પીસ બે હજાર રૂપિયા ત્રણ અઠવાડિયા",
+    "expected_qty": 25,
+    "expected_price": 2000,
+    "expected_currency": "INR",
+    "expected_lead_time_days": 21
+  },
+  {
+    "id": 17,
+    "lang": "gu",
+    "prompt": "પચાસ પીસ પંદર ડૉલર બે અઠવાડિયા",
+    "expected_qty": 50,
+    "expected_price": 15,
+    "expected_currency": "USD",
+    "expected_lead_time_days": 14
+  },
+  {
+    "id": 18,
+    "lang": "gu",
+    "prompt": "ચાલીસ સાડી અઢાર સો રૂપિયા દસ દિવસ",
+    "expected_qty": 40,
+    "expected_price": 1800,
+    "expected_currency": "INR",
+    "expected_lead_time_days": 10
+  },
+  {
+    "id": 19,
+    "lang": "gu",
+    "prompt": "વીસ પીસ ત્રીસ ડૉલર એક મહિનો",
+    "expected_qty": 20,
+    "expected_price": 30,
+    "expected_currency": "USD",
+    "expected_lead_time_days": 30
+  },
+  {
+    "id": 20,
+    "lang": "gu",
+    "prompt": "સાઠ પીસ એક લાખ રૂપિયા બે અઠવાડિયા",
+    "expected_qty": 60,
+    "expected_price": 100000,
+    "expected_currency": "INR",
+    "expected_lead_time_days": 14
+  }
+]

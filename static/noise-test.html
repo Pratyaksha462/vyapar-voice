@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Vyapar-Voice — Noise Robustness Test Harness</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px 16px 48px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      line-height: 1.45;
+    }
+    .wrap { max-width: 1120px; margin: 0 auto; }
+    .head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    h1 { margin: 0; font-size: 1.4rem; }
+    .sub { margin: 4px 0 0; color: #94a3b8; font-size: 0.88rem; }
+    .controls {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 14px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+    .ctrl-group { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    select, button, a.nav-btn {
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 0.86rem;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .btn-primary { background: #2563eb; border-color: #3b82f6; }
+    .btn-green { background: #15803d; border-color: #22c55e; }
+    .btn-rec { background: #b91c1c; border-color: #ef4444; }
+    .score-pill {
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(37, 99, 235, 0.2);
+      border: 1px solid #60a5fa;
+      color: #bfdbfe;
+      font-weight: 800;
+      font-size: 0.92rem;
+    }
+    .table-wrap {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      overflow-x: auto;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td { border-bottom: 1px solid #334155; padding: 10px 10px; text-align: left; vertical-align: top; }
+    th { background: #0f172a; color: #94a3b8; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    .lang-tag {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: #0f172a;
+      border: 1px solid #64748b;
+      font-weight: 800;
+      font-size: 0.74rem;
+      text-transform: uppercase;
+    }
+    .status-pass { color: #4ade80; font-weight: 800; }
+    .status-fail { color: #f87171; font-weight: 800; }
+    .status-pending { color: #94a3b8; }
+    .btn-mini {
+      padding: 5px 9px;
+      font-size: 0.76rem;
+      margin-right: 4px;
+      margin-bottom: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="head">
+      <div>
+        <h1>Vyapar-Voice — Noisy Hall &amp; Loom Test Harness</h1>
+        <p class="sub">20-prompt speech accuracy benchmark (Hindi, Marathi, Haryanvi, Gujarati) routed through <code>/api/draft</code>.</p>
+      </div>
+      <div class="ctrl-group">
+        <a class="nav-btn" href="/">← Artisan App</a>
+        <a class="nav-btn" href="/demo">Live Demo</a>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="ctrl-group">
+        <label for="noiseLevel">Noise level:</label>
+        <select id="noiseLevel">
+          <option value="quiet">quiet</option>
+          <option value="medium">medium</option>
+          <option value="loud">loud</option>
+        </select>
+        <button id="runBaselineBtn" type="button" class="btn-primary">▶ Run All 20 (Baseline Text)</button>
+        <button id="downloadCsvBtn" type="button" class="btn-green">⬇ Download CSV</button>
+      </div>
+      <div id="scoreBanner" class="score-pill">numbers correct: 0/20</div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Lang</th>
+            <th>Prompt Sentence (Read Aloud)</th>
+            <th>Expected Terms</th>
+            <th>Captured Transcript</th>
+            <th>Extracted via /api/draft</th>
+            <th>Result</th>
+            <th>Run</th>
+          </tr>
+        </thead>
+        <tbody id="promptTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const REC_LOCALES = { hi: "hi-IN", mr: "mr-IN", hr: "hi-IN", gu: "gu-IN" };
+      const tableBody = document.getElementById("promptTableBody");
+      const scoreBanner = document.getElementById("scoreBanner");
+      const noiseSelect = document.getElementById("noiseLevel");
+
+      let prompts = [];
+      let results = {};
+      let activeRec = null;
+
+      function parseNum(str) {
+        if (!str) return null;
+        const m = String(str).replace(/,/g, "").match(/(\d+(?:\.\d+)?)/);
+        return m ? Number(m[1]) : null;
+      }
+
+      function parseDays(timeline) {
+        if (!timeline) return null;
+        const m = String(timeline).toLowerCase().match(/(\d+(?:\.\d+)?)\s*(week|day|month)/);
+        if (!m) return null;
+        const val = Number(m[1]);
+        if (m[2].startsWith("week")) return Math.round(val * 7 * 100) / 100;
+        if (m[2].startsWith("month")) return Math.round(val * 30 * 100) / 100;
+        return val;
+      }
+
+      function currencyFromChecks(data) {
+        const checks = (data.verification && data.verification.checks) || [];
+        const curRow = checks.find((c) => c.key === "currency");
+        if (curRow && curRow.draft && curRow.draft !== "—") return curRow.draft;
+        const sym = data.entities && data.entities.currency_symbol;
+        return sym === "$" ? "USD" : sym === "₹" ? "INR" : null;
+      }
+
+      function updateScore() {
+        const total = prompts.length || 20;
+        const okCount = prompts.filter((p) => results[p.id] && results[p.id].pass).length;
+        scoreBanner.textContent = `numbers correct: ${okCount}/${total}`;
+      }
+
+      async function evaluateTranscript(item, transcript) {
+        const res = await fetch("/api/draft", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Device-Id": "noise-test-harness",
+          },
+          body: JSON.stringify({ transcript, lang: item.lang }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const ent = data.entities || {};
+        const actualQty = parseNum(ent.quantity);
+        const actualPrice = parseNum(ent.price);
+        const actualCur = currencyFromChecks(data);
+        const actualDays = parseDays(ent.timeline);
+
+        const pass = Boolean(
+          !data.needs_clarification &&
+          actualQty === item.expected_qty &&
+          actualPrice === item.expected_price &&
+          actualCur === item.expected_currency &&
+          actualDays === item.expected_lead_time_days
+        );
+
+        results[item.id] = {
+          transcript,
+          actualQty,
+          actualPrice,
+          actualCur,
+          actualDays,
+          verified: Boolean(data.verification && data.verification.verified),
+          pass,
+        };
+        renderRows();
+        updateScore();
+      }
+
+      function recordPrompt(item) {
+        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRec) {
+          alert("Web Speech API unavailable in this browser. Use Chrome or Run Baseline Text.");
+          return;
+        }
+        if (activeRec) {
+          try { activeRec.abort(); } catch {}
+          activeRec = null;
+        }
+        const rec = new SpeechRec();
+        rec.lang = REC_LOCALES[item.lang] || "hi-IN";
+        rec.continuous = false;
+        rec.interimResults = false;
+        activeRec = rec;
+
+        let captured = "";
+        rec.onresult = (ev) => {
+          for (let i = ev.resultIndex; i < ev.results.length; i++) {
+            captured += " " + ev.results[i][0].transcript;
+          }
+          captured = captured.trim();
+        };
+        rec.onerror = (err) => {
+          results[item.id] = { transcript: `[error: ${err.error}]`, pass: false };
+          renderRows();
+          updateScore();
+        };
+        rec.onend = () => {
+          activeRec = null;
+          if (captured) evaluateTranscript(item, captured).catch(() => {});
+        };
+        rec.start();
+      }
+
+      function renderRows() {
+        tableBody.innerHTML = "";
+        prompts.forEach((item) => {
+          const tr = document.createElement("tr");
+          const r = results[item.id];
+
+          const expectedStr = `${item.expected_qty} | ${item.expected_price} ${item.expected_currency} | ${item.expected_lead_time_days}d`;
+          const actualStr = r && r.actualQty != null
+            ? `${r.actualQty} | ${r.actualPrice ?? "—"} ${r.actualCur ?? "—"} | ${r.actualDays ?? "—"}d`
+            : "—";
+
+          const cells = [
+            String(item.id),
+            null,
+            item.prompt,
+            expectedStr,
+            r ? r.transcript : "—",
+            actualStr,
+            null,
+            null,
+          ];
+
+          cells.forEach((val, idx) => {
+            const td = document.createElement("td");
+            if (idx === 1) {
+              const span = document.createElement("span");
+              span.className = "lang-tag";
+              span.textContent = item.lang;
+              td.appendChild(span);
+            } else if (idx === 6) {
+              td.className = r ? (r.pass ? "status-pass" : "status-fail") : "status-pending";
+              td.textContent = r ? (r.pass ? "PASS" : "FAIL") : "Pending";
+            } else if (idx === 7) {
+              const micBtn = document.createElement("button");
+              micBtn.type = "button";
+              micBtn.className = "btn-mini btn-rec";
+              micBtn.textContent = "🎙 Speak";
+              micBtn.addEventListener("click", () => recordPrompt(item));
+
+              const textBtn = document.createElement("button");
+              textBtn.type = "button";
+              textBtn.className = "btn-mini";
+              textBtn.textContent = "▶ Text";
+              textBtn.addEventListener("click", () => evaluateTranscript(item, item.prompt));
+
+              td.append(micBtn, textBtn);
+            } else {
+              td.textContent = val;
+            }
+            tr.appendChild(td);
+          });
+          tableBody.appendChild(tr);
+        });
+      }
+
+      document.getElementById("runBaselineBtn").addEventListener("click", async () => {
+        for (const item of prompts) {
+          await evaluateTranscript(item, item.prompt);
+        }
+      });
+
+      document.getElementById("downloadCsvBtn").addEventListener("click", () => {
+        const noise = noiseSelect.value;
+        const header = [
+          "id", "lang", "noise_level", "prompt",
+          "expected_qty", "expected_price", "expected_currency", "expected_lead_time_days",
+          "transcript", "actual_qty", "actual_price", "actual_currency", "actual_lead_time_days",
+          "pass", "verification_verified"
+        ];
+        const escCsv = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+        const lines = [header.join(",")];
+        prompts.forEach((p) => {
+          const r = results[p.id] || {};
+          lines.push([
+            p.id, p.lang, noise, p.prompt,
+            p.expected_qty, p.expected_price, p.expected_currency, p.expected_lead_time_days,
+            r.transcript || "", r.actualQty ?? "", r.actualPrice ?? "", r.actualCur ?? "", r.actualDays ?? "",
+            r.pass ? "PASS" : "FAIL", r.verified ? "true" : "false"
+          ].map(escCsv).join(","));
+        });
+        const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `vyapar-noise-test-${noise}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      });
+
+      fetch("/static/noise_prompts.json")
+        .then((r) => r.json())
+        .then((data) => {
+          prompts = Array.isArray(data) ? data : [];
+          renderRows();
+          updateScore();
+        });
+    })();
+  </script>
+</body>
+</html>

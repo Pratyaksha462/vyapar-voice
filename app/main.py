@@ -1368,6 +1368,11 @@ def serve_noise_test() -> FileResponse:
     return FileResponse(STATIC_DIR / "noise-test.html", headers={"Cache-Control": "no-cache"})
 
 
+@app.get("/flow-test", include_in_schema=False)
+def serve_flow_test() -> FileResponse:
+    return FileResponse(STATIC_DIR / "flow-test.html", headers={"Cache-Control": "no-cache"})
+
+
 @app.get("/")
 def serve_home() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})

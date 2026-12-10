@@ -47,6 +47,13 @@
 - **Files touched:** `app/main.py`, `docker-compose.yml`, `Makefile`, `.github/workflows/tests.yml`, `README.md`, `static/app.js`, `static/index.html`, `static/styles.css`, `static/sw.js`, `tests/test_api.py`, `tests/test_pages.py`.
 - **New endpoints:** `GET /api/health`.
 
+### F1–F5 — Wispr Flow Primary Speech Engine (`bf66fee`, `67dc3eb`, `2a3930b`, HEAD)
+- **F1 (Token broker & glossary):** Added `app/flow.py` (`WISPR_FLOW_API_KEY`, `WISPR_FLOW_BASE`), `POST /api/flow/token` (20/min per-IP rate limit, 3s timeout, org key never exposed or logged), `GET /api/glossary`, `flow: {configured}` on `/api/health`, `.env.example`, and `docker-compose.yml` pass-through. Tested with mocked `httpx` transport in `tests/test_flow.py`.
+- **F2 & F4 (Browser `FlowASR` & Desktop Dictation):** Added `static/flow_asr.js` (16 kHz mono int16 WAV resampling, equal-duration 0.5s chunks with zero-padded tail, `volumes` array, official `auth`/`append`/`commit` over `client_ws`, 2s auth / 6s commit timeouts, ISO 639-1 language list + glossary/buyer `context`), integrated **Auto | Wispr Flow | Browser** selector (`vyaparSpeechEngine`), telemetry chips (engine badge, `detected_language`, ms latency), silent fallback toast, half-duplex lock, `sw.js` `vyapar-voice-shell-v14`, and renamed desktop dictation mode to **Dictate with the Wispr Flow app** (no API involved).
+- **F3 (A/B Noise Benchmark):** Extended `/noise-test` (`static/noise-test.html`) to run Flow WebSocket streaming and Browser Web Speech in parallel per utterance across 20 prompts and `quiet`/`medium`/`loud` levels, scoring `"Numbers correct: Flow X/20 vs Browser Y/20"` with dual-engine CSV export.
+- **F5 (Debug Page, Docs & Offline Protocol Tests):** Added `GET /flow-test` (`static/flow-test.html`), `docs/WISPR_FLOW.md`, `tests/test_flow_asr.js` (fake Flow WebSocket + token endpoint), and updated `README.md` / `CHANGES.md` (50 tests total).
+- **New endpoints & fields:** `POST /api/flow/token`, `GET /api/glossary`, `GET /flow-test`, `GET /api/health -> flow.configured`.
+
 ---
 
 ## New Native-Script Strings — Needs Native Review
@@ -74,10 +81,10 @@ All new strings below are strictly native script (zero Latin letters) and should
 
 ## Known Limitations
 
-- Browser-mode speech recognition depends on Chrome's Web Speech API (`SpeechRecognition` / `webkitSpeechRecognition`); when blocked or unavailable, use **Dictate with Wispr Flow / type**, **Venue Audio Backup**, or **Quick Test** chips.
-- **Wispr Flow mode** is OS/desktop dictation into a focused textarea (no proprietary Wispr Flow API integration is used or claimed).
-- Offline mode serves cached app shells via `sw.js` (`vyapar-voice-shell-v13`) and falls back from `edge-tts` to browser `speechSynthesis` when disconnected.
-- Host Python without `fastapi` installed skips the 7 `TestClient` tests in `tests/test_api.py` (all 42 tests run and pass inside Docker and in CI).
+- **Wispr Flow mode** requires `WISPR_FLOW_API_KEY` on the server; when unset or unreachable, **Auto** silently falls back to the browser's Web Speech API (`SpeechRecognition` / `webkitSpeechRecognition`).
+- **Dictate with the Wispr Flow app** mode uses OS/desktop dictation into a focused textarea (no Wispr Flow API involved).
+- Offline mode serves cached app shells via `sw.js` (`vyapar-voice-shell-v14`) and falls back from `edge-tts` to browser `speechSynthesis` when disconnected.
+- Host Python without `fastapi` installed skips the 8 `TestClient` tests in `tests/test_api.py` (all 50 tests run and pass inside Docker and in CI).
 
 ---
 
@@ -87,12 +94,12 @@ All new strings below are strictly native script (zero Latin letters) and should
 # Run host unittest suite
 python3 -m unittest discover -s tests -v
 
-# Boot local Docker stack in demo mode
+# Boot local Docker stack in zero-key demo mode
 DEMO_MODE=true docker compose up --build
 # or:
 make demo
 
-# Run full 42-test suite (including FastAPI endpoints) inside Docker
+# Run full 50-test suite (including FastAPI endpoints) inside Docker
 docker build -t vyapar-voice:test .
 docker run --rm -v "$(pwd)/tests:/app/tests" vyapar-voice:test python3 -m unittest discover -s tests -v
 ```

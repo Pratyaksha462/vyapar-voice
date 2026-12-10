@@ -75,6 +75,26 @@ class TestStaticPagesAndModes(unittest.TestCase):
         if DOCS_DIR.is_dir():
             self.assertTrue((DOCS_DIR / "NOISE_TEST.md").is_file())
 
+    def test_flow_test_debug_page_and_wispr_flow_docs(self):
+        flow_html = (STATIC_DIR / "flow-test.html").read_text(encoding="utf-8")
+        for needle in (
+            "/api/flow/token",
+            "Token Status",
+            "WebSocket State",
+            "Chunk Count",
+            "Detected Language",
+            "Partial Transcript",
+            "Final Transcript",
+            "flow_asr.js",
+        ):
+            self.assertIn(needle, flow_html)
+
+        doc = (DOCS_DIR / "WISPR_FLOW.md").read_text(encoding="utf-8")
+        self.assertIn("WISPR_FLOW_API_KEY", doc)
+        self.assertIn("client_ws", doc)
+        self.assertIn("16 kHz", doc)
+        self.assertIn("Privacy", doc)
+
 
 if __name__ == "__main__":
     unittest.main()

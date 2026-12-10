@@ -344,6 +344,10 @@ class TestAPIPrivacyAndRateLimiting(unittest.TestCase):
             main_mod.RATE_LIMITS["flow_token"] = old_limit
             main_mod._rate_buckets.clear()
 
+        flow_page = self.client.get("/flow-test")
+        self.assertEqual(flow_page.status_code, 200)
+        self.assertIn("Wispr Flow Streaming Debug Console", flow_page.text)
+
 
 if __name__ == "__main__":
     unittest.main()

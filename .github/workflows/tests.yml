@@ -17,6 +17,6 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
       - name: Syntax check
-        run: python -m py_compile app/engine.py app/languages.py app/verify.py app/pricing.py app/main.py
+        run: python -m py_compile app/flow.py app/engine.py app/languages.py app/verify.py app/pricing.py app/main.py
       - name: Run unittest suite
         run: python -m unittest discover -s tests -v

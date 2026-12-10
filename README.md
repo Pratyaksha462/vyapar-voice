@@ -85,15 +85,15 @@ flowchart LR
 | Storage | **SQLite** | Per-device persistent **Buyer Deals**, **Negotiation Turns**, **Draft History**, and **Shop Profile** (Shop Name, City, UPI ID, GSTIN, GST %) stored in `vyapar_data` |
 | Understanding | **Zero-Key Pan-India Parser** | Handles spoken numbers (*do, das, be, pachas…*), native digits across 7 Indian scripts, scales (`सौ` to `करोड़`/`अरब`), trade jargon (`2 kodi`, `zari`), MOQ × Unit Price = **Order Total** (+ optional GST), with automatic fallback if optional live LLM/Whisper keys are unset or fail |
 | Voice out | **edge-tts** Indian neural voices | `hi-IN-SwaraNeural` (HI/HR), `mr-IN-AarohiNeural` (MR), `gu-IN-DhwaniNeural` (GU), `ta-IN-PallaviNeural` (TA), `te-IN-ShrutiNeural` (TE), `bn-IN-TanishaaNeural` (BN), `kn-IN-SapnaNeural` (KN), `ml-IN-SobhanaNeural` (ML), `en-IN-NeerjaNeural` (EN); browser fallback if offline |
-| Voice in | **Web Speech API + Venue Audio Backup** | Primary zero-key Web Speech (`hi-IN`, `mr-IN`, `gu-IN`, `ta-IN`, `te-IN`, `bn-IN`, `kn-IN`, `ml-IN`), plus `MediaRecorder` → `/api/transcribe` Whisper backup when `ASR_API_KEY`/`OPENAI_API_KEY` is configured |
+| Voice in | **Wispr Flow WebSocket ASR (`Auto \| Wispr Flow \| Browser`)** + Desktop Dictation | Primary: client-side JWT via `/api/flow/token` → `wss://platform-api.wisprflow.ai/api/v1/dash/client_ws` (16 kHz mono WAV chunks, trade `dictionary_context`, 2s auth / 6s commit timeouts). Silent fallback to Browser Web Speech API (`hi-IN`…`ml-IN`), plus **Dictate with the Wispr Flow app** (desktop shortcut) and `MediaRecorder` → `/api/transcribe` |
 | Client | Installable Mobile **PWA** | 3-tab Trade Desk (*Negotiate*, *Deals & History*, *My Shop*), `beforeinstallprompt` **Install App**, formal printable **Quote Sheet / PDF** (`@media print`) |
 
-> ℹ️ **Zero-Key default with seamless fallback:** https://vyapar-voice.onrender.com/ runs strictly on the Zero-Key Local Engine (`openai_key_set: false`). If optional LLM/Whisper keys are ever supplied in `.env`, Vyapar-Voice automatically falls back to the Zero-Key engine on any network error or timeout.
+> ℹ️ **Zero-Key default with Wispr Flow primary speech engine:** Set `WISPR_FLOW_API_KEY` (`fl-...`, optional `WISPR_FLOW_BASE`) in `.env` or **Render → Environment Variables** to enable live **Wispr Flow** streaming (`Auto` uses Flow when configured and falls back silently to Browser Web Speech if unavailable; see [docs/WISPR_FLOW.md](docs/WISPR_FLOW.md)). `https://vyapar-voice.onrender.com/` boots cleanly with zero keys when unset.
 
 ### 🎙️ How Wispr Flow was used & Production roadmap
 
-- **During this hackathon**: We used **Wispr Flow** by voice to dictate product specs, parser edge cases, native read-back phrasing, and coding prompts while building Vyapar-Voice. For the live prototype itself, voice capture uses the browser's Web Speech API so judges can run `docker compose up` with **zero API keys**.
-- **Production roadmap (not wired into this prototype)**: For real-world rollout, speech recognition, translation and speech output would upgrade to **BHASHINI** (India's open ASR / translation / TTS stack for regional languages) alongside **Wispr Flow / Whisper** for multilingual dictation/ASR and **VoicERA** as the fallback layer—covering devices whose browsers lack the Web Speech API and keeping artisan voice data resilient. The `engine.py` functions (`generate_b2b_draft`, `apply_voice_edit`, `translate_buyer_message`) and `/api/tts` are the seams where these providers plug in.
+- **During this hackathon**: Vyapar-Voice integrates the official **Wispr Flow WebSocket API** (`client_ws` with backend JWT token broker at `/api/flow/token` and Indian craft `dictionary_context` at `/api/glossary`) as its primary speech engine (`Auto | Wispr Flow | Browser`), alongside **Dictate with the Wispr Flow app** desktop shortcut mode, while keeping `docker compose up` working with **zero API keys** via silent browser Web Speech fallback.
+- **Production roadmap**: For broader telecom/feature-phone reach, regional ASR/TTS can also connect to **BHASHINI** (India's open speech stack) and **VoicERA**. The `engine.py` functions (`generate_b2b_draft`, `apply_voice_edit`, `translate_buyer_message`), `flow.py`, and `/api/tts` are the clean seams.
 
 ## 🧪 Automated Tests
 
@@ -103,12 +103,13 @@ python3 -m unittest discover -s tests -v
 make test
 ```
 
-**42 automated tests** (`tests/test_engine.py`, `tests/test_verify.py`, `tests/test_pricing.py`, `tests/test_pages.py`, `tests/test_api.py`):
-- `tests/test_engine.py` (18): trade glossary conversions (`2 kodi → 40 pieces`, `zari`, `tana bana`), slang & `[inaudible]` refusal, double-check warnings, `"50"` vs `"15"` and `₹` vs `$` read-back survival, Devanagari/Marathi/Haryanvi/Gujarati & South/East parsing, voice edits, Order Total + GST, and buyer translation.
+**50 automated tests** (`tests/test_engine.py`, `tests/test_verify.py`, `tests/test_pricing.py`, `tests/test_flow.py`, `tests/test_pages.py`, `tests/test_api.py`):
+- `tests/test_engine.py` (21): trade glossary conversions (`2 kodi → 40 pieces`, `zari`, `tana bana`), slang & `[inaudible]` refusal, double-check warnings, `"50"` vs `"15"` and `₹` vs `$` read-back survival, 9-language parsing, voice edits, Order Total + GST, and buyer translation.
 - `tests/test_verify.py` (7): `extract_terms` & 3-way `verify_terms` (`"pachas piece pandrah dollar do hafte"` -> `50 / 15 USD / 14 days`, corrupted quantity/currency mismatch lock, Indian digits, `ek lakh`, `kodi`, `darjan`, `hazaar`, `hi/mr/hr/gu`, unmentioned lead time).
 - `tests/test_pricing.py` (4): per-device price sanity checks (3 prior quotes ~12 USD vs 1.2 USD -> `unusual`, INR vs USD flip -> `unusual`, cross-device privacy -> `no_history`, normal range -> `ok`).
-- `tests/test_pages.py` (3): Wispr Flow dictation toggle markup & persistence, `/demo` split-screen bridge, and all 20 `/noise-test` prompts passing end-to-end.
-- `tests/test_api.py` (10, runs when `fastapi` is installed): per-device history isolation, proxy-safe rate limiting, SQLite migration, `/api/orders` + `/order/{id}` 404/cross-device isolation, `/api/health` + `DEMO_MODE`.
+- `tests/test_flow.py` (6): mocked `httpx` token broker tests (missing key, JWT success + org-key redaction, 500/timeout handling), `/api/glossary` terms, plus offline fake-WebSocket `FlowASR` protocol & equal-chunk WAV test (`tests/test_flow_asr.js`).
+- `tests/test_pages.py` (4): Flow engine selector (`Auto | Wispr Flow | Browser`) & desktop dictation markup, `/demo` split-screen bridge, all 20 `/noise-test` A/B prompts passing end-to-end, and `/flow-test` + `docs/WISPR_FLOW.md`.
+- `tests/test_api.py` (8, runs when `fastapi` is installed): per-device history isolation, proxy-safe rate limiting, SQLite migration, `/api/orders` + `/order/{id}` 404/cross-device isolation, `/api/health` (`flow.configured`), `/api/flow/token` + `/api/glossary`, `/flow-test`.
 
 ---
 
@@ -117,9 +118,10 @@ make test
 - **Live Deployment:** https://vyapar-voice.onrender.com/
 - **Demo Video:** https://youtu.be/vwILFdDneSI
 - **Interactive Pages:**
-  - `/` — Artisan Voice Trade Desk (Speak or **Dictate with Wispr Flow / type**, 3-way Terms Verified gate, Price Sanity Check)
+  - `/` — Artisan Voice Trade Desk (`Auto | Wispr Flow | Browser` speech engine selector, **Dictate with the Wispr Flow app**, 3-way Terms Verified gate, Price Sanity Check)
   - `/demo` — Two-sided split-screen live demo (English Buyer WhatsApp chat <-> Artisan Trade Desk via `postMessage`)
-  - `/noise-test` — 20-prompt factory/loom noise robustness harness (`quiet` / `medium` / `loud` + CSV export)
+  - `/noise-test` — 20-prompt parallel **Flow vs Browser** A/B noise robustness harness (`quiet` / `medium` / `loud` + dual-engine CSV export)
+  - `/flow-test` — Wispr Flow WebSocket debug console (token status, WS state, 0.5s WAV chunks, partial/final, `detected_language`, latency)
   - `/order/<uuid>` — Server-rendered, print-friendly one-page proforma order confirmation + WhatsApp share link
 
 ### Local Docker Boot & Hotspot Tips
@@ -149,7 +151,7 @@ DEMO_MODE=true docker compose up --build
 
 ### Honest Limits
 
-- **Speech recognition:** Browser-mode ASR relies on Chrome's built-in Web Speech API; Wispr Flow mode provides a large dictation textarea triggered by the user's OS/Wispr shortcut (no proprietary Wispr API integration is claimed).
+- **Speech recognition:** In `Auto` / `Wispr Flow` mode, audio streams over WebSocket to Wispr Flow (`WISPR_FLOW_API_KEY` required on backend; see [docs/WISPR_FLOW.md](docs/WISPR_FLOW.md) for privacy & setup). When no key is configured or Flow times out, Vyapar-Voice falls back silently to Chrome's Web Speech API; **Dictate with the Wispr Flow app** uses your OS shortcut directly without Flow API calls.
 - **Language review:** Hindi templates are team-reviewed; new Gujarati, Marathi, Haryanvi-aware Hindi, and pan-India verification/price-check warning strings are marked **"needs native review"** in `CHANGES.md`.
 - **Single-node SQLite:** Per-device state (`X-Device-Id`) lives in local SQLite (`vyapar_data` Docker volume).
 
@@ -165,13 +167,14 @@ vyapar-voice/
 ├── LICENSE                   # MIT License
 ├── app/
 │   ├── languages.py          # 9 Indian language packs, native tokens & neural voice map
+│   ├── flow.py               # Wispr Flow client-token broker (/api/flow/token) & /api/glossary
 │   ├── engine.py             # Zero-Key parser, Order Total, buyer reader & optional ASR/LLM fallback
 │   ├── verify.py             # 3-way term verification (spoken vs English draft vs native readback)
 │   ├── pricing.py            # Per-device historical price sanity check
-│   └── main.py               # FastAPI routes (/api/health, /api/orders, /order/{id}, /demo, /noise-test)
-├── docs/                     # NOISE_TEST.md protocol, walkthrough GIF and screenshots
-├── static/                   # PWA: index.html, demo.html, noise-test.html, noise_prompts.json, sw.js
-└── tests/                    # 42 unit & API tests (unittest)
+│   └── main.py               # FastAPI routes (/api/health, /api/flow/token, /api/orders, /order/{id}, /demo, /noise-test, /flow-test)
+├── docs/                     # WISPR_FLOW.md, NOISE_TEST.md protocol, walkthrough GIF and screenshots
+├── static/                   # PWA: index.html, flow_asr.js, flow-test.html, demo.html, noise-test.html, noise_prompts.json, sw.js
+└── tests/                    # 50 unit, protocol & API tests (unittest + Node)
 ```
 
 > 🗣️ **Language review note:** Hindi, Marathi, and Haryanvi-aware Hindi read-back templates were authored and reviewed by the team (with Haryanvi-aware Hindi using `hi-IN` recognition and `hi-IN-SwaraNeural` TTS); Gujarati, Tamil, Telugu, Bengali, Kannada, and Malayalam templates provide pan-India prototype coverage with verified neural voices and should be reviewed by native speakers before production rollout.

@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Vyapar-Voice — Wispr Flow Debug Console</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px 16px 48px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      line-height: 1.5;
+    }
+    .wrap { max-width: 760px; margin: 0 auto; display: grid; gap: 16px; }
+    .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+    h1 { margin: 0; font-size: 1.35rem; }
+    a.nav-btn, button, select {
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: #1e293b;
+      color: #f8fafc;
+      font-weight: 700;
+      font-size: 0.88rem;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .btn-green { background: #16a34a; border-color: #22c55e; }
+    .btn-red { background: #dc2626; border-color: #ef4444; }
+    .card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 16px;
+      display: grid;
+      gap: 10px;
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+    .stat {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .stat-label { font-size: 0.72rem; text-transform: uppercase; color: #94a3b8; font-weight: 700; }
+    .stat-val { font-size: 1rem; font-weight: 700; margin-top: 2px; word-break: break-word; }
+    .level-bg { height: 10px; border-radius: 999px; background: #0f172a; overflow: hidden; }
+    .level-fill { height: 100%; width: 5%; background: #22c55e; transition: width 0.08s linear; }
+    pre {
+      margin: 0;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 0.84rem;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="head">
+      <h1>Wispr Flow Streaming Debug Console</h1>
+      <div>
+        <a class="nav-btn" href="/">← Artisan App</a>
+        <a class="nav-btn" href="/noise-test">A/B Noise Test</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+        <label for="langSelect">Language:</label>
+        <select id="langSelect">
+          <option value="hi">Hindi (hi)</option>
+          <option value="mr">Marathi (mr)</option>
+          <option value="hr">Haryanvi (hr -> hi)</option>
+          <option value="gu">Gujarati (gu)</option>
+          <option value="ta">Tamil (ta)</option>
+          <option value="te">Telugu (te)</option>
+          <option value="bn">Bengali (bn)</option>
+          <option value="kn">Kannada (kn)</option>
+          <option value="ml">Malayalam (ml)</option>
+        </select>
+        <button id="checkTokenBtn" type="button">Check /api/flow/token</button>
+        <button id="startBtn" type="button" class="btn-green">▶ Start Flow Stream</button>
+        <button id="stopBtn" type="button" class="btn-red" disabled>⏹ Stop &amp; Commit</button>
+      </div>
+      <div class="level-bg"><div id="levelFill" class="level-fill"></div></div>
+    </div>
+
+    <div class="grid">
+      <div class="stat">
+        <div class="stat-label">Token Status</div>
+        <div id="tokenStatus" class="stat-val">Not checked</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">WebSocket State</div>
+        <div id="wsState" class="stat-val">idle</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Chunk Count (0.5s WAV)</div>
+        <div id="chunkCount" class="stat-val">0</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Detected Language</div>
+        <div id="detectedLang" class="stat-val">—</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Stop → Final Latency</div>
+        <div id="latencyMs" class="stat-val">—</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div>
+        <div class="stat-label">Partial Transcript</div>
+        <pre id="partialText">—</pre>
+      </div>
+      <div>
+        <div class="stat-label">Final Transcript</div>
+        <pre id="finalText">—</pre>
+      </div>
+      <div>
+        <div class="stat-label">Last Error / Info</div>
+        <pre id="errorLog">None</pre>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/flow_asr.js?v=14"></script>
+  <script>
+    (function () {
+      const tokenEl = document.getElementById("tokenStatus");
+      const wsEl = document.getElementById("wsState");
+      const chunkEl = document.getElementById("chunkCount");
+      const langEl = document.getElementById("detectedLang");
+      const latEl = document.getElementById("latencyMs");
+      const partialEl = document.getElementById("partialText");
+      const finalEl = document.getElementById("finalText");
+      const errEl = document.getElementById("errorLog");
+      const levelFill = document.getElementById("levelFill");
+      const langSelect = document.getElementById("langSelect");
+      const startBtn = document.getElementById("startBtn");
+      const stopBtn = document.getElementById("stopBtn");
+
+      let activeAsr = null;
+      let chunkPoll = null;
+
+      async function checkToken() {
+        tokenEl.textContent = "Checking...";
+        try {
+          const res = await fetch("/api/flow/token", {
+            method: "POST",
+            headers: { "X-Device-Id": "flow-debug-console" },
+          });
+          const data = await res.json();
+          if (data.available) {
+            tokenEl.textContent = `available (expires_in=${data.expires_in}s)`;
+          } else {
+            tokenEl.textContent = `unavailable (${data.reason || "no key set"})`;
+          }
+        } catch (err) {
+          tokenEl.textContent = `error: ${err.message}`;
+        }
+      }
+
+      document.getElementById("checkTokenBtn").addEventListener("click", checkToken);
+
+      startBtn.addEventListener("click", async () => {
+        errEl.textContent = "None";
+        partialEl.textContent = "—";
+        finalEl.textContent = "—";
+        langEl.textContent = "—";
+        latEl.textContent = "—";
+        chunkEl.textContent = "0";
+        activeAsr = new window.FlowASR();
+        startBtn.disabled = true;
+        stopBtn.disabled = false;
+
+        chunkPoll = setInterval(() => {
+          if (activeAsr) chunkEl.textContent = String(activeAsr.chunkCount || 0);
+        }, 150);
+
+        try {
+          await activeAsr.start({
+            lang: langSelect.value,
+            deviceId: "flow-debug-console",
+            onState: (st) => { wsEl.textContent = st; },
+            onLevel: (v) => { levelFill.style.width = `${Math.min(100, Math.max(5, Math.round(v * 450)))}%`; },
+            onPartial: (text, dl) => {
+              partialEl.textContent = text || "—";
+              if (dl) langEl.textContent = dl;
+            },
+            onError: (e) => {
+              errEl.textContent = (e && (e.message || e.code)) || "WebSocket error";
+            },
+          });
+          tokenEl.textContent = "available (JWT active)";
+        } catch (err) {
+          clearInterval(chunkPoll);
+          errEl.textContent = (err && (err.message || err.code)) || "Failed to start";
+          wsEl.textContent = "error";
+          startBtn.disabled = false;
+          stopBtn.disabled = true;
+        }
+      });
+
+      stopBtn.addEventListener("click", async () => {
+        stopBtn.disabled = true;
+        if (!activeAsr) return;
+        try {
+          const res = await activeAsr.stop();
+          clearInterval(chunkPoll);
+          chunkEl.textContent = String(res.chunksSent || activeAsr.chunkCount || 0);
+          finalEl.textContent = res.transcript || "(empty)";
+          langEl.textContent = res.detectedLanguage || "—";
+          latEl.textContent = `${res.latencyMs ?? 0} ms`;
+        } catch (err) {
+          clearInterval(chunkPoll);
+          errEl.textContent = (err && (err.message || err.code)) || "Commit failed";
+        } finally {
+          startBtn.disabled = false;
+          activeAsr = null;
+        }
+      });
+
+      checkToken();
+    })();
+  </script>
+</body>
+</html>

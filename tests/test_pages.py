@@ -119,6 +119,19 @@ class TestStaticPagesAndModes(unittest.TestCase):
         self.assertIn("Android", phone_doc)
         self.assertIn("Speak with Wispr Flow (app)", phone_doc)
 
+    def test_language_selector_honesty_primary_and_beta_disclosure(self):
+        html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+        primary_block = html.split("lang-switch-primary", 1)[1].split("moreLangsDetails", 1)[0]
+        for code in ("hi", "mr", "hr", "gu"):
+            self.assertIn(f'data-lang="{code}"', primary_block)
+        for beta_code in ("ta", "te", "bn", "kn", "ml"):
+            self.assertNotIn(f'data-lang="{beta_code}"', primary_block)
+
+        self.assertIn("More languages (beta)", html)
+        self.assertIn("templates pending native review", html)
+        for beta_code in ("ta", "te", "bn", "kn", "ml"):
+            self.assertIn(f'data-lang="{beta_code}"', html)
+
 
 if __name__ == "__main__":
     unittest.main()

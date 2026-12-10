@@ -1710,9 +1710,14 @@ async function setLang(lang, { rerender = true } = {}) {
   if (els.wisprDictateInput) {
     els.wisprDictateInput.setAttribute("lang", lang === "hr" ? "hi" : lang);
   }
-  const cfg = LANGS[lang];
+const BETA_LANGS = new Set(["ta", "te", "bn", "kn", "ml"]);
+const cfg = LANGS[lang];
   els.replayAudioBtn.textContent = cfg.replay;
-  els.readbackTitle.textContent = cfg.readbackTitle;
+  els.readbackTitle.textContent = BETA_LANGS.has(lang)
+    ? `${cfg.readbackTitle.replace(/:$/, "")} — templates pending native review:`
+    : cfg.readbackTitle;
+  const moreDetails = document.getElementById("moreLangsDetails");
+  if (moreDetails && BETA_LANGS.has(lang)) moreDetails.open = true;
   if (state.phase === "VERIFYING") els.micLabel.textContent = cfg.sayConfirm;
   if (state.phase === "IDLE") els.statusText.textContent = cfg.ready;
 

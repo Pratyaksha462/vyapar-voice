@@ -104,12 +104,45 @@ h1 { margin: 0; font-size: 1.6rem; }
   margin-bottom: 16px;
 }
 
-/* Language switcher: 9 pan-India high-contrast pills (3x3 grid) */
+/* Language switcher: primary reviewed languages + collapsible beta languages */
 .lang-switch {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
+  margin: 0 0 10px;
+}
+.lang-switch-beta {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 8px 0 0;
+}
+.more-langs-details {
   margin: 0 0 14px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid var(--border);
+  text-align: left;
+}
+.more-langs-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #cbd5e1;
+  list-style: none;
+}
+.beta-review-tag {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(234, 179, 8, 0.16);
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  color: #fde68a;
 }
 
 .lang-pill {

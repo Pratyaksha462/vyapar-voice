@@ -23,7 +23,7 @@
     <header class="header">
       <div>
         <h1>Vyapar-Voice</h1>
-        <p class="subtitle">Bolkar B2B deal finalize karein • 9 Indian languages</p>
+        <p class="subtitle">Bolkar B2B deal finalize karein • 4 primary + 5 beta languages</p>
       </div>
       <div class="header-badges">
         <button id="installAppBtn" type="button" class="badge badge-install hidden">📲 Install App</button>
@@ -98,18 +98,27 @@
           <button id="newDealBtn" type="button" class="btn-mini">+ New Deal</button>
         </div>
 
-        <!-- 9 Pan-India Language Pills -->
-        <div class="lang-switch" role="radiogroup" aria-label="Language">
+        <!-- Primary Languages (reviewed read-back templates) -->
+        <div class="lang-switch lang-switch-primary" role="radiogroup" aria-label="Primary Language">
           <button type="button" class="lang-pill active" data-lang="hi" role="radio" aria-checked="true">हिंदी (HI)</button>
           <button type="button" class="lang-pill" data-lang="mr" role="radio" aria-checked="false">मराठी (MR)</button>
           <button type="button" class="lang-pill" data-lang="hr" role="radio" aria-checked="false">हरियाणवी (HR)</button>
           <button type="button" class="lang-pill" data-lang="gu" role="radio" aria-checked="false">ગુજરાતી (GU)</button>
-          <button type="button" class="lang-pill" data-lang="ta" role="radio" aria-checked="false">தமிழ் (TA)</button>
-          <button type="button" class="lang-pill" data-lang="te" role="radio" aria-checked="false">తెలుగు (TE)</button>
-          <button type="button" class="lang-pill" data-lang="bn" role="radio" aria-checked="false">বাংলা (BN)</button>
-          <button type="button" class="lang-pill" data-lang="kn" role="radio" aria-checked="false">ಕನ್ನಡ (KN)</button>
-          <button type="button" class="lang-pill" data-lang="ml" role="radio" aria-checked="false">മലയാളം (ML)</button>
         </div>
+
+        <details id="moreLangsDetails" class="more-langs-details">
+          <summary class="more-langs-summary">
+            <span>More languages (beta)</span>
+            <span class="beta-review-tag">templates pending native review</span>
+          </summary>
+          <div class="lang-switch lang-switch-beta" role="radiogroup" aria-label="More languages (beta)">
+            <button type="button" class="lang-pill" data-lang="ta" role="radio" aria-checked="false">தமிழ் (TA)</button>
+            <button type="button" class="lang-pill" data-lang="te" role="radio" aria-checked="false">తెలుగు (TE)</button>
+            <button type="button" class="lang-pill" data-lang="bn" role="radio" aria-checked="false">বাংলা (BN)</button>
+            <button type="button" class="lang-pill" data-lang="kn" role="radio" aria-checked="false">ಕನ್ನಡ (KN)</button>
+            <button type="button" class="lang-pill" data-lang="ml" role="radio" aria-checked="false">മലയാളം (ML)</button>
+          </div>
+        </details>
 
         <div id="buyerContextPill" class="buyer-context-pill hidden">
           <span id="buyerContextText"></span>

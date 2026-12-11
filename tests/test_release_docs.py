@@ -54,7 +54,8 @@ class TestReleaseDocs(unittest.TestCase):
 
     def test_the_changelog_covers_every_task_and_the_review_lists(self):
         for marker in ("**D / J2 (Floor price guard", "**K1 (Sourcing data", "**K2 (Brief parsing and matching", "**K3 (Threads and quote comparison",
-                       "**K4 (Scheme passport", "**K5 (Release prep)", "**L1 (Matching quality"):
+                       "**K4 (Scheme passport", "**K5 (Release prep)", "**L1 (Matching quality",
+                       "**L2 (Held-out eval scaffold"):
             self.assertIn(marker, CHANGES, marker)
         review = CHANGES[CHANGES.index("## New Native-Script Strings"):]
         for item in ("Floor Price Guard Prompts", "Craft keyword lists", "Sourcing page UI strings", "Per-piece buyer-budget phrases", "Scheme passport",

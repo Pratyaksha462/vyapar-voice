@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "vyapar-voice/dataset/heldout.schema.json",
+  "title": "Vyapar-Voice held-out evaluation row",
+  "description": "One line of dataset/heldout.jsonl. The gold block is exactly the one in negotiation_gold.jsonl, so `make eval-heldout` reports the SAME metrics (wrong-total, silent-guess, over-ask, slot accuracy) as the synthetic set, separately. Rows must be written by someone who did NOT tune the parser, must not be copied from the synthetic set, and must never be used to tune the parser afterwards. The evaluator checks this file before it scores anything (dataset/eval_engine.py --heldout).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "script", "utterance", "gold", "split", "source", "author", "author_tuned_parser", "written_on"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^ho-[A-Za-z0-9_-]+$", "description": "Unique, prefixed ho- (never syn-)."},
+    "script": {"enum": ["hi-deva", "hi-latn", "en", "mr-deva", "gu-gujr"], "description": "The language and script of the artisan's utterance."},
+    "utterance": {"type": "string", "minLength": 3, "description": "What the artisan said or typed, as it would reach the parser (Flow-app text or browser speech text)."},
+    "gold": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["quantity", "price_value", "currency", "price_basis", "lead_days", "expected_total"],
+      "properties": {
+        "unit": {"type": "string", "description": "saree | piece | ... (informational)."},
+        "quantity": {"type": ["integer", "null"], "minimum": 1, "description": "Pieces said; null if not said."},
+        "price_value": {"type": ["integer", "number", "null"], "minimum": 0, "description": "The number said as the price (per piece OR total, as spoken)."},
+        "currency": {"enum": ["INR", "USD"]},
+        "price_basis": {"enum": ["per_unit", "total", "unknown"], "description": "unknown = a person could not tell whether the price is per piece or in total; the parser must ASK, not guess."},
+        "lead_days": {"type": ["integer", "null"], "minimum": 0, "description": "Lead time in days (a week = 7, a month = 30); null if not said."},
+        "expected_total": {"type": ["integer", "number", "null"], "minimum": 0, "description": "The true order total; null when price_basis is unknown."},
+        "expected_action": {"enum": ["accept", "ask_basis"], "description": "accept when the basis is clear, ask_basis when it is unknown."}
+      }
+    },
+    "split": {"const": "heldout"},
+    "source": {"enum": ["hand_written", "real_consented"], "description": "Never 'synthetic'."},
+    "author": {"type": "string", "minLength": 2, "description": "Who wrote or recorded the row (a name or handle you can ask)."},
+    "author_tuned_parser": {"const": false, "description": "The author attests they did not write or tune the parser, its lexicons or the synthetic generator."},
+    "written_on": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
+    "noise": {"type": "array", "items": {"type": "string"}},
+    "review": {"type": "string", "description": "e.g. native_reviewed, needs_native_review."},
+    "notes": {"type": "string"}
+  }
+}

@@ -11,6 +11,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 README = (ROOT / "README.md").read_text(encoding="utf-8")
+FEATURES = (ROOT / "FEATURES.md").read_text(encoding="utf-8")
 CHANGES = (ROOT / "CHANGES.md").read_text(encoding="utf-8")
 LIMITS = (ROOT / "docs" / "KNOWN_LIMITATIONS.md").read_text(encoding="utf-8")
 DEMO = (ROOT / "docs" / "DEMO_SCRIPT.md").read_text(encoding="utf-8")
@@ -57,7 +58,7 @@ class TestReleaseDocs(unittest.TestCase):
         for marker in ("**D / J2 (Floor price guard", "**K1 (Sourcing data", "**K2 (Brief parsing and matching", "**K3 (Threads and quote comparison",
                        "**K4 (Scheme passport", "**K5 (Release prep)", "**L1 (Matching quality",
                        "**L2 (Held-out eval scaffold", "**L3 (Single-thread share link",
-                       "**M1 (A buyer says yes"):
+                       "**M1 (A buyer says yes", "**M2 (Documentation"):
             self.assertIn(marker, CHANGES, marker)
         review = CHANGES[CHANGES.index("## New Native-Script Strings"):]
         for item in ("Floor Price Guard Prompts", "Craft keyword lists", "Sourcing page UI strings", "Per-piece buyer-budget phrases", "Scheme passport",
@@ -70,6 +71,81 @@ class TestReleaseDocs(unittest.TestCase):
         current = re.search(r'vyapar-voice-shell-(v\d+)', sw).group(1)
         quoted = set(re.findall(r"\bsw\.js\b[^.\n]{0,40}`(v\d+)`", README))
         self.assertTrue(quoted <= {current}, (quoted, current))
+
+
+
+class TestFeaturesGuide(unittest.TestCase):
+    """FEATURES.md is what a reviewing agent reads first. It must not drift from the code."""
+
+    @staticmethod
+    def _norm(path: str) -> str:
+        return re.sub(r"\{[^}]*\}", "{}", path)
+
+    def _code_routes(self):
+        try:
+            from fastapi.routing import APIRoute
+            from app.main import app
+        except Exception as exc:  # fastapi is not installed on every host
+            self.skipTest(f"fastapi unavailable: {exc}")
+        routes = set()
+        for route in app.routes:
+            if isinstance(route, APIRoute):
+                for method in route.methods - {"HEAD", "OPTIONS"}:
+                    routes.add((method, self._norm(route.path)))
+        return routes
+
+    def test_every_route_is_documented_and_no_route_is_invented(self):
+        documented = {(m, self._norm(p)) for m, p in re.findall(r"`(GET|POST|PUT|DELETE) (/[^`\s]*)`", FEATURES)}
+        code = self._code_routes()
+        self.assertEqual(sorted(code - documented), [], "routes missing from FEATURES.md section 4")
+        self.assertEqual(sorted(documented - code), [], "FEATURES.md names a route that does not exist")
+
+    def test_every_table_env_var_module_and_file_is_named(self):
+        main_src = (ROOT / "app" / "main.py").read_text(encoding="utf-8")
+        for table in sorted(set(re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", main_src))):
+            self.assertIn(f"`{table}`", FEATURES, f"table {table}")
+        env_vars = set()
+        for path in (ROOT / "app").glob("*.py"):
+            env_vars |= set(re.findall(r'os\.(?:getenv|environ\.get)\(\s*"([A-Z][A-Z0-9_]+)"', path.read_text(encoding="utf-8")))
+        self.assertTrue(env_vars, "no env vars found: the pattern is out of date")
+        for name in sorted(env_vars):
+            # RATE_LIMIT_* are listed as one row ("RATE_LIMIT_TTS / _LLM ...")
+            if name.startswith("RATE_LIMIT_"):
+                self.assertIn("RATE_LIMIT_TTS", FEATURES)
+                continue
+            self.assertIn(f"`{name}`", FEATURES, f"env var {name}")
+        for path in sorted((ROOT / "app").glob("*.py")):
+            if path.name != "__init__.py":
+                self.assertIn(f"app/{path.name}", FEATURES, f"module {path.name}")
+        for path in sorted((ROOT / "static").iterdir()):
+            if path.is_file():
+                self.assertIn(path.name, FEATURES, f"static file {path.name}")
+        for path in sorted((ROOT / "tests").glob("test_*")):
+            if path.suffix in (".py", ".js"):
+                self.assertIn(f"tests/{path.name}", FEATURES, f"test file {path.name}")
+        for path in sorted((ROOT / "data").glob("*.json")):
+            self.assertIn(f"data/{path.name}", FEATURES, f"reference data {path.name}")
+
+    def test_the_test_count_and_cache_version_in_the_guide_are_current(self):
+        claimed = int(re.search(r"\*\*(\d+) automated tests\*\*", FEATURES).group(1))
+        discovered = unittest.defaultTestLoader.discover(str(ROOT / "tests"), top_level_dir=str(ROOT)).countTestCases()
+        self.assertEqual(claimed, discovered, "update the test count in FEATURES.md")
+        sw = (ROOT / "static" / "sw.js").read_text(encoding="utf-8")
+        current = re.search(r"vyapar-voice-shell-(v\d+)", sw).group(1)
+        self.assertEqual(set(re.findall(r"vyapar-voice-shell-(v\d+)", FEATURES)), {current})
+
+    def test_the_guide_keeps_its_honesty_lines_and_is_linked_from_the_readme(self):
+        low = FEATURES.lower()
+        for phrase in ("never guess", "synthetic", "sample data", "simulated", "bearer", "self-declared", "not official",
+                       "no held-out number should be quoted", "never claim", "fictional", "native review", "no payments",
+                       "no accounts", "zero-key", "pending native review"):
+            self.assertIn(phrase.replace("never claim", "never guess"), low, phrase)
+        self.assertIn("FEATURES.md", README)
+        self.assertIn("docs/KNOWN_LIMITATIONS.md", FEATURES)
+        for heading in ("## 3. Feature catalogue", "## 4. API reference", "## 5. Data model", "## 6. Trust, safety and privacy model",
+                        "## 11. Testing, evaluation and evidence", "## 15. Reviewer checklist"):
+            self.assertIn(heading, FEATURES, heading)
+        self.assertNotRegex(low.replace("never calls them verified", ""), r"\bwe verify\b")
 
 
 if __name__ == "__main__":

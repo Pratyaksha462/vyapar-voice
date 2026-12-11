@@ -1,0 +1,720 @@
+# Vyapar-Voice: product and feature guide
+
+> **Who this is for:** a reviewer (human or AI agent) who needs to understand the whole product in one read: what it is for, what every feature does, how it is built, what is real and what is only a sample, which guarantees are enforced by tests, and what is *not* proven.
+>
+> **Companion documents:** [README.md](README.md) (quick start and the 30-second feature tour) · [CHANGES.md](CHANGES.md) (every change, in order, plus the native-review list) · [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) (what is *not* done or *not* proven) · [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) (the 3-minute stage script).
+>
+> **Status of this document:** written against branch `feat/wispr-flow-engine` (tag `finale-rc1` plus tasks L1–L3 and M1), 2026-12-11. `tests/test_release_docs.py` fails the build if this guide stops listing a route, a table, an environment variable, a module, a test file or a static file that exists in the code, so the reference sections cannot silently go stale.
+
+---
+
+## Contents
+
+0. [Orientation in one minute](#0-orientation-in-one-minute)
+1. [The product](#1-the-product)
+2. [How it works end to end](#2-how-it-works-end-to-end)
+3. [Feature catalogue](#3-feature-catalogue)
+4. [API reference](#4-api-reference)
+5. [Data model](#5-data-model)
+6. [Trust, safety and privacy model](#6-trust-safety-and-privacy-model)
+7. [Configuration](#7-configuration)
+8. [Languages and voices](#8-languages-and-voices)
+9. [Front end](#9-front-end)
+10. [Code map](#10-code-map)
+11. [Testing, evaluation and evidence](#11-testing-evaluation-and-evidence)
+12. [Limitations](#12-limitations)
+13. [History: task letters and commits](#13-history-task-letters-and-commits)
+14. [Glossary](#14-glossary)
+15. [Reviewer checklist: verify the product in ten minutes](#15-reviewer-checklist-verify-the-product-in-ten-minutes)
+
+---
+
+## 0. Orientation in one minute
+
+**Vyapar-Voice is a voice-in, voice-out trade desk for Indian artisans who sell to buyers (often abroad) in English.** The artisan speaks in their own language (Hindi, Marathi, Gujarati, Haryanvi-aware Hindi, plus Tamil, Telugu, Bengali, Kannada and Malayalam in beta). The app turns what was said into a business-English quote, then **reads the exact numbers back aloud in the artisan's language** and will not let the quote be sent until the artisan confirms. A second half of the app lets a **buyer** describe what they need, see ranked artisans (sample data), send the request to several of them, and compare the quotes that come back.
+
+**The one idea everything serves: never guess, always confirm.** A misquote (wrong price, quantity, lead time, or "₹40,000 per piece" when the artisan meant "₹40,000 in total") is the costly error. So wherever the app is unsure it **asks**, in the artisan's language, with a forced-choice card, and it **locks sending** until the answer is given.
+
+**Shape of the system:** FastAPI backend, SQLite, a vanilla-JS installable PWA (no front-end framework, no build step). It boots and works **with zero API keys** (a rule-based engine in `app/engine.py`); OpenAI, Whisper and the Wispr Flow streaming API are optional upgrades that fall back silently.
+
+**The four loops, in order of importance:**
+
+| Loop | One line | Where |
+|---|---|---|
+| **Quote** | speak → English quote + native read-back → 3-way verification → forced-choice cards → confirm → WhatsApp / PDF / order receipt | `/` |
+| **Buyer reader** | an English (or Hindi / Hinglish / Marathi / Gujarati) buyer message is summarised for the artisan in their language, with the buyer's intent, deadline and price understood; "Ok, I will buy it" is recognised as a yes | `/` (panel 1) |
+| **Sourcing** | a buyer brief is parsed, a "per piece or total?" question is asked if needed, six **fictional** sample artisans are ranked with reasons, a request goes to several of them, quotes are compared, one is accepted | `/sourcing` |
+| **Guard rails** | floor price ("650 se kam nahi"), delivery deadline feasibility, price sanity check, confusable numbers (15/50), receipts with a tamper-evident fingerprint | everywhere |
+
+**What it is not:** no payments, no accounts, no government verification of anything, not a marketplace of real artisans. See [section 12](#12-limitations).
+
+**Fast ways to check a claim:**
+
+| To check… | Look at |
+|---|---|
+| a number in this guide (tests, routes) | `make test`; section 4 is enforced against the code by `tests/test_release_docs.py` |
+| what a feature promises | its **Tests** line in section 3 → the named test file |
+| what was only checked by hand | section 11.3 |
+| the honest gaps | [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) |
+
+---
+
+## 1. The product
+
+### 1.1 The problem
+
+An artisan (a Banarasi silk weaver, a Madhubani painter, a brass-lamp maker) negotiates with buyers over WhatsApp. The buyer writes in English; the artisan is most comfortable in Hindi, Marathi or Gujarati and often cannot proofread an English quote. A single wrong figure (a price off by a factor of ten, "50" heard as "15", a per-piece rate sent as an order total, a delivery date they cannot meet) costs real money and trust. And a small maker has no easy way to find other buyers' requests, compare offers, or learn which government schemes may help.
+
+### 1.2 Who uses it
+
+| Persona | What they do | Entry point |
+|---|---|---|
+| **Artisan** (the primary user) | reads the buyer's message in their language, speaks a reply, hears it back, confirms, sends | `/` (Negotiate · Deals & History · My Shop) |
+| **Buyer** (the second user) | writes a brief, compares ranked artisans, sends a request, accepts a quote | `/sourcing`, and `/demo` for the split-screen story |
+| **Live artisan on another phone** | opens a single-thread share link, hears the brief read to them, speaks a quote | `/?thread=ID&share=TOKEN` |
+| **Reviewer / judge** | walks the demo, checks the guarantees, reads this file | `/demo`, `/noise-test`, `/flow-test`, section 15 |
+
+### 1.3 Design principles (each is enforced by tests, not just stated)
+
+1. **Never guess.** Unclear speech produces a question or a refusal ("I couldn't understand… say the product, quantity and price again"), not an invented quote. An existing draft is left untouched.
+2. **Hear before you send.** The exact numbers are read back in the artisan's language, and sending (WhatsApp, copy, order) unlocks only after the artisan confirms.
+3. **Three ways to check the same terms.** What was *spoken*, what the *English draft* says and what the *native read-back* says must agree (`app/verify.py`); any mismatch locks sending.
+4. **Ask with a forced choice, not an assumption.** Confusable numbers (15/50), price basis (per piece / total) and below-floor prices each produce a card the artisan must answer; "haan, theek hai" does not bypass it.
+5. **The server enforces what the screen shows.** Confirming, ordering and quoting are re-checked server-side (HTTP 400/409), so a hand-made API call cannot skip a gate.
+6. **Label what is not real.** Sample artisans say **SAMPLE DATA**; scripted replies say **SIMULATED**; IDs are **self-declared**; schemes are **NOT OFFICIAL**.
+7. **Per-device privacy.** No accounts. Everything is scoped to a random `X-Device-Id`; another device gets 404, never your data.
+8. **Zero keys to boot.** Every optional integration falls back silently to the local engine.
+9. **Honest evaluation.** The only dataset is synthetic; the held-out set is empty on purpose and no number from it may be quoted until it has real rows.
+
+### 1.4 What is real, sample, simulated or unproven
+
+| Thing | Status | How the user can tell |
+|---|---|---|
+| Quote parsing, read-back, verification, floor/price-basis/deadline guards, receipts | **Real code, tested** (zero-key rule engine) | n/a |
+| The six artisans in sourcing (first names, crafts, prices, capacities) | **Fictional sample data** | **SAMPLE DATA** label everywhere (API fields and pages) |
+| Replies from sample artisans | **Scripted** (but run through the real draft + verification pipeline) | **SIMULATED** on thread, quote, order page and receipt |
+| The live artisan's quote (this device or via share link) | **Real**, voice- or text-confirmed by a human | **LIVE**; receipt says *voice-confirmed by the artisan* |
+| Artisan Card / PM Vishwakarma / GI / Udyam ticks | **Self-declared** claims | always rendered "(self-declared)", never "verified" |
+| Scheme passport | **Static, sourced, non-authoritative** | **NOT OFFICIAL** banner, *last checked* date, "Check eligibility with your local office." |
+| Wispr Flow streaming API | Implemented, tested **only against a fake WebSocket / mocked HTTP** | needs `WISPR_FLOW_API_KEY`; off by default |
+| OpenAI LLM / Whisper path | Implemented, **never run with a real key** in tests | needs `OPENAI_API_KEY` |
+| Native-language wording beyond the original Hindi/Marathi/Haryanvi read-backs | **First drafts**, pending native review | listed in `CHANGES.md` → "Needs native review" |
+| Accuracy on real noisy speech | **Not measured** | `/noise-test` is a harness, not a result |
+
+---
+
+## 2. How it works end to end
+
+### 2.1 Architecture
+
+```mermaid
+flowchart LR
+    subgraph Client["Browser PWA (vanilla JS)"]
+      UI["/  Negotiate · Deals · My Shop"]
+      SRC["/sourcing  brief · match · compare"]
+      SCH["/schemes"]
+      CALL["call_flow.js  hands-free"]
+      QR["qr.js  QR encoder"]
+    end
+    subgraph Voice["Speech in / out"]
+      WF["Wispr Flow app dictation"]
+      WS["Chrome Web Speech"]
+      FL["Flow API (client_ws, optional)"]
+      TTS["edge-tts neural voices"]
+    end
+    subgraph API["FastAPI (app/main.py)"]
+      ENG["engine.py  zero-key parser + optional LLM"]
+      VER["verify.py  3-way check"]
+      GRD["floor · basis · deadlines · pricing · confusables"]
+      BUY["buyer_intents · buyer_accept"]
+      SRCH["brief · matchwhy · threads · share"]
+      REC["receipt.py"]
+    end
+    DB[("SQLite  per X-Device-Id")]
+    REF[("data/*.json  reference data")]
+    Voice --> UI
+    UI -->|"/api/draft /edit /resolve-choice /translate-buyer"| ENG
+    ENG --> VER
+    ENG --> GRD
+    ENG --> BUY
+    SRC -->|"/api/brief /match /briefs/..."| SRCH
+    SRCH --> ENG
+    API <--> DB
+    SRCH --> REF
+    UI -->|"/api/tts"| TTS
+    UI -->|"/api/confirm /orders"| REC
+```
+
+The back end is **one FastAPI module** (`app/main.py`, routes, SQLite access, rate limits) over small, pure-function modules (engine, verify, floor, deadlines, brief, …). The front end is **static files** served from `/static` (service worker `static/sw.js`, network-first, cache name `vyapar-voice-shell-v25`). All state is in one SQLite file, scoped by the `X-Device-Id` header (a random id the browser generates and keeps in `localStorage`).
+
+### 2.2 Journey A: the artisan quotes a buyer
+
+```mermaid
+sequenceDiagram
+    participant A as Artisan
+    participant UI as Browser
+    participant S as Server
+    A->>UI: pastes/receives buyer message
+    UI->>S: POST /api/translate-buyer
+    S-->>UI: summary in artisan's language + buyer_entities (product, MOQ, deadline, price, language)
+    A->>UI: speaks reply (Flow app / mic / call mode / quick test)
+    UI->>S: POST /api/draft (transcript, lang, reply_lang, buyer_context, deal_id)
+    S-->>UI: English quote, native read-back, verification, price_check, confirm_choices
+    UI->>S: POST /api/tts → neural voice reads the numbers back
+    opt a card is required
+      A->>UI: answers "15 or 50?" / "per piece or total?" / "sell below your floor?"
+      UI->>S: POST /api/resolve-choice
+      S-->>UI: updated draft and verification
+    end
+    A->>UI: says "haan, theek hai" or taps Confirm
+    UI->>S: POST /api/confirm (409 if below floor and unconfirmed)
+    S-->>UI: confirmed → WhatsApp / Copy / Quote Sheet unlock
+    UI->>S: POST /api/orders → /order/{id} with SHA-256 fingerprint
+```
+
+1. **Read the buyer.** Panel 1 takes the buyer's message (or a quick-test button). `translate_buyer_message` tells the artisan, in their language, what the buyer *means* (inquiry, counter-offer, haggling, acceptance, sample request, question), the product, MOQ, price and deadline, and sets a **"Replying to buyer"** context pill that follows into the reply.
+2. **Speak the reply.** Any input path produces a transcript (see F1). `generate_b2b_draft` extracts entities (product, quantity, price, currency, price scope, lead time, deadline, specs, tone).
+3. **Hear it back.** The read-back is composed in the artisan's language and spoken by a neural voice. The English quote is highlighted and editable; if the artisan edits the English, the voice reads the edited text.
+4. **Verify (3-way).** Spoken ↔ English draft ↔ native read-back, compared field by field. A mismatch locks sending.
+5. **Forced-choice cards** appear only when needed, in this order: confusable twin (13/30 … 19/90) → price basis → floor guard. Each blocks the Confirm button until answered.
+6. **Guards report, they do not decide.** The price sanity check and the delivery-deadline check show a banner and speak a warning; the artisan chooses.
+7. **Confirm.** Voice ("haan, theek hai") or tap. The server stores the draft as confirmed with the confirming transcript, engine and IST timestamp.
+8. **Send / order.** Copy, WhatsApp and the printable Quote Sheet unlock. `POST /api/orders` creates an order whose page (`/order/{id}`) carries a **terms fingerprint (SHA-256)**; `GET /api/orders/{order_id}/verify` recomputes it to detect later edits.
+
+### 2.3 Journey B: the buyer says yes (task M1)
+
+Before M1, *"Ok sure, I will buy it"* was summarised as an inquiry and the artisan's reply dead-ended in "I couldn't understand". Now:
+
+1. **Recognition.** `app/buyer_intents.py` treats a decision to buy (EN, Hinglish, Hindi, Marathi, Gujarati phrases such as *I'll take it*, *let's do it*, *sounds good*, *ले लूँगा*, *घेईन*, *લઈશ*) as acceptance, but **never** when the same message contains a condition, doubt, refusal, question mark or haggling (`if`, `but`, `maybe`, `not`, `?`, *अगर*, *नहीं*, *જો* …). A first inquiry (*I want to buy 50 sarees*) stays an inquiry.
+2. **Terms from the deal's last confirmed quote, never a guess.** `/api/translate-buyer` looks up the last quote the artisan **confirmed on that deal on this device** (`_last_confirmed_quote`). If it exists and is usable (a price with ₹/$, its per-piece-or-total question answered, not an unconfirmed below-floor price), the reader restates it to the artisan in their language and passes it to the reply as context (`terms_from_last_quote`, `accept_note`). The buyer's own numbers always win; a total stays a total.
+3. **Reply.** The artisan says "haan, manzoor hai"; the draft restates the terms and goes through the **same** verification, floor guard and confirm gate as any quote. Acceptance cannot bypass a gate.
+4. **No earlier quote?** The artisan is told plainly, and a bare "haan" reply yields *"The buyer has said yes, but there are no confirmed terms on this deal. Please say the quantity, price and lead time."* (in their language) instead of the generic dead end.
+
+Code: `app/buyer_accept.py` (`ACCEPT_PACKS` for 9 languages, `usable_last_quote`), `app/buyer_intents.py`, `app/engine.py` (`_local_translate_buyer_message`, `generate_b2b_draft`), `app/main.py` (`/api/translate-buyer`). Tests: `tests/test_acceptance.py`.
+
+### 2.4 Journey C: sourcing (buyer, one device)
+
+1. **Brief.** On `/sourcing` the buyer types or taps a sample brief (e.g. Hindi *"मुझे 20 मधुबनी पेंटिंग चाहिए, A3 साइज़ में, बजट 30000 रुपये, 15 जनवरी तक, शादी के गिफ्ट के लिए"*). `POST /api/brief` returns a *what I understood* card (craft, size, quantity, budget, deadline, use case) read from hi / en / Hinglish / mr / gu text; numbers are never borrowed across fields.
+2. **Forced choice.** If the budget has no basis, the page asks *"₹30,000 per piece, or total for 20 pieces?"*; `POST /api/briefs/{brief_id}/resolve-choice` answers it. Until it is answered the budget is **not compared with any price** (the page shows no ranking, `/api/match` leaves the budget criterion out), and sending the brief is a 409.
+3. **Match.** `GET /api/match` ranks the sample artisans deterministically (weights craft 40, style 10, capacity 20, lead time 15, budget 15; criteria the brief does not mention are not scored and the response says so). Ties are broken by budget headroom, lead-time margin, then capacity headroom, then id. Each artisan shows ✓/✗ reasons, a one-sentence **why first** in the chosen language, and non-fits show a one-line **why excluded**.
+4. **Send.** `POST /api/briefs/{brief_id}/send` creates one **thread** per chosen artisan (up to 6). At most one may be `live` (a human answers); the others are `simulated`.
+5. **Replies.** Simulated artisans answer one after another (`POST /api/threads/{thread_id}/simulate`), each reply produced by a *scripted input run through the real draft and verification pipeline*; if verification fails, there is no quote. The live artisan's desk opens in a second panel; the quote is accepted **only from a draft the artisan has confirmed** (`POST /api/threads/{thread_id}/quote`).
+6. **Compare.** `GET /api/briefs/{brief_id}/threads` powers a side-by-side table (per-piece **and** total price, lead time vs the deadline in green/red, *Terms verified (4/4)*, receipt ref). **Cheapest** and **Fastest** tags appear only when two or more real numbers exist (never from ties, gaps or mixed currencies).
+7. **Accept / decline / ask.** `…/accept` creates an order and receipt through the existing order pipeline (SIMULATED threads say SIMULATED, never "voice-confirmed"); `…/decline`; `…/question` sends the buyer's question to the live artisan's desk. `POST /api/sourcing/reset` clears this device's briefs and threads (orders and receipts stay).
+
+### 2.5 Journey D: a live artisan on another phone (task L3)
+
+The buyer taps **Share link for another device** on the live artisan's card (`POST /api/threads/{thread_id}/share`) and gets `{url, expires_at}` plus a **QR code** drawn by `static/qr.js` (no library, no network). On the artisan's phone, `/?thread=ID&share=TOKEN`:
+
+- The token is moved out of the address bar at once and sent only as an `X-Share-Token` header.
+- It grants exactly two things for **that one thread**: read the brief summary (`GET /api/shared/threads/{thread_id}`) and submit a quote (`POST /api/shared/threads/{thread_id}/quote`); the quote's draft must belong to the *calling* device and have been created after the link.
+- The artisan's desk reads the brief to them in Hindi, states the budget both ways, takes a spoken or typed reply, runs the normal confirm gate, and posts the quote. The buyer's **LIVE** card fills in within about 2 seconds.
+- Token: HMAC-SHA256 with a 128-bit tag, 2-hour TTL, canonical encoding (a tampered, re-encoded, expired or wrong-thread token is rejected with 403/410), constant-time compare. A shared-link order omits the buyer's ticks and says the quote came through a share link.
+
+### 2.6 Journey E: schemes and "My IDs"
+
+`/schemes` lists five cards from `data/schemes.json` (PM Vishwakarma, ODOP, GI tag, Artisan Card, GeM), each with an official link, a *last checked* date and a **NOT OFFICIAL** banner, in hi / mr / hr / gu / en, each ending *"Check eligibility with your local office."* **My Shop → My IDs** lets the artisan tick what they hold (Artisan Card, PM Vishwakarma, GI-tagged craft, Udyam). Ticks are stored per device and rendered **"(self-declared)"** on the quote sheet, the buyer thread card and the order page. After the first confirmed quote a small, dismissible digital-payments tip appears; it never blocks anything. No eligibility is ever decided.
+
+---
+
+## 3. Feature catalogue
+
+Each entry: **What** the user sees · **How** it works · **Code** · **Tests** · **Limits**. Task letters (A–M) refer to [section 13](#13-history-task-letters-and-commits).
+
+### F1. Voice and text input
+
+- **What:** four ways to get a transcript, plus no-mic quick tests.
+  1. **Speak with Wispr Flow (app)** (hero default): the free Wispr Flow desktop/phone app dictates into the auto-focused text box. **No API key.** See `docs/PHONE_FLOW.md`.
+  2. **Live Mic** (`Auto | Wispr Flow | Browser`): Chrome Web Speech (`hi-IN`, `mr-IN`, `gu-IN`, …) with interim text, auto-submit after a 3.5 s pause or on tap.
+  3. **Wispr Flow API streaming** (optional): `POST /api/flow/token` issues a 300 s client token; `static/flow_asr.js` opens `client_ws`; any failure falls back silently to Browser. Needs `WISPR_FLOW_API_KEY`.
+  4. **Recorded audio → `POST /api/transcribe`** (optional Whisper via `ASR_API_KEY`/`OPENAI_API_KEY`).
+  5. **Hands-free Call Mode** (`static/call_flow.js`): a pure state machine (`IDLE → SPEAKING_BUYER → LISTENING_REPLY → SPEAKING_READBACK → LISTENING_CHOICE → ASKING_SEND → LISTENING_SEND → SENDING → ENDED`), half-duplex (never listens while speaking), 8 s silence re-prompts, spoken stop words, forced choices spoken and answered by voice.
+- **Code:** `static/app.js`, `static/flow_asr.js`, `static/call_flow.js`, `app/flow.py` (token broker: daily cap, access code, redaction), `app/main.py`.
+- **Tests:** `tests/test_flow.py` (mocked `httpx` broker, cap/rollover, `403` guard), `tests/test_flow_asr.js` (fake WebSocket), `tests/test_call_flow.js`, `tests/test_pages.py`.
+- **Limits:** recognition accuracy depends on the browser/Flow; not measured on real noisy audio; the Flow API was only tested against a fake server.
+
+### F2. The zero-key engine (`app/engine.py`)
+
+- **What:** turns a transcript in any of 9 languages (or Hinglish/Roman script) into a structured quote.
+- **How:** deterministic rules: spoken numbers (*do, das, pachas, pandrah …*), native digits across 7 Indian scripts, scales (*सौ … करोड़*, *lakh*, *hazaar*), Marathi/Gujarati compound numbers and fractions (*सवा, दीड, पावणे*), trade glossary (`kodi`=20, `darjan`=12, `peti`, `gaj`, `thaan`, `zari`, `tana bana`), currency symbols/words (₹, rupees, $, USD; **INR and USD only**), formatted Flow output (`"50 pcs @ 15 USD"`), wording that matches what was said (statement vs counter vs acceptance vs MOQ), Order Total (qty × unit price, optional GST), voice edits (`POST /api/edit`: *"price 1200 rupees kar do"*), and a refusal for slang/inaudible input. An optional LLM path (`OPENAI_API_KEY`) can enrich results but any failure falls back to the rules.
+- **Output (`entities`):** see [section 5.2](#52-the-entities-object).
+- **Code:** `app/engine.py`, `app/languages.py` (9 language packs, native digits, voice map), `app/flow.py` (glossary hints).
+- **Tests:** `tests/test_engine.py`, `tests/test_indic_numbers.py`, `tests/test_api.py`, and the dataset gate (`make eval`).
+- **Limits:** the rule set was tuned on the team's phrasings; real-speech coverage is unmeasured (see F20).
+
+### F3. Native-language read-back and neural voice
+
+- **What:** the artisan *hears* quantity, unit price (or total), currency, lead time, deadline and the app-computed order total in their language; "the total was computed by the app" is said explicitly. A replay button and a language-specific voice are provided; the written English quote stays English.
+- **How:** read-back text is composed from per-language template packs (never machine-translated at run time); `POST /api/tts` (edge-tts) returns `audio/mpeg`; offline the PWA falls back to the browser's `speechSynthesis`, and if no voice for that language is installed it stays silent with a notice rather than speaking the wrong language. `POST /api/readback` and `POST /api/reply` re-render without re-parsing.
+- **Code:** `app/languages.py`, `app/engine.py`, `static/app.js`.
+- **Tests:** `tests/test_engine.py`, `tests/test_indic_numbers.py`, `tests/test_pages.py`.
+- **Limits:** Gujarati and every later template are first drafts pending native review; neural voices need internet.
+
+### F4. Three-way verification and the send gate (`app/verify.py`)
+
+- **What:** a table (Quantity, Unit Price, Currency, Lead Time, Delivery Date, Order Total …) with the **spoken**, **English-draft** and **read-back** values and a ✓/✗ per row; **Terms Verified (n/n)** or a lock.
+- **How:** `extract_terms` re-derives the terms independently from the spoken transcript, the English draft and the native read-back (digits, words, Indic numerals, glossary units), and `verify_terms` compares them. A corrupted quantity, a currency mismatch or an unmentioned lead time yields `verified: false` with a per-row `checks` list and a `summary`. Sending (Copy, WhatsApp, Quote Sheet, order) is unlocked only after the artisan's confirm.
+- **Code:** `app/verify.py`; response field `verification` (and `verification_reply` for the buyer-language copy).
+- **Tests:** `tests/test_verify.py`, `tests/test_deadlines.py`, `tests/test_buyer_language.py`.
+- **Limits:** it checks consistency between the three renderings, not whether the artisan *meant* those numbers; that is what the read-back and confirm gate are for.
+
+### F5. Confusable-number forced choice, "Careful mode" (`app/confusables.py`)
+
+- **What:** in a noisy workshop *fifteen/fifty* (and 13/30 … 19/90) sound alike. When a quantity or unit price is one of these twins, a card asks *"15 or 50?"* in the artisan's language before anything can be confirmed. It is on by default (`careful_mode=true` in the request) and togglable.
+- **How:** `confirm_choices` in the draft response lists the pending questions in strict priority (unit price before quantity); `POST /api/resolve-choice` applies the answer (`chosen_term`, `chosen_value`) and regenerates the draft and verification. 12, 100 and 200 never trigger it.
+- **Code:** `app/confusables.py`, `app/confusables_data.json` (Indic twin pairs, needs native review), `app/main.py`.
+- **Tests:** `tests/test_confusables.py`, `tests/test_api.py`, `tests/test_call_flow.js` (spoken answers).
+
+### F6. Price basis: "per piece or total?" (task B, `app/basis.py`)
+
+- **What:** *"3 साड़ी 40000 रुपये"* has no "each" or "total". Instead of assuming, a 💰 card asks *"₹40,000 per piece, or total for 3 sarees?"*; Confirm stays locked, and *"haan theek hai"* does not bypass it. Adding the cue yourself (*"हर पीस 40000"*) skips the question. Also fixes a real bug where *"एक पीस का दाम 800, आठ साड़ियां"* read the "1" as the quantity.
+- **How:** cue lexicons (`UNIT_CUE_RE`, `TOTAL_CUE_RE`, rate-of-one phrases) in hi / Hinglish / mr / gu / en set `price_scope` (`unit` | `total`) and `price_basis_cue`; with no cue and a quantity > 1 the entities get `needs_price_basis: true` and a `confirm_choices` card of kind `price_basis`. `/api/orders` and `/api/threads/{id}/quote` refuse an unanswered basis (400/409). The read-back says explicitly *per piece* or *total*, and says the other figure was computed by the app.
+- **Tests:** `tests/test_price_basis.py` (42) and the dataset gate (wrong-total ≤ 2%, silent-guess ≤ 2%; currently 0.0% on the synthetic set).
+
+### F7. Floor price guard (task D, `app/floor.py`)
+
+- **What:** the artisan can say *"banarasi saree 1500 se kam nahi"* (or set a default in **My Shop → Never go below**). If a later quote is below the floor, a red ⚠️ card is shown and **spoken**; Confirm is locked until the artisan taps **Yes, sell at ₹1200** or changes the price.
+- **How:** `parse_floor_command` understands "never below / se kam nahi / कमी नको / …" in hi, Hinglish, mr, gu and en (and ignores *minimum order 50 pieces*). Floors are stored per device and product (`price_floors`; `"*"` means all products) and applied with the most-specific rule and currency match; lot totals are compared per piece; the price-basis question is answered first; accepting a buyer's counter below the floor also asks. The override is `floor_confirmed_price` (a *lower* price asks again). Server guards: `POST /api/confirm` returns **409** and `POST /api/orders` returns **400** for an unconfirmed below-floor quote; thread quotes are refused too.
+- **API:** `GET/POST/DELETE /api/floors`, `PUT /api/profile` (`price_floor`), floor commands inside `/api/draft`.
+- **Tests:** `tests/test_floor.py` (30).
+
+### F8. Delivery deadlines and feasibility (tasks I, `app/deadlines.py`)
+
+- **What:** *"12 sarees 1 Jan tak chahiye"* → `Delivery By: 1 January 2027`, read back as a date in the artisan's language and shown as a **Delivery Date** verification row. The date's digits are never taken as a quantity. When a lead time is also given the app compares: green **✅ Meets the buyer's deadline, N days to spare** or red **⛔ N days after the buyer's deadline** (also spoken).
+- **How:** `find_deadline` resolves exact dates in all 9 scripts (year inferred as the next occurrence; `VYAPAR_TODAY=YYYY-MM-DD` pins "today"), weekdays, *kal/parso*, *end of month*; ambiguous input (`5 Dec`, `3/4`, `31 Feb`, *next week*, festivals) is **kept as text and flagged to confirm** instead of guessed. `buyer_need` stores the buyer's own deadline from the buyer reader and survives later messages in the same deal; `assess_delivery` yields `delivery_check`. Urgent phrases flag urgency.
+- **Tests:** `tests/test_deadlines.py` (41), `tests/test_buyer_deadline.py` (30).
+- **Limits:** vague-phrase parsing is hi/mr/gu/en only.
+
+### F9. Price sanity check (`app/pricing.py`)
+
+- **What:** if a new unit price is far from what this device usually quotes for the same product, a banner and a spoken question appear (*"Usually about … Is that right?"*).
+- **How:** median of the last 10 confirmed quotes for the same product on this device; `unusual` if the price is more than 3× or less than ⅓ of it, or the currency differs from the usual one; `no_history` otherwise (and never leaks across devices). It informs; it does not block.
+- **Tests:** `tests/test_pricing.py`.
+
+### F10. Buyer reader (`translate_buyer_message`, `app/buyer_intents.py`)
+
+- **What:** panel 1 shows the buyer's message, a **"Buyer wrote: हिंदी/मराठी/ગુજરાતી/English"** chip and a spoken summary in the artisan's language that says what the buyer *means*: a haggle at ₹700 is "an offer of ₹700", never agreement to ₹800; *"ठीक है, पर दाम कम करो"* is haggling, not a yes.
+- **How:** language detection (en / hi-Deva / hi-Latn / mr / gu / other), a multilingual intent lexicon (inquiry, haggling, acceptance, sample request, question, price question) with priority rules, `buyer_entities` as reply context (`_apply_buyer_context`): product, MOQ, price, deadline carry into the reply (a stance of *accept* carries price/timeline/quantity from context). **Reply language** (`reply_lang`: *Same as buyer* / English / हिंदी / मराठी / ગુજરાતી) controls what the buyer receives: the quote appears in the buyer's language with the **English copy** beneath, both highlighted and both verified; Roman-script Hinglish buyers get English; languages without a template get English with a note.
+- **Tests:** `tests/test_buyer_language.py` (36), `tests/test_buyer_deadline.py`, `tests/test_acceptance.py`.
+
+### F11. Buyer says yes (task M1)
+
+Described in [section 2.3](#23-journey-b-the-buyer-says-yes-task-m1). Tests: `tests/test_acceptance.py` (23): a 28-phrase yes table, a 24-phrase not-a-yes table, last-quote rules (unconfirmed / unanswered basis / below-floor / other device are ignored; total stays total), the no-quote message, all 9 language packs, and the whole flow through the API including the floor guard.
+
+### F12. Deals, history, shop profile, quote sheet
+
+- **What:** **Deals & History** keeps one thread per buyer (`deals` + `deal_turns`) with the conversation log; **Recent Quotes** shows the newest 8 quotes *of this device* and reloads one into the draft card; **My Shop** stores shop name, owner, city, UPI ID, GSTIN, GST %, price floor and the self-declared IDs; a formal printable **Quote Sheet / PDF** (`@media print`) carries the shop details, order total and ID badges.
+- **API:** `GET/POST /api/deals`, `GET /api/deals/{deal_id}`, `GET /api/history`, `GET/PUT /api/profile`.
+- **Tests:** `tests/test_api.py` (per-device isolation, migration), `tests/test_schemes.py` (IDs on the quote sheet).
+
+### F13. Orders and tamper-evident receipts (`app/receipt.py`)
+
+- **What:** `POST /api/orders` turns a *confirmed* draft into an order (400 if unconfirmed, unanswered basis or unconfirmed below-floor). `/order/{order_id}` is a server-rendered, print-friendly **proforma** with: terms, IST voice-confirmation stamp, one-way **device hash**, **terms SHA-256 fingerprint**, receipt ref and a WhatsApp link. `GET /api/orders/{order_id}/verify` recomputes the fingerprint and reports `match` / tamper.
+- **How:** `canonical_order_terms` → `compute_terms_fingerprint` (SHA-256 over canonical quantity, price, currency, lead time, total, product, delivery) → `compute_receipt_ref`. All rendered values are HTML-escaped. Orders created from simulated threads are stamped **SIMULATED**.
+- **Tests:** `tests/test_receipt.py`, `tests/test_api.py`, `tests/test_threads.py`.
+- **Limits:** a proforma record, **not** a contract, signature, or e-invoice.
+
+### F14. Sourcing: brief parsing and matching (tasks K1, K2, L1)
+
+See [section 2.4](#24-journey-c-sourcing-buyer-one-device). Modules: `app/brief.py` (`parse_brief`, `match_artisans`, deterministic `_rank_key`), `app/matchwhy.py` ("why first" and "why excluded" sentences in en/hi/mr/gu), `app/refdata.py` (loads `data/*.json`, also from `/app/reference_data` in Docker because the SQLite volume hides `/app/data`), data `data/sample_artisans.json`, `data/crafts.json`. Tests: `tests/test_sourcing_data.py` (16), `tests/test_brief.py` (50).
+Sample-data rules enforced by tests: six **fictional** artisans, **first name only**, `sample: true`, **no phone, address, photo or contact field anywhere**, round plausible prices, `self_declared_ids` only; every response carries the **SAMPLE DATA** label.
+
+### F15. Sourcing: threads, quotes and comparison (task K3, `app/threads.py`)
+
+See [section 2.4](#24-journey-c-sourcing-buyer-one-device) steps 4–7. `normalise_quote` converts every quote to **per piece and total** for comparison; `compute_tags` assigns **Cheapest/Fastest** only from real data; `simulated_reply_script` holds the scripted replies (each run through the real pipeline). Status machine in [section 5.3](#53-thread-lifecycle). Tests: `tests/test_threads.py` (38).
+
+### F16. Single-thread share link and QR (task L3, `app/share.py`, `static/qr.js`)
+
+See [section 2.5](#25-journey-d-a-live-artisan-on-another-phone-task-l3). The QR encoder (byte mode, error-correction level L, versions 1–40, Reed-Solomon, BCH format/version bits, all 8 masks scored) is hand-written (no dependency) and its golden matrices were decoded with an independent decoder. Tests: `tests/test_share.py` (44), `tests/test_qr.js`.
+**It is a bearer token**: anyone holding the link can read that one request and send one quote until it expires; there is no per-person invite and no revoke button (changing `SHARE_SECRET` kills all links).
+
+### F17. Scheme passport and My IDs (task K4, `data/schemes.json`)
+
+See [section 2.6](#26-journey-e-schemes-and-my-ids). The page builds from `GET /api/schemes` and writes **no HTML from the data** and **no eligibility logic**. Tests: `tests/test_schemes.py` (16): every scheme has an official `.gov.in` link and `last_checked`, hi/mr/hr/gu/en text, no promises, never "verified", every caution ends *Check eligibility with your local office*.
+**Open item:** `india.gov.in` and `handicrafts.gov.in` timed out from the build machine and the facts are not machine-verified; a person must open the five links before release.
+
+### F18. Offline-tolerant PWA
+
+- **What:** installable (manifest + `beforeinstallprompt`), mobile-first (`390×844` keyboard UX), three tabs, primary reviewed languages (hi, mr, hr, gu) plus a collapsible *More languages (beta)*, an online/offline badge fed by `/api/health`.
+- **How:** `static/sw.js` is network-first for pages and caches the shell only; **its cache name must be bumped whenever any static file changes** (currently `vyapar-voice-shell-v25`; asset URLs carry `?v=25`). Everything that reads or writes data needs the server.
+- **Tests:** `tests/test_pages.py`, `tests/test_release_docs.py` (no stale version quoted).
+
+### F19. Demo and judge tooling
+
+- **`/demo`**: two-sided split screen: an English buyer's WhatsApp-style chat ↔ the artisan's desk, linked by `postMessage` (origin and frame checked).
+- **`/noise-test`**: 20 prompts × (A) Browser mic, (B) Flow-app dictation, (C) Flow API (shows *not run – no key* when unconfigured) across quiet/medium/loud, with CSV export (`static/noise_prompts.json`, `docs/NOISE_TEST.md`).
+- **`/flow-test`**: Wispr Flow WebSocket debug console with runtime-tunable chunk size/timeouts and a redacted frame log.
+- **`DEMO_MODE=true`**: raises per-IP rate limits for back-to-back judge testing without disabling any gate.
+- **Docs:** `docs/DEMO_SCRIPT.md` (3-minute stage script plus a 60-second sourcing segment), `docs/BACKUP_PLAN.md` (offline Docker, hotspot, fallback matrix), `docs/FLOW_KEY_DAY_OF.md` (10-minute key switch-on kit).
+
+### F20. Evaluation harness (tasks A and L2)
+
+- **Dataset gate (`make eval`):** `dataset/eval_engine.py` runs `dataset/negotiation_gold.jsonl` (1,500 **synthetic**, template-generated rows, `dataset/gen_dataset.py`) through the engine and fails the build if **wrong-total** or **silent-guess** exceeds 2% (a third metric, *over-ask*, is reported). Currently 0.0000 / 0.0000 / 0.0000 on n=1500. **That shows the parser covers its own templates, not an error rate on real speech.**
+- **Held-out set (`make eval-heldout`):** `dataset/heldout.jsonl` is **empty on purpose**; the schema is `dataset/heldout.schema.json`. Rows **must be written by someone who did not tune the parser**, must not be copied from the synthetic set, and must never be used to tune it afterwards. Invalid rows stop the run with line numbers; with no rows it says *"no rows"*, a gate can never pass on zero rows, and **no held-out number should be quoted** until real rows exist.
+- **Hand-labelled cases (`make eval-cases`):** `evals/negotiation_cases.jsonl` via `evals/run_eval.py`, informational per-tag scores.
+- **Tests:** `tests/test_heldout.py` (13), `tests/test_price_basis.py` (gate).
+
+---
+
+## 4. API reference
+
+Conventions: all data routes are scoped by the `X-Device-Id` header (≤ 64 characters; missing → 400 where required; another device's ids → 404). Request bodies are JSON (Pydantic models in `app/main.py`). Errors are `{"detail": "..."}`. Rate limits are per client IP (proxy-safe) and return 429.
+
+| Method and path | Purpose | Notes |
+|---|---|---|
+| `GET /` | the artisan's trade desk (PWA shell) | |
+| `GET /sw.js` | service worker | served from root for scope |
+| `GET /demo` | split-screen buyer ↔ artisan demo | |
+| `GET /noise-test` | 20-prompt noise harness | |
+| `GET /flow-test` | Wispr Flow WebSocket debug console | |
+| `GET /sourcing` | buyer sourcing page | |
+| `GET /schemes` | scheme passport page | |
+| `GET /order/{order_id}` | server-rendered proforma order and receipt | 404 if unknown |
+| `GET /api/health` | `{status, engine_mode: rules\|llm, tts_available, version, demo_mode, flow:{configured, access_code_required}}` | the top-right badge reads this |
+| `GET /api/status` | `{openai_key_set, asr_key_set, supported_languages, engine_label}` | |
+| `POST /api/tts` | `{text, lang}` → `audio/mpeg` (edge-tts) | `tts` limit; 502 if unavailable |
+| `POST /api/transcribe` | `{audio_b64, mime_type, lang}` → text (optional Whisper) | 400 bad/short audio, 413 too large |
+| `POST /api/flow/token` | Wispr Flow client token (300 s) | `403` without valid `X-Flow-Code` when required; daily cap; `{available:false, reason}` when no key |
+| `GET /api/glossary` | trade terms and product keywords for Flow hints | |
+| `GET /api/profile` | shop profile + `declared_ids` | |
+| `PUT /api/profile` | shop name, owner, city, UPI, GSTIN, GST %, `price_floor`, `declared_ids` | unknown id → 400 |
+| `GET /api/floors` | the device's floor prices | |
+| `POST /api/floors` | `{product, amount, currency, lang}` set "never below X" (`product:"*"` = all) | |
+| `DELETE /api/floors` | remove one floor (`product`, `currency` query) | |
+| `POST /api/draft` | transcript → draft (`DraftResponse`) | `{transcript, lang, reply_lang, buyer_context, deal_id, careful_mode}`; empty → 400 |
+| `POST /api/edit` | voice edit of a previous draft | `{instruction, previous_draft, previous_entities, …}` |
+| `POST /api/resolve-choice` | answer a forced-choice card | `{entities, chosen_term, chosen_value, chosen_option, …}` |
+| `POST /api/reply` | re-render the buyer-language reply for existing entities | |
+| `POST /api/readback` | re-render the native read-back | |
+| `POST /api/translate-buyer` | summarise the buyer's message for the artisan | `{message, lang, deal_id}`; uses the deal's last confirmed quote for a bare "yes"; empty → 400 |
+| `POST /api/confirm` | mark a draft confirmed (with transcript, engine) | **409** if below the floor and not overridden |
+| `GET /api/deals` | list this device's deals | |
+| `POST /api/deals` | create a deal `{title}` | |
+| `GET /api/deals/{deal_id}` | one deal and its turns | 404 other device |
+| `GET /api/history` | `{"items":[…]}` newest 8 quotes, each reloadable | |
+| `POST /api/orders` | create an order from a confirmed draft | 400 unconfirmed / basis unanswered / below floor |
+| `GET /api/orders/{order_id}/verify` | recompute the receipt fingerprint | |
+| `POST /api/brief` | parse a buyer brief → entities, choices | `{text, lang}`; empty → 400 |
+| `GET /api/briefs/{brief_id}` | one brief (with `lang`) | 404 other device |
+| `POST /api/briefs/{brief_id}/resolve-choice` | `{chosen_option: unit\|total}` answer the budget question | |
+| `GET /api/match` | `?brief_id=` ranked sample artisans, reasons, why-first, excluded | while the budget basis is unanswered the budget is **not compared** with any price |
+| `POST /api/briefs/{brief_id}/send` | `{artisan_ids (1–6), live_artisan_id}` → one thread each | 409 until basis answered; one live max |
+| `GET /api/briefs/{brief_id}/threads` | statuses and quotes for the comparison view | polled ~2 s |
+| `GET /api/threads/{thread_id}` | one thread and its brief (the artisan's desk) | |
+| `POST /api/threads/{thread_id}/quote` | `{draft_id}` the live artisan's quote | 409 unless confirmed, priced, basis answered, ≥ floor, terms verify |
+| `POST /api/threads/{thread_id}/share` | create a share link `{url, expires_at, expires_in_seconds}` | `share` limit; live thread only |
+| `GET /api/shared/threads/{thread_id}` | share-token read of the brief summary | `X-Share-Token`; 403 invalid, 410 expired |
+| `POST /api/shared/threads/{thread_id}/quote` | share-token quote from the artisan's own device | draft must belong to the caller and post-date the link |
+| `POST /api/threads/{thread_id}/simulate` | a sample artisan's scripted reply | simulated threads only |
+| `POST /api/threads/{thread_id}/accept` | accept a quoted thread → order and receipt | 409 unless `quoted` |
+| `POST /api/threads/{thread_id}/decline` | decline a thread | |
+| `POST /api/threads/{thread_id}/question` | `{text}` the buyer's question for the live artisan | |
+| `POST /api/sourcing/reset` | clear this device's briefs and threads | orders/receipts stay |
+| `GET /api/schemes` | the static scheme passport | |
+
+Static assets are served under `/static/*` with `Cache-Control: no-cache`.
+
+**Rate-limit buckets** (per IP per 60 s, env-tunable; `DEMO_MODE` raises them): `tts` 120 (`/api/tts`), `llm` 100 (`/api/draft`, `/api/edit`, `/api/translate-buyer`, `/api/transcribe`, `/api/threads/{id}/simulate`), `flow_token` 20, `share` 30 (creating and using share links), `general` 240 (everything else).
+
+---
+
+## 5. Data model
+
+### 5.1 Tables (SQLite, created in `init_db`)
+
+| Table | Columns (abridged) | Holds |
+|---|---|---|
+| `drafts` | id, transcript, english_draft, hindi_readback, confirmed, mode, lang, entities (JSON), device_id, deal_id, qty_value, qty_unit, unit_price, currency, product_keyword, lead_time_days, confirmation_transcript, confirmation_engine, confirmed_at_utc/ist, created_at | every quote draft; `confirmed=1` once the artisan confirms |
+| `shop_profiles` | device_id, shop_name, owner_name, city, upi_id, gstin, gst_percent | My Shop |
+| `deals` | id, device_id, title, status, buyer_entities, latest_entities, latest_draft_id, total_inr | one per buyer negotiation |
+| `deal_turns` | id, deal_id, device_id, role, lang, primary_text, secondary_text, confirmed, draft_id | the conversation log |
+| `orders` | order_id (UUID), device_id, draft_id, deal_id, product, quantity, unit_price, currency, total_amount, lead_time, payment_details, confirmation_*, engine_used, device_id_hash, terms_fingerprint, receipt_ref, delivery_by | order confirmations |
+| `price_floors` | device_id, product, currency, amount, source | floor prices (`product="*"` = all) |
+| `declared_ids` | device_id, id_key, declared | My IDs (self-declared) |
+| `briefs` | id, device_id, text, lang, entities_json | sourcing briefs |
+| `threads` | id, brief_id, artisan_id, status, mode, quote_json, messages_json | one per (brief, sample artisan); `status` CHECK-constrained |
+| `app_secrets` | name, value | the persisted share-link signing secret when `SHARE_SECRET` is unset |
+
+Migrations are additive (`ALTER TABLE … ADD COLUMN` guarded by existing-column checks); there is no migration tool.
+
+### 5.2 The `entities` object
+
+Stored in `drafts.entities` and returned by `/api/draft`. Key fields (only additive changes are made; existing keys are never renamed):
+
+| Field(s) | Meaning |
+|---|---|
+| `product`, `specs` | what is being sold, details |
+| `quantity` | amount and unit as text (the numeric `qty_value` / `qty_unit` are columns of `drafts`) |
+| `price`, `currency_symbol`, `currency_spoken` | price text and currency (INR/USD) |
+| `price_scope` (`unit`\|`total`), `price_basis`, `price_basis_cue`, `needs_price_basis`, `price_basis_confirmed` | the per-piece-or-total state (F6) |
+| `timeline`, `timeline_hindi` | lead time as said |
+| `deadline_iso`, `deadline_label`, `deadline_kind`, `deadline_key`, `deadline_confirm`, `deadline_note`, `deadline_source`, `urgent` | the delivery deadline (F8) |
+| `buyer_need`, `delivery_check` | the buyer's own deadline and the fits / late-by-N verdict |
+| `floor_check`, `floor_confirmed_price` | the floor guard's result and override (F7) |
+| `stance`, `polite`, `is_moq` | statement / counter / accept wording; tone |
+| `buyer_lang`, `buyer_lang_code` | the buyer's detected language |
+| `buyer_accepted`, `terms_from_last_quote` | the buyer said yes; the terms came from the last confirmed quote (F11) |
+| `total_price`, `formatted_total` | the app-computed order total (also returned as `order_total`, with GST when the profile has it) |
+
+### 5.3 Thread lifecycle
+
+`sent → replied → quoted → accepted | declined` (CHECK-constrained in SQLite; `THREAD_STATUSES` in `app/threads.py`). `mode` is `live` (a human answers, at most one per brief) or `simulated`. A quote may only be posted when the thread is not already accepted/declined; `accept` requires `quoted`.
+
+### 5.4 Reference data (`data/`)
+
+| File | Content |
+|---|---|
+| `data/sample_artisans.json` | six fictional artisans (id `sample-01…06`: Meera, Rukmini, Anju, Pushpa, Savitri, Lalita), craft, styles, price ranges (INR), monthly capacity, usual lead days, self-declared IDs, a `simulation` block that scripts their reply |
+| `data/crafts.json` | craft/style/size/use-case keywords in en/hi/mr/gu (needs native review) |
+| `data/schemes.json` | the scheme passport: five schemes, tips, `_meta` (last_checked, languages, `not_official`, `check_eligibility`, `link_check`, `verification_notes`) |
+
+---
+
+## 6. Trust, safety and privacy model
+
+**Isolation.** No accounts. `X-Device-Id` is a client-generated random id. Every query that touches user data includes it; cross-device access returns 404 (tested on every route). `POST /api/confirm` for another device's draft returns `{"confirmed": true}` but changes nothing (known, documented).
+
+**Sample data.** No real person's name, phone number, address or photo exists in the repository's data; a test scans the file for contact fields. "Never claim government verification" is a test (`tests/test_schemes.py`): no "verified" wording near schemes or IDs.
+
+**Server-enforced gates (not just UI):**
+
+| Gate | Enforced at |
+|---|---|
+| unconfirmed draft cannot become an order | `POST /api/orders` → 400 |
+| unanswered per-piece-or-total | `POST /api/orders` → 400; `POST /api/threads/{id}/quote` → 409; `POST /api/briefs/{id}/send` → 409 |
+| below-floor price not overridden | `POST /api/confirm` → 409; `POST /api/orders` → 400; thread quote → 409 |
+| quote whose terms do not verify | `POST /api/threads/{id}/quote` → 409 |
+| quote from someone else's draft | thread quote and shared quote → 404/409 |
+| status changes | SQLite CHECK on `threads.status` |
+
+**Share token.** HMAC-SHA256, 128-bit tag, version byte, thread id, issued-at and expiry; canonical encoding enforced (a re-encoded or malleable token is rejected); 2 h TTL; scoped to one thread and two actions; sent as a header, never in a response body; constant-time compare; used as an `X-Share-Token` request header (the link returned by `POST /api/threads/{thread_id}/share` contains it by design, and the page removes it from the address bar on load); the signing secret is `SHARE_SECRET`, else a random secret persisted in `app_secrets`. It is a **bearer** credential (see limitations).
+
+**Receipts.** SHA-256 over canonical terms (tamper-evident, not a signature); the device id is stored only as a one-way hash on the order page.
+
+**Rendering.** All server-rendered HTML escapes values; the sourcing and schemes pages build the DOM with text nodes (tests inject hostile strings); `postMessage` checks origin and frame; the Flow client redacts the org key in logs.
+
+**Secrets.** None in git (`.env` is ignored; `.env.example` has empty keys). The Wispr Flow org key never reaches the browser, only a 300 s client token; `FLOW_ACCESS_CODE` is compared in constant time.
+
+**Rate limiting.** In-memory per process (single node), proxy-aware client IP.
+
+**No outbound calls without keys.** With no keys the app makes no network call except `edge-tts` for voices (and the browser's own speech service).
+
+---
+
+## 7. Configuration
+
+Nothing is required. All variables are optional:
+
+| Variable | Default | Effect |
+|---|---|---|
+| `PORT` | `8000` | listen port of the Docker image (Render sets it); not read by the Python code |
+| `DB_PATH` | `/app/data/vyapar_voice.db` | SQLite file (the Docker volume is `/app/data`) |
+| `VYAPAR_REFERENCE_DIR` | repo `data/`, then `reference_data/` (the Docker image's copy) | where the reference JSON is read from |
+| `VYAPAR_TODAY` | today (IST) | pin "today" as `YYYY-MM-DD` when rehearsing deadline demos |
+| `DEMO_MODE` | off | `true` raises rate limits for judge testing; no gate is disabled |
+| `PUBLIC_BASE_URL` | request host | host inside share links (e.g. `https://vyapar-voice.onrender.com`) |
+| `SHARE_SECRET` | random, persisted | signs share links; change it to revoke every link |
+| `WISPR_FLOW_API_KEY` | unset | enables `POST /api/flow/token` and live streaming (`fl-…`) |
+| `WISPR_FLOW_BASE` | Wispr default | override the Flow API base URL |
+| `FLOW_ACCESS_CODE` | unset | if set, `X-Flow-Code` is required (constant-time compare) |
+| `FLOW_TOKEN_DAILY_CAP` | `200` | tokens per UTC day |
+| `OPENAI_API_KEY` / `LLM_API_KEY` | unset | optional LLM enrichment (engine badge reads *llm*); falls back to rules on any error |
+| `OPENAI_BASE_URL`, `OPENAI_MODEL` | provider default, `gpt-4o-mini` | LLM endpoint and model |
+| `ASR_API_KEY`, `ASR_MODEL` | unset, `whisper-1` | optional server-side transcription |
+| `RATE_LIMIT_TTS` / `_LLM` / `_FLOW_TOKEN` / `_GENERAL` / `_SHARE` | 120 / 100 / 20 / 240 / 30 per minute | per-IP limits |
+
+Run: `docker compose up --build` (port 8000) · `make demo` (= `DEMO_MODE=true docker compose up --build`) · locally `pip install -r requirements.txt && DB_PATH=./dev.db uvicorn app.main:app --port 8000` (the default `DB_PATH` is the Docker volume path).
+
+---
+
+## 8. Languages and voices
+
+| Code | Language | Status | Neural voice |
+|---|---|---|---|
+| `hi` | Hindi | primary | `hi-IN-SwaraNeural` |
+| `mr` | Marathi | primary | `mr-IN-AarohiNeural` |
+| `hr` | Haryanvi-aware Hindi | primary (Hindi recognition + voice, Haryanvi flavour in templates; **not** a separate model) | `hi-IN-SwaraNeural` |
+| `gu` | Gujarati | primary, pending native review | `gu-IN-DhwaniNeural` |
+| `ta` `te` `bn` `kn` `ml` | Tamil, Telugu, Bengali, Kannada, Malayalam | **beta** ("templates pending native review" label) | `ta-IN-PallaviNeural`, `te-IN-ShrutiNeural`, `bn-IN-TanishaaNeural`, `kn-IN-SapnaNeural`, `ml-IN-SobhanaNeural` |
+| `en` | English (quote text and the buyer's side) | n/a | `en-IN-NeerjaNeural` |
+
+Buyer-side understanding: English, Hinglish (Roman Hindi), Hindi, Marathi, Gujarati. Maithili is **not** supported. Currency: INR and USD only. Every user-facing string added after the original Hindi/Marathi/Haryanvi templates is listed in `CHANGES.md` → *New Native-Script Strings: Needs Native Review*.
+
+---
+
+## 9. Front end
+
+| File | Role |
+|---|---|
+| `static/index.html` + `static/app.js` + `static/styles.css` | the trade desk: Negotiate (buyer panel, voice input, draft card, verification table, forced-choice cards, floor/price/deadline banners, WhatsApp/Copy/Quote Sheet), Deals & History, My Shop (profile, floor, My IDs), language pills, Careful-mode toggle, Start Call |
+| `static/call_flow.js` | hands-free call state machine (pure, Node-tested) |
+| `static/flow_asr.js` | Wispr Flow WebSocket client (pure, Node-tested against a fake server) |
+| `static/sourcing.html` + `sourcing.js` + `sourcing.css` | brief, forced choice, ranked table, threads and comparison, live artisan desk, share link and QR |
+| `static/qr.js` | dependency-free QR encoder (Node-tested) |
+| `static/schemes.html` + `schemes.js` | scheme passport page |
+| `static/demo.html` | split-screen demo (`postMessage`) |
+| `static/noise-test.html` + `noise_prompts.json` | noise benchmark |
+| `static/flow-test.html` | Flow debug console |
+| `static/manifest.json`, `static/sw.js` | PWA install and offline shell (cache `vyapar-voice-shell-v25`) |
+
+No framework, no bundler, no build step. Pure logic is kept in small files that run in both the browser and Node so it can be unit-tested.
+
+---
+
+## 10. Code map
+
+| Module | Responsibility |
+|---|---|
+| `app/main.py` | FastAPI app, all routes, request models, SQLite schema/migrations, rate limiting, device scoping, HTML for `/order/{id}` |
+| `app/engine.py` | the zero-key parser, quote wording, order totals, voice edits, buyer reader, optional LLM path |
+| `app/languages.py` | 9 language packs, native-digit tables, voice map, `DEFAULT_LANG` |
+| `app/verify.py` | 3-way term extraction and comparison |
+| `app/confusables.py` (+ `confusables_data.json`) | 13/30…19/90 twin detection and forced-choice builders |
+| `app/basis.py` | per-piece vs total cue lexicon, rate-of-one phrases, derived-sentence stripping |
+| `app/floor.py` | floor commands, per-product floor rules, spoken pack in 9 languages |
+| `app/deadlines.py` | delivery-date parsing (9 scripts), feasibility, buyer need, spoken sentences |
+| `app/pricing.py` | per-device price sanity check |
+| `app/receipt.py` | canonical terms, SHA-256 fingerprint, device hash, IST stamp |
+| `app/buyer_intents.py` | multilingual buyer-intent lexicon and `detect_buyer_intents` |
+| `app/buyer_accept.py` | "buyer said yes" packs, `usable_last_quote` |
+| `app/reply.py` | the reply the **buyer** receives, in the buyer's language (en/hi/mr/gu) plus the English copy, composed from the same structured facts as the draft and read-back so the numbers cannot drift; "Same as buyer" resolves from the buyer's language, Roman-script buyers get English |
+| `app/brief.py` | brief parsing, budget basis, artisan matching, reasons |
+| `app/matchwhy.py` | "why first" / "why excluded" sentences |
+| `app/threads.py` | thread states, quote normalisation, tags, scripted replies |
+| `app/share.py` | HMAC share tokens |
+| `app/refdata.py` | reference-data loader |
+| `app/flow.py` | Wispr Flow token broker and glossary |
+
+Other top-level: `Dockerfile` (Python 3.11; `COPY data ./reference_data`), `docker-compose.yml` (one service, volume `vyapar_data`), `Makefile`, `.github/workflows/ci.yml` (runs exactly `make test`), `requirements.txt` (fastapi, uvicorn, httpx, pydantic, edge-tts), `dataset/`, `evals/`, `docs/`, `tests/`.
+
+---
+
+## 11. Testing, evaluation and evidence
+
+### 11.1 How to run
+
+```bash
+make test             # = Python unittest + 3 Node suites + dataset gate + held-out report (what CI runs)
+make eval             # dataset gate alone
+make eval-heldout     # held-out set ("no rows" while empty)
+make eval-cases       # hand-labelled cases (informational)
+```
+
+### 11.2 What is automated
+
+**483 automated tests** across 22 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
+
+| Area | Test files |
+|---|---|
+| parser, numbers, glossary | `tests/test_engine.py`, `tests/test_indic_numbers.py`, `tests/test_verify.py` |
+| forced choices | `tests/test_confusables.py`, `tests/test_price_basis.py`, `tests/test_floor.py` |
+| dates and deadlines | `tests/test_deadlines.py`, `tests/test_buyer_deadline.py` |
+| buyer reader and acceptance | `tests/test_buyer_language.py`, `tests/test_acceptance.py` |
+| receipts, price check | `tests/test_receipt.py`, `tests/test_pricing.py` |
+| API, pages, Flow | `tests/test_api.py`, `tests/test_pages.py`, `tests/test_flow.py`, `tests/test_flow_asr.js`, `tests/test_call_flow.js` |
+| sourcing | `tests/test_sourcing_data.py`, `tests/test_brief.py`, `tests/test_threads.py` |
+| share link, QR | `tests/test_share.py`, `tests/test_qr.js` |
+| schemes, IDs | `tests/test_schemes.py` |
+| evaluation scaffold | `tests/test_heldout.py` |
+| documentation honesty | `tests/test_release_docs.py` |
+
+### 11.3 What was only checked by hand (not in CI)
+
+Done with a real headless Chrome (CDP) during development, **not** automated: the Floor Guard card and spoken warning; the sourcing flow (brief → question → ranked table → three threads → accept); the schemes page and My IDs on the quote sheet; the share link opened in a **second browser profile** (the QR rendered on the page was decoded with OpenCV); the "buyer says yes" flow through the API. **Not done:** two physical phones, a real Wispr Flow key, a real OpenAI key, native-speaker review, noisy-room accuracy, opening the five scheme links.
+
+### 11.4 Evidence of the gate
+
+`make eval` → `OVERALL wrong_total=0.0000 silent_guess=0.0000 over_ask=0.0000 (n=1500, split=all)` and `GATE PASSED`. Reminder: synthetic data; see F20.
+
+---
+
+## 12. Limitations
+
+The authoritative list is [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md). The ones a reviewer most needs:
+
+- Evaluation data is **synthetic**; the held-out set is empty; no real-speech error rate exists.
+- Marathi/Gujarati/Haryanvi/beta-language wording written after the original templates is **unreviewed by native speakers**.
+- Flow streaming only tested against a fake server; OpenAI path untested with a real key.
+- Sourcing artisans are **fictional**; two of three replies in the demo are **simulated**.
+- **No payments, no accounts**; receipts are proforma records, not contracts.
+- A share link is a **bearer token** (2 h, one thread, two actions), tested in two browser profiles rather than two phones; our QR encoder is checked against one independent decoder, not every phone camera.
+- IDs are **self-declared**; scheme facts are not machine-verified and two official links were unreachable from the build machine.
+- Acceptance detection is **phrase-based and deliberately cautious**; the terms of a bare "yes" come only from the last confirmed quote on that deal and device.
+- INR/USD only; Maithili not supported; single-node SQLite; rate limiting is in-process.
+
+---
+
+## 13. History: task letters and commits
+
+Newest last. `CHANGES.md` has the full entry for each.
+
+| Task | What | Commit |
+|---|---|---|
+| Phases 1–6 | 3-way verification, price sanity, `/demo` + order page, Flow-app input, `/noise-test`, health/demo mode | `a4575b8` … `e5d8a06` |
+| F1–F5 | Wispr Flow token broker, streaming client, noise A/B, `/flow-test` | `bf66fee` … `578c524` |
+| G1–G8 | Flow-app hero mode, phone UX, token cap and guard, statement/counter/MOQ wording, language tiers, demo kit | `b4896dd` … `397b189` |
+| H1–H3 | confusable-number choice, hands-free Call Mode, receipts | `36eaf97` … `96970fa` |
+| I1–I5 | delivery deadlines, buyer deadline, Marathi/Gujarati numbers, confirm/edit fixes | `4543bcd` |
+| A | dataset gate | `3d1938e` |
+| B | price basis ("per piece or total?") | `fa24a20` |
+| C | buyer language first-class | `7b9ff7a` |
+| E | CI runs exactly `make test` | `ef7e080` |
+| D | floor price guard | `7375095` |
+| K1 / K2 / K3 | sourcing data / brief + matching / threads + comparison | `4ed4191` / `bc5bdc9` / `8feefba` |
+| K4 | scheme passport and self-declared IDs | `2123fa4` |
+| K5 | release prep; tag `finale-rc1` | `3a7ad68` |
+| L1 / L2 / L3 | match tie-breakers and "why first" / held-out scaffold / share link + QR | `5b976b9` / `17f36ad` / `6c33078` |
+| M1 | a buyer who says yes without the terms | `9bfc0be` |
+
+`main` is untouched at `563d225` until the branch is reviewed and merged by a human; do not push to `main`.
+
+---
+
+## 14. Glossary
+
+| Term | Meaning |
+|---|---|
+| **Kodi** | a score: 20 pieces (`2 kodi` = 40) |
+| **Darjan** | a dozen (12) |
+| **Peti, gaj, thaan** | a box/case, a yard-length, a bolt of cloth |
+| **Zari**, **tana bana** | metallic thread; warp and weft |
+| **MOQ** | minimum order quantity |
+| **Haan, theek hai / manzoor hai** | "yes, it's fine / accepted": spoken confirmation |
+| **X se kam nahi** | "not below X": a floor price |
+| **Hinglish** | Hindi in Roman script |
+| **Entities** | the structured quote object (section 5.2) |
+| **Forced choice / confirm card** | a question the artisan must answer before sending (twin number, price basis, floor) |
+| **Verification gate** | the 3-way check plus confirm that unlocks sending |
+| **Read-back** | the quote spoken to the artisan in their language |
+| **Zero-key** | running with no API keys at all |
+| **Live vs simulated artisan** | a human answers vs a scripted sample answers |
+| **Share link** | single-thread, 2-hour bearer token that lets a live artisan answer from another device |
+| **Device id** | random per-browser id in `X-Device-Id`; the only "identity" |
+| **ODOP / GI / GeM / PM Vishwakarma / Artisan Card / Udyam** | government schemes and registrations referenced in the scheme passport and My IDs (never verified here) |
+| **Proforma** | a preliminary order document, not a contract or tax invoice |
+
+---
+
+## 15. Reviewer checklist: verify the product in ten minutes
+
+```bash
+git clone <repo> && cd vyapar-voice && git checkout feat/wispr-flow-engine
+python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
+make test                                        # everything CI runs; expect every test OK (count in README) + GATE PASSED
+DB_PATH=./dev.db uvicorn app.main:app --port 8000   # then open http://localhost:8000
+```
+
+| # | Check | Expected |
+|---|---|---|
+| 1 | `curl localhost:8000/api/health` | `status: ok`, `engine_mode: "rules"` (no keys needed) |
+| 2 | Tap **Silk Weave Quote** on `/` | English quote, **MOQ 50 · ₹800 · 2 weeks** highlighted, Hindi read-back, 3-way table, WhatsApp locked until Confirm |
+| 3 | Type `3 साड़ी 40000 रुपये` | a 💰 "per piece or total?" card; Confirm locked even after "haan theek hai" |
+| 4 | Tap **Floor Guard (₹1500 min)** | floor saved, then a red spoken warning at ₹1200; Confirm locked until answered |
+| 5 | In panel 1 paste `Ok sure, I will buy it` and tap Listen | summarised as **agreement** (not an inquiry); after a confirmed quote the terms are restated, never invented |
+| 6 | `/sourcing` → **Hindi brief** → answer *total* | ranked **Rukmini, Meera, Anju** with reasons and a **SAMPLE DATA** label; Pushpa and the Sikki artisans under *Not a fit* |
+| 7 | Send brief to three, one live | two **SIMULATED** replies appear; **Accept** one → order page says **SIMULATED**, not "voice-confirmed" |
+| 8 | Live artisan card → **Share link for another device** | link, expiry, QR; change one character of the link → "not valid" |
+| 9 | `/schemes` | five cards, **NOT OFFICIAL** banner, each ending *Check eligibility with your local office.* |
+| 10 | `make eval-heldout` | `no rows … nothing to evaluate` (and no held-out number is quoted anywhere) |
+
+If any of 2–9 differs, the behaviour above is specified by the tests named in section 3; check `docs/KNOWN_LIMITATIONS.md` before calling it a bug.

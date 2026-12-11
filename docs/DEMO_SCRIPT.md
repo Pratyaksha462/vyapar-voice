@@ -40,7 +40,7 @@ Target total time: **3:00 minutes** (leaves room for 1 quick Q&A follow-up). Ope
 
 ## `2:45–3:00` — Honest Flow Architecture & Close
 - **Say:**
-  > "Because hackathon teams don't ship enterprise Wispr keys by default, our hero flow uses the free **Wispr Flow app** today with zero external keys required — on both laptop and phone — while our optional backend `/api/flow/token` broker + `client_ws` 16 kHz WAV streamer (`/flow-test`) is tested offline and ready to switch on in 10 minutes with one `WISPR_FLOW_API_KEY` environment variable."
+  > "Wispr's streaming API is invite-only and we don't have access yet, so today our voice input is the free **Wispr Flow app** with zero keys, on laptop and phone, and everything after it (the parser, the three-way check, the read-back) is ours. We have already written the API client to Wispr's published protocol and tested it against a fake server only. If Wispr grants access, we switch it on with one environment variable and measure it live in `/noise-test`."
 
 ---
 

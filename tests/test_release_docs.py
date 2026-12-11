@@ -38,6 +38,7 @@ class TestReleaseDocs(unittest.TestCase):
         for phrase in required:
             self.assertIn(phrase, low, phrase)
         self.assertNotRegex(low.replace("never calls them verified", "").replace("never says it", ""), r"\bwe verify\b")
+        self.assertIn("exclusive access", low)
         self.assertIn("2026-12-11", LIMITS)
         self.assertIn("finale-rc1", LIMITS)
 
@@ -58,7 +59,7 @@ class TestReleaseDocs(unittest.TestCase):
         for marker in ("**D / J2 (Floor price guard", "**K1 (Sourcing data", "**K2 (Brief parsing and matching", "**K3 (Threads and quote comparison",
                        "**K4 (Scheme passport", "**K5 (Release prep)", "**L1 (Matching quality",
                        "**L2 (Held-out eval scaffold", "**L3 (Single-thread share link",
-                       "**M1 (A buyer says yes", "**M2 (Documentation"):
+                       "**M1 (A buyer says yes", "**M2 (Documentation", "**M3 (Wispr Flow API reframed"):
             self.assertIn(marker, CHANGES, marker)
         review = CHANGES[CHANGES.index("## New Native-Script Strings"):]
         for item in ("Floor Price Guard Prompts", "Craft keyword lists", "Sourcing page UI strings", "Per-piece buyer-budget phrases", "Scheme passport",
@@ -146,6 +147,32 @@ class TestFeaturesGuide(unittest.TestCase):
                         "## 11. Testing, evaluation and evidence", "## 15. Reviewer checklist"):
             self.assertIn(heading, FEATURES, heading)
         self.assertNotRegex(low.replace("never calls them verified", ""), r"\bwe verify\b")
+
+
+class TestWisprFlowIsDescribedHonestly(unittest.TestCase):
+    """The Flow API needs Wispr's approval and we have no key: the docs must say it is planned, not working."""
+
+    def test_the_api_is_a_roadmap_item_in_every_document_that_mentions_it(self):
+        flow_doc = (ROOT / "docs" / "WISPR_FLOW.md").read_text(encoding="utf-8")
+        day_of = (ROOT / "docs" / "FLOW_KEY_DAY_OF.md").read_text(encoding="utf-8")
+        for name, text in (("WISPR_FLOW.md", flow_doc), ("FLOW_KEY_DAY_OF.md", day_of)):
+            self.assertIn("exclusive access", text, name)
+            self.assertIn("NOT enabled" if name == "WISPR_FLOW.md" else "not enabled", text, name)
+        self.assertIn("## 🗺️ Roadmap", README)
+        self.assertIn("not enabled", README.lower())
+        self.assertIn("### Planned (not built, or built but not enabled)", FEATURES)
+        self.assertIn("exclusive access", LIMITS.lower())
+        self.assertNotIn("ready to switch on in 10 minutes", DEMO)
+
+    def test_the_token_lifetime_in_the_docs_is_the_real_one(self):
+        from app.flow import TOKEN_DURATION_SECS
+        flow_doc = (ROOT / "docs" / "WISPR_FLOW.md").read_text(encoding="utf-8")
+        self.assertIn(f"{TOKEN_DURATION_SECS}-second client JWT", flow_doc)
+        self.assertIn(f"duration_secs: {TOKEN_DURATION_SECS}", flow_doc)
+        self.assertNotRegex(flow_doc, r"(?<!\d)600(?!\d)")  # the old, wrong lifetime (16000 is fine)
+        self.assertNotIn("primary speech engine", flow_doc)
+        self.assertIn(f"`{TOKEN_DURATION_SECS}s`", README)
+        self.assertIn(f"{TOKEN_DURATION_SECS} s client token", FEATURES)
 
 
 if __name__ == "__main__":

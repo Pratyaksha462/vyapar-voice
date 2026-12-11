@@ -1,6 +1,8 @@
 # Wispr Flow Streaming ASR Integration (`docs/WISPR_FLOW.md`)
 
-Vyapar-Voice uses the official **Wispr Flow WebSocket API** (`client_ws` with short-lived client-side JWT tokens) as its **primary speech engine**, with automatic silent fallback to the browser Web Speech API (zero-key mode) and a separate **Wispr Flow Desktop App** dictation textbox mode.
+> **Status: planned, NOT enabled.** The Wispr Flow streaming API is "only available by exclusive access": an organization must be approved by the Flow team before it can create an API key (see the [Quickstart](https://api-docs.wisprflow.ai/quickstart); contact enterprise@wisprflow.ai). Vyapar-Voice does not have a key yet. Everything below is the **client we built to Wispr's published protocol**, tested only against a fake WebSocket and a mocked token endpoint, and **inert** until `WISPR_FLOW_API_KEY` is set. Today the product's real Wispr Flow use is the free **Wispr Flow app** dictating into the text box (no API involved).
+
+When enabled, the integration is `client_ws` with short-lived client-side JWT tokens, with automatic silent fallback to the browser Web Speech API (zero-key mode) next to the separate **Wispr Flow app** dictation textbox mode.
 
 ## Architecture
 
@@ -12,7 +14,7 @@ sequenceDiagram
 
     B->>S: POST /api/flow/token (X-Device-Id)
     S->>W: POST /generate_access_token (Bearer WISPR_FLOW_API_KEY)
-    W-->>S: { access_token (JWT), expires_in: 600 }
+    W-->>S: { access_token (JWT), expires_in: 300 }
     S-->>B: { available: true, access_token, ws_url }
 
     B->>W: WSS /client_ws?client_key=Bearer%20<JWT>
@@ -29,7 +31,7 @@ sequenceDiagram
 ## Protocol, Audio Format & Context Details
 
 - **Token Broker (`app/flow.py`)**:
-  - `POST /api/flow/token` exchanges `WISPR_FLOW_API_KEY` (`fl-...`) for a 600-second client JWT (`duration_secs: 600`, `metadata: {"app": "vyapar-voice"}`) with a 3-second timeout and `20/min` per-IP rate limiting.
+  - `POST /api/flow/token` exchanges `WISPR_FLOW_API_KEY` (`fl-...`) for a 300-second client JWT (`duration_secs: 300`, plus a random `client_id`, `metadata: {"app": "vyapar-voice"}`) with a 3-second timeout and `20/min` per-IP rate limiting.
   - The org key never leaves the backend and is never echoed in responses, logs, errors, or static files. If no key is configured, it returns `200 {"available": false}`; on upstream error/timeout it returns `200 {"available": false, "reason": "flow_unavailable"}`.
 - **Audio Format (`static/flow_asr.js`)**:
   - Captures microphone audio via `getUserMedia`, resamples to **16 kHz mono**, converts to **16-bit signed PCM (`int16`)**, wraps each **0.5-second (`8000`-sample)** slice with a 44-byte RIFF/WAVE header, computes matching RMS `volumes`, and base64-encodes each packet (`audio_encoding: "wav"`, `byte_encoding: "base64"`).
@@ -49,6 +51,14 @@ sequenceDiagram
 | `RATE_LIMIT_FLOW_TOKEN` | `20` | Max `/api/flow/token` requests per IP per 60 seconds. |
 
 On **Render**, set `WISPR_FLOW_API_KEY` in **Environment → Environment Variables** (`Secret` / hidden value) and redeploy. `/api/health` exposes `flow.configured: true|false` (never the key).
+
+## What to expect and check on the first real run
+
+These come from Wispr's own docs and have **not** been observed with a real key:
+
+- Partial transcripts arrive "roughly every 30 seconds", so for a short utterance you get the final text after you stop and commit, not word-by-word live text like the Chrome mic.
+- Wispr recommends equal-duration chunks, "ideally 1-second"; we send 0.5 s by default. If anything chokes, try `?flow_chunk=16000` (1.0 s) on `/flow-test`.
+- Measure it against the Browser mic in `/noise-test` before claiming anything about accuracy.
 
 ## Fallback & Privacy Notes
 

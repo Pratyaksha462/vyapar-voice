@@ -35,7 +35,7 @@
 
 **The one idea everything serves: never guess, always confirm.** A misquote (wrong price, quantity, lead time, or "₹40,000 per piece" when the artisan meant "₹40,000 in total") is the costly error. So wherever the app is unsure it **asks**, in the artisan's language, with a forced-choice card, and it **locks sending** until the answer is given.
 
-**Shape of the system:** FastAPI backend, SQLite, a vanilla-JS installable PWA (no front-end framework, no build step). It boots and works **with zero API keys** (a rule-based engine in `app/engine.py`); OpenAI, Whisper and the Wispr Flow streaming API are optional upgrades that fall back silently.
+**Shape of the system:** FastAPI backend, SQLite, a vanilla-JS installable PWA (no front-end framework, no build step). It boots and works **with zero API keys** (a rule-based engine in `app/engine.py`); OpenAI and Whisper are optional upgrades that fall back silently, and the Wispr Flow streaming API is built but **not enabled** (Wispr grants access by approval only; see section 12).
 
 **The four loops, in order of importance:**
 
@@ -96,7 +96,7 @@ An artisan (a Banarasi silk weaver, a Madhubani painter, a brass-lamp maker) neg
 | The live artisan's quote (this device or via share link) | **Real**, voice- or text-confirmed by a human | **LIVE**; receipt says *voice-confirmed by the artisan* |
 | Artisan Card / PM Vishwakarma / GI / Udyam ticks | **Self-declared** claims | always rendered "(self-declared)", never "verified" |
 | Scheme passport | **Static, sourced, non-authoritative** | **NOT OFFICIAL** banner, *last checked* date, "Check eligibility with your local office." |
-| Wispr Flow streaming API | Implemented, tested **only against a fake WebSocket / mocked HTTP** | needs `WISPR_FLOW_API_KEY`; off by default |
+| Wispr Flow streaming API | Client built to Wispr's published protocol, tested **only against a fake WebSocket / mocked HTTP**; **not enabled** (planned, awaiting Wispr's approval) | needs `WISPR_FLOW_API_KEY`; off by default |
 | OpenAI LLM / Whisper path | Implemented, **never run with a real key** in tests | needs `OPENAI_API_KEY` |
 | Native-language wording beyond the original Hindi/Marathi/Haryanvi read-backs | **First drafts**, pending native review | listed in `CHANGES.md` → "Needs native review" |
 | Accuracy on real noisy speech | **Not measured** | `/noise-test` is a harness, not a result |
@@ -119,7 +119,7 @@ flowchart LR
     subgraph Voice["Speech in / out"]
       WF["Wispr Flow app dictation"]
       WS["Chrome Web Speech"]
-      FL["Flow API (client_ws, optional)"]
+      FL["Flow API (planned, not enabled)"]
       TTS["edge-tts neural voices"]
     end
     subgraph API["FastAPI (app/main.py)"]
@@ -226,12 +226,12 @@ Each entry: **What** the user sees · **How** it works · **Code** · **Tests** 
 - **What:** four ways to get a transcript, plus no-mic quick tests.
   1. **Speak with Wispr Flow (app)** (hero default): the free Wispr Flow desktop/phone app dictates into the auto-focused text box. **No API key.** See `docs/PHONE_FLOW.md`.
   2. **Live Mic** (`Auto | Wispr Flow | Browser`): Chrome Web Speech (`hi-IN`, `mr-IN`, `gu-IN`, …) with interim text, auto-submit after a 3.5 s pause or on tap.
-  3. **Wispr Flow API streaming** (optional): `POST /api/flow/token` issues a 300 s client token; `static/flow_asr.js` opens `client_ws`; any failure falls back silently to Browser. Needs `WISPR_FLOW_API_KEY`.
+  3. **Wispr Flow API streaming** (**planned, not enabled**: Wispr grants API access by approval only and we have no key): `POST /api/flow/token` would issue a 300 s client token; `static/flow_asr.js` opens `client_ws`; any failure falls back silently to Browser. Inert until `WISPR_FLOW_API_KEY` is set.
   4. **Recorded audio → `POST /api/transcribe`** (optional Whisper via `ASR_API_KEY`/`OPENAI_API_KEY`).
   5. **Hands-free Call Mode** (`static/call_flow.js`): a pure state machine (`IDLE → SPEAKING_BUYER → LISTENING_REPLY → SPEAKING_READBACK → LISTENING_CHOICE → ASKING_SEND → LISTENING_SEND → SENDING → ENDED`), half-duplex (never listens while speaking), 8 s silence re-prompts, spoken stop words, forced choices spoken and answered by voice.
 - **Code:** `static/app.js`, `static/flow_asr.js`, `static/call_flow.js`, `app/flow.py` (token broker: daily cap, access code, redaction), `app/main.py`.
 - **Tests:** `tests/test_flow.py` (mocked `httpx` broker, cap/rollover, `403` guard), `tests/test_flow_asr.js` (fake WebSocket), `tests/test_call_flow.js`, `tests/test_pages.py`.
-- **Limits:** recognition accuracy depends on the browser/Flow; not measured on real noisy audio; the Flow API was only tested against a fake server.
+- **Limits:** recognition accuracy depends on the browser/Flow; not measured on real noisy audio; the Flow API is not enabled and was only tested against a fake server.
 
 ### F2. The zero-key engine (`app/engine.py`)
 
@@ -514,7 +514,7 @@ Nothing is required. All variables are optional:
 | `DEMO_MODE` | off | `true` raises rate limits for judge testing; no gate is disabled |
 | `PUBLIC_BASE_URL` | request host | host inside share links (e.g. `https://vyapar-voice.onrender.com`) |
 | `SHARE_SECRET` | random, persisted | signs share links; change it to revoke every link |
-| `WISPR_FLOW_API_KEY` | unset | enables `POST /api/flow/token` and live streaming (`fl-…`) |
+| `WISPR_FLOW_API_KEY` | unset | **planned**: enables `POST /api/flow/token` and live streaming (`fl-…`) once Wispr grants access; inert while unset |
 | `WISPR_FLOW_BASE` | Wispr default | override the Flow API base URL |
 | `FLOW_ACCESS_CODE` | unset | if set, `X-Flow-Code` is required (constant-time compare) |
 | `FLOW_TOKEN_DAILY_CAP` | `200` | tokens per UTC day |
@@ -602,7 +602,7 @@ make eval-cases       # hand-labelled cases (informational)
 
 ### 11.2 What is automated
 
-**483 automated tests** across 22 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
+**485 automated tests** across 22 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
 
 | Area | Test files |
 |---|---|
@@ -634,13 +634,23 @@ The authoritative list is [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md)
 
 - Evaluation data is **synthetic**; the held-out set is empty; no real-speech error rate exists.
 - Marathi/Gujarati/Haryanvi/beta-language wording written after the original templates is **unreviewed by native speakers**.
-- Flow streaming only tested against a fake server; OpenAI path untested with a real key.
+- Wispr Flow API streaming is **not enabled** (access is by Wispr's approval only) and was only tested against a fake server; OpenAI path untested with a real key.
 - Sourcing artisans are **fictional**; two of three replies in the demo are **simulated**.
 - **No payments, no accounts**; receipts are proforma records, not contracts.
 - A share link is a **bearer token** (2 h, one thread, two actions), tested in two browser profiles rather than two phones; our QR encoder is checked against one independent decoder, not every phone camera.
 - IDs are **self-declared**; scheme facts are not machine-verified and two official links were unreachable from the build machine.
 - Acceptance detection is **phrase-based and deliberately cautious**; the terms of a bare "yes" come only from the last confirmed quote on that deal and device.
 - INR/USD only; Maithili not supported; single-node SQLite; rate limiting is in-process.
+
+### Planned (not built, or built but not enabled)
+
+| Item | Status | What it needs |
+|---|---|---|
+| **Wispr Flow API streaming** | built to Wispr's published protocol, fake-server tested, **off** | Wispr approves API access (invite-only). Then set `WISPR_FLOW_API_KEY`, follow `docs/FLOW_KEY_DAY_OF.md`, and measure it in `/noise-test`. Expect final text after you stop, not live word-by-word text (Wispr's docs say partial results come roughly every 30 seconds) |
+| Real-speech evaluation | `dataset/heldout.jsonl` empty on purpose | independent rows (F20) |
+| Native-speaker review | newer hi / mr / hr / gu strings and all beta languages are first drafts | the `CHANGES.md` list |
+| Regional speech for feature phones | idea only | BHASHINI / VoicERA behind the `engine.py` and `/api/tts` seams |
+| Two-phone share-link test; open the five scheme links | not done | people and devices |
 
 ---
 

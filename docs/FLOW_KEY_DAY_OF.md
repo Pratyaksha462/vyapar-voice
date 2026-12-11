@@ -1,6 +1,8 @@
 # Wispr Flow API — Day-Of Switch-On Checklist
 
-Use this 10-minute guide ONLY if an organization-level **Wispr Flow API key** (`WISPR_FLOW_API_KEY=fl-...`) is provided at the venue. Without a key, Vyapar-Voice runs in zero-key mode using **Speak with Wispr Flow (app)** + Chrome Browser Web Speech.
+> **Status: planned, not enabled.** Wispr grants Flow API access by approval only ("exclusive access": the organization must be approved before it can create a key; contact enterprise@wisprflow.ai). We do not have a key yet, so this checklist has never been run against the real service.
+
+Use this 10-minute guide ONLY once an organization-level **Wispr Flow API key** (`WISPR_FLOW_API_KEY=fl-...`) has been granted (for example at the venue). Without a key, Vyapar-Voice runs in zero-key mode using **Speak with Wispr Flow (app)** + Chrome Browser Web Speech.
 
 ---
 

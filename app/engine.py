@@ -100,6 +100,7 @@ _UNIT_NUMBERS = {"1", "2", "3", "4", "5", "6", "7", "8", "9"}
 DEFAULT_PRODUCT = "handcrafted order"
 
 PRODUCT_KEYWORDS = [
+    "madhubani painting", "madhubani", "sikki craft", "sikki",
     "silk weave", "banarasi silk", "banarasi saree", "silk saree",
     "handloom saree", "cotton kurta", "brass lamp", "brassware",
     "pashmina shawl", "block print fabric", "handloom fabric",
@@ -463,6 +464,7 @@ def _overlaps(span: Tuple[int, int], spans: List[Tuple[int, int]]) -> bool:
 
 
 _PRODUCT_STEMS: List[Tuple[str, str]] = [
+    ("मधुबनी", "madhubani painting"), ("સિક્કી", "sikki craft"), ("सिक्की", "sikki craft"), ("મધુબની", "madhubani painting"),
     ("बनारसी", "banarasi saree"), ("सिल्क", "silk"), ("रेशम", "silk"), ("रेशीम", "silk"),
     ("साड्या", "saree"), ("साड़ि", "saree"), ("साड़ी", "saree"), ("साडी", "saree"), ("लुगड़ी", "saree"),
     ("कुर्त", "kurta"), ("दुपट्ट", "dupatta"), ("शॉल", "pashmina shawl"), ("शाल", "pashmina shawl"),

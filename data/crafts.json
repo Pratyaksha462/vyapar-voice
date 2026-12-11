@@ -1,0 +1,89 @@
+{
+  "_meta": {
+    "needs_native_review": true,
+    "note": "Keyword lists for reading a buyer's sourcing brief in English, Hindi, Marathi and Gujarati (Hinglish uses the English/Roman lists). Written by the dev team from common usage; needs native review before production. Matching is case-insensitive substring matching on the brief text.",
+    "languages": ["en", "hi", "mr", "gu"],
+    "last_reviewed": "2026-12-11"
+  },
+  "crafts": {
+    "madhubani": {
+      "label": "Madhubani painting",
+      "sizes": ["A4", "A3", "A2", "2x3ft"],
+      "keywords": {
+        "en": ["madhubani", "mithila painting", "mithila art", "mithila"],
+        "hi": ["मधुबनी", "मिथिला पेंटिंग", "मिथिला चित्र", "मिथिला"],
+        "mr": ["मधुबनी", "मिथिला"],
+        "gu": ["મધુબની", "મિથિલા"]
+      }
+    },
+    "sikki": {
+      "label": "Sikki craft",
+      "sizes": ["small", "medium", "large"],
+      "keywords": {
+        "en": ["sikki", "sikki grass", "sikki craft", "siki"],
+        "hi": ["सिक्की", "सिक्की कला", "सिक्की घास"],
+        "mr": ["सिक्की"],
+        "gu": ["સિક્કી"]
+      }
+    }
+  },
+  "styles": {
+    "bharni": {
+      "label": "Bharni",
+      "crafts": ["madhubani"],
+      "keywords": {"en": ["bharni"], "hi": ["भरनी"], "mr": ["भरनी"], "gu": ["ભરણી", "ભરની"]}
+    },
+    "kachni": {
+      "label": "Kachni",
+      "crafts": ["madhubani"],
+      "keywords": {"en": ["kachni"], "hi": ["कचनी"], "mr": ["कचनी"], "gu": ["કચની"]}
+    },
+    "kohbar": {
+      "label": "Kohbar",
+      "crafts": ["madhubani"],
+      "keywords": {"en": ["kohbar"], "hi": ["कोहबर"], "mr": ["कोहबर"], "gu": ["કોહબર"]}
+    },
+    "godna": {
+      "label": "Godna",
+      "crafts": ["madhubani"],
+      "keywords": {"en": ["godna"], "hi": ["गोदना"], "mr": ["गोदना"], "gu": ["ગોદના"]}
+    },
+    "mauni": {
+      "label": "Mauni",
+      "crafts": ["sikki"],
+      "keywords": {"en": ["mauni", "mouni"], "hi": ["मौनी"], "mr": ["मौनी"], "gu": ["મૌની"]}
+    },
+    "pauti": {
+      "label": "Pauti",
+      "crafts": ["sikki"],
+      "keywords": {"en": ["pauti"], "hi": ["पौती"], "mr": ["पौती"], "gu": ["પૌતી"]}
+    }
+  },
+  "sizes": {
+    "A4": {"label": "A4", "crafts": ["madhubani"], "keywords": {"en": ["a4"], "hi": ["ए4", "ए-4", "ए 4"], "mr": ["ए4", "ए-4"], "gu": ["એ4", "એ-4"]}},
+    "A3": {"label": "A3", "crafts": ["madhubani"], "keywords": {"en": ["a3"], "hi": ["ए3", "ए-3", "ए 3"], "mr": ["ए3", "ए-3"], "gu": ["એ3", "એ-3"]}},
+    "A2": {"label": "A2", "crafts": ["madhubani"], "keywords": {"en": ["a2"], "hi": ["ए2", "ए-2", "ए 2"], "mr": ["ए2", "ए-2"], "gu": ["એ2", "એ-2"]}},
+    "2x3ft": {
+      "label": "2 x 3 feet",
+      "crafts": ["madhubani"],
+      "keywords": {
+        "en": ["2x3 feet", "2 x 3 feet", "2x3 ft", "2 x 3 ft", "2x3 foot", "2*3", "2 by 3", "2x3"],
+        "hi": ["2 बाई 3", "2x3 फीट", "2 x 3 फीट", "2 फीट बाई 3 फीट"],
+        "mr": ["2 बाय 3", "2x3 फूट", "2 x 3 फूट"],
+        "gu": ["2 બાય 3", "2x3 ફૂટ", "2 x 3 ફૂટ"]
+      }
+    },
+    "small": {"label": "small", "crafts": ["sikki"], "keywords": {"en": ["small"], "hi": ["छोटा", "छोटी", "छोटे", "स्मॉल"], "mr": ["लहान", "छोटा"], "gu": ["નાનું", "નાની", "નાના", "સ્મોલ"]}},
+    "medium": {"label": "medium", "crafts": ["sikki"], "keywords": {"en": ["medium"], "hi": ["मध्यम", "मीडियम", "मझोला", "मझोली"], "mr": ["मध्यम", "मीडियम"], "gu": ["મધ્યમ", "મીડિયમ"]}},
+    "large": {"label": "large", "crafts": ["sikki"], "keywords": {"en": ["large", "big"], "hi": ["बड़ा", "बड़ी", "बड़े", "लार्ज"], "mr": ["मोठा", "मोठी", "मोठे"], "gu": ["મોટું", "મોટી", "મોટા", "લાર્જ"]}}
+  },
+  "use_cases": {
+    "gift": {"label": "gift", "keywords": {"en": ["gift", "gifting", "present", "hamper"], "hi": ["गिफ्ट", "उपहार", "तोहफा", "तोहफ़ा", "भेंट"], "mr": ["गिफ्ट", "भेट", "भेटवस्तू"], "gu": ["ગિફ્ટ", "ભેટ"]}},
+    "wedding": {"label": "wedding", "keywords": {"en": ["wedding", "shaadi", "shadi", "marriage", "vivah"], "hi": ["शादी", "विवाह", "शादियों"], "mr": ["लग्न", "विवाह"], "gu": ["લગ્ન", "વિવાહ"]}},
+    "corporate": {"label": "corporate", "keywords": {"en": ["corporate", "office", "company", "employees"], "hi": ["कॉर्पोरेट", "ऑफिस", "कंपनी"], "mr": ["कॉर्पोरेट", "ऑफिस", "कंपनी"], "gu": ["કોર્પોરેટ", "ઓફિસ", "કંપની"]}},
+    "home_decor": {"label": "home decor", "keywords": {"en": ["decor", "decoration", "wall", "interior", "home decor"], "hi": ["सजावट", "दीवार", "डेकोर"], "mr": ["सजावट", "भिंत", "डेकोर"], "gu": ["સજાવટ", "દીવાલ", "ડેકોર"]}},
+    "hotel": {"label": "hotel or cafe", "keywords": {"en": ["hotel", "resort", "cafe", "restaurant"], "hi": ["होटल", "रिसॉर्ट", "कैफे", "रेस्टोरेंट"], "mr": ["हॉटेल", "रिसॉर्ट", "कॅफे"], "gu": ["હોટેલ", "રિસોર્ટ", "કેફે"]}},
+    "export": {"label": "export", "keywords": {"en": ["export", "overseas", "abroad", "foreign"], "hi": ["निर्यात", "एक्सपोर्ट", "विदेश"], "mr": ["निर्यात", "एक्सपोर्ट", "परदेश"], "gu": ["નિકાસ", "એક્સપોર્ટ", "વિદેશ"]}},
+    "festival": {"label": "festival", "keywords": {"en": ["festival", "diwali", "puja", "pooja"], "hi": ["त्योहार", "दिवाली", "पूजा"], "mr": ["सण", "दिवाळी", "पूजा"], "gu": ["તહેવાર", "દિવાળી", "પૂજા"]}}
+  }
+}

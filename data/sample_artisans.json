@@ -1,0 +1,132 @@
+{
+  "_meta": {
+    "sample": true,
+    "label": "SAMPLE DATA",
+    "notice": "These six artisans are FICTIONAL, made up for this demonstration. They are not real people, there are no contact details or photos, and every id flag below is self-declared and has not been verified by anyone.",
+    "currency": "INR",
+    "price_unit": "per piece",
+    "last_reviewed": "2026-12-11",
+    "languages_note": "Hindi (hi) only for now. Maithili (mai) is on the roadmap and is not supported yet.",
+    "ids_note": "Every id flag (self_declared_ids) is self-declared: a claim made by the artisan. Vyapar-Voice does not check them with any government body and never calls them verified."
+  },
+  "artisans": [
+    {
+      "id": "sample-01",
+      "name": "Meera",
+      "sample": true,
+      "craft": "Madhubani painting",
+      "styles": ["Bharni", "Kohbar"],
+      "cluster": "Madhubani / Darbhanga, Bihar",
+      "languages": ["hi"],
+      "languages_roadmap": ["mai"],
+      "price_ranges_inr": {
+        "A4": {"min": 500, "max": 1200},
+        "A3": {"min": 1000, "max": 2500},
+        "A2": {"min": 2000, "max": 5000},
+        "2x3ft": {"min": 4000, "max": 9000}
+      },
+      "monthly_capacity": 30,
+      "usual_lead_days": 14,
+      "self_declared_ids": {"artisan_card": true, "pm_vishwakarma": false, "gi_craft": true, "udyam": false},
+      "simulation": {"quote_as": "per_piece", "price_position": 0.45}
+    },
+    {
+      "id": "sample-02",
+      "name": "Rukmini",
+      "sample": true,
+      "craft": "Madhubani painting",
+      "styles": ["Kachni", "Godna"],
+      "cluster": "Madhubani / Darbhanga, Bihar",
+      "languages": ["hi"],
+      "languages_roadmap": ["mai"],
+      "price_ranges_inr": {
+        "A4": {"min": 400, "max": 1000},
+        "A3": {"min": 900, "max": 2200},
+        "A2": {"min": 1800, "max": 4500},
+        "2x3ft": {"min": 3500, "max": 8000}
+      },
+      "monthly_capacity": 20,
+      "usual_lead_days": 21,
+      "self_declared_ids": {"artisan_card": true, "pm_vishwakarma": true, "gi_craft": false, "udyam": false},
+      "simulation": {"quote_as": "per_piece", "price_position": 0.3}
+    },
+    {
+      "id": "sample-03",
+      "name": "Anju",
+      "sample": true,
+      "craft": "Madhubani painting",
+      "styles": ["Bharni", "Kachni", "Kohbar"],
+      "cluster": "Madhubani / Darbhanga, Bihar",
+      "languages": ["hi"],
+      "languages_roadmap": ["mai"],
+      "price_ranges_inr": {
+        "A4": {"min": 600, "max": 1500},
+        "A3": {"min": 1200, "max": 3000},
+        "A2": {"min": 2500, "max": 6000},
+        "2x3ft": {"min": 5000, "max": 10000}
+      },
+      "monthly_capacity": 60,
+      "usual_lead_days": 10,
+      "self_declared_ids": {"artisan_card": true, "pm_vishwakarma": false, "gi_craft": false, "udyam": true},
+      "simulation": {"quote_as": "total", "price_position": 0.6}
+    },
+    {
+      "id": "sample-04",
+      "name": "Pushpa",
+      "sample": true,
+      "craft": "Madhubani painting",
+      "styles": ["Godna", "Kohbar"],
+      "cluster": "Madhubani / Darbhanga, Bihar",
+      "languages": ["hi"],
+      "languages_roadmap": ["mai"],
+      "price_ranges_inr": {
+        "A4": {"min": 300, "max": 800},
+        "A3": {"min": 700, "max": 1800},
+        "A2": {"min": 1500, "max": 3500},
+        "2x3ft": {"min": 3000, "max": 7000}
+      },
+      "monthly_capacity": 12,
+      "usual_lead_days": 28,
+      "self_declared_ids": {"artisan_card": false, "pm_vishwakarma": false, "gi_craft": false, "udyam": false},
+      "simulation": {"quote_as": "per_piece", "price_position": 0.5}
+    },
+    {
+      "id": "sample-05",
+      "name": "Savitri",
+      "sample": true,
+      "craft": "Sikki craft",
+      "styles": ["Mauni", "Pauti"],
+      "cluster": "Madhubani / Darbhanga, Bihar",
+      "languages": ["hi"],
+      "languages_roadmap": ["mai"],
+      "price_ranges_inr": {
+        "small": {"min": 150, "max": 400},
+        "medium": {"min": 400, "max": 900},
+        "large": {"min": 900, "max": 2200}
+      },
+      "monthly_capacity": 80,
+      "usual_lead_days": 12,
+      "self_declared_ids": {"artisan_card": true, "pm_vishwakarma": true, "gi_craft": false, "udyam": false},
+      "simulation": {"quote_as": "per_piece", "price_position": 0.4}
+    },
+    {
+      "id": "sample-06",
+      "name": "Lalita",
+      "sample": true,
+      "craft": "Sikki craft",
+      "styles": ["Mauni"],
+      "cluster": "Madhubani / Darbhanga, Bihar",
+      "languages": ["hi"],
+      "languages_roadmap": ["mai"],
+      "price_ranges_inr": {
+        "small": {"min": 200, "max": 500},
+        "medium": {"min": 500, "max": 1100},
+        "large": {"min": 1100, "max": 2500}
+      },
+      "monthly_capacity": 45,
+      "usual_lead_days": 18,
+      "self_declared_ids": {"artisan_card": true, "pm_vishwakarma": false, "gi_craft": false, "udyam": true},
+      "simulation": {"quote_as": "total", "price_position": 0.4}
+    }
+  ]
+}

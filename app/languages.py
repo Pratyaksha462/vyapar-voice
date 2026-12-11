@@ -1198,3 +1198,19 @@ BUYER_PACKS: Dict[str, Dict[str, Any]] = {
         "pt_asks": "ചോദിക്കുന്നത്: {asks}",
     },
 }
+
+
+# Madhubani painting and Sikki craft (sourcing briefs and quotes). Needs native review (see CHANGES.md).
+_CRAFT_PRODUCT_NAMES: Dict[str, Dict[str, str]] = {
+    "hi": {"madhubani painting": "मधुबनी पेंटिंग", "madhubani": "मधुबनी चित्र", "sikki craft": "सिक्की शिल्प", "sikki": "सिक्की"},
+    "mr": {"madhubani painting": "मधुबनी पेंटिंग", "madhubani": "मधुबनी चित्र", "sikki craft": "सिक्की हस्तकला", "sikki": "सिक्की"},
+    "hr": {"madhubani painting": "मधुबनी पेंटिंग", "madhubani": "मधुबनी चित्र", "sikki craft": "सिक्की शिल्प", "sikki": "सिक्की"},
+    "gu": {"madhubani painting": "મધુબની પેઇન્ટિંગ", "madhubani": "મધુબની ચિત્ર", "sikki craft": "સિક્કી હસ્તકલા", "sikki": "સિક્કી"},
+    "ta": {"madhubani painting": "மதுபனி ஓவியம்", "madhubani": "மதுபனி", "sikki craft": "சிக்கி கைவினை", "sikki": "சிக்கி"},
+    "te": {"madhubani painting": "మధుబని పెయింటింగ్", "madhubani": "మధుబని", "sikki craft": "సిక్కి హస్తకళ", "sikki": "సిక్కి"},
+    "bn": {"madhubani painting": "মধুবনী চিত্র", "madhubani": "মধুবনী", "sikki craft": "সিক্কি শিল্প", "sikki": "সিক্কি"},
+    "kn": {"madhubani painting": "ಮಧುಬನಿ ಚಿತ್ರಕಲೆ", "madhubani": "ಮಧುಬನಿ", "sikki craft": "ಸಿಕ್ಕಿ ಕರಕುಶಲ", "sikki": "ಸಿಕ್ಕಿ"},
+    "ml": {"madhubani painting": "മധുബനി ചിത്രം", "madhubani": "മധുബനി", "sikki craft": "സിക്കി കരകൗശലം", "sikki": "സിക്കി"},
+}
+for _lang, _names in _CRAFT_PRODUCT_NAMES.items():
+    LANG_PACKS[_lang]["products"].update(_names)

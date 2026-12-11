@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
-from app.basis import strip_app_derived
+from app.basis import strip_app_derived, unit_rate_reference_spans
 from app.deadlines import find_deadline
 from app.engine import _LETTER_AFTER, _LETTER_BEFORE, _overlaps, _preprocess_transcript
 from app.languages import DEFAULT_LANG, NATIVE_DIGIT_TRANS, SUPPORTED_LANGS
@@ -246,6 +246,8 @@ def extract_terms(text: str, lang: str = DEFAULT_LANG) -> Dict[str, Any]:
     # The delivery date's digits ("1" of "1 Jan") must never be mistaken for a quantity or price.
     deadline = find_deadline(lower)
     excluded_spans: List[Tuple[int, int]] = list(deadline["spans"])
+    # "एक पीस का दाम 800" / "એક પીસનો ભાવ 800": the "1 piece" is the unit the rate refers to, not a quantity
+    excluded_spans.extend(unit_rate_reference_spans(lower))
 
     # 1. Lead time normalized to days
     time_re = re.compile(
@@ -264,6 +266,10 @@ def extract_terms(text: str, lang: str = DEFAULT_LANG) -> Dict[str, Any]:
     )
     lead_time_days: Optional[int | float] = None
     time_match = time_re.search(lower)
+    # A quote often states the lead time twice ("delivery in 2 weeks" and "Production Time: 2 weeks"). Every
+    # mention is a lead time, never a quantity: otherwise the second "2" becomes a phantom "2 pieces".
+    for later in time_re.finditer(lower):
+        excluded_spans.append(later.span())
     if time_match:
         excluded_spans.append(time_match.span())
         num = float(time_match.group(1))

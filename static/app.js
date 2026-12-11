@@ -1498,12 +1498,14 @@ async function processTranscript(transcript) {
             previous_draft: getEnglishText(),
             previous_entities: state.currentEntities,
             lang: state.lang,
+            reply_lang: state.replyLang,
             deal_id: state.currentDealId,
             careful_mode: state.carefulMode,
           }
         : {
             transcript,
             lang: state.lang,
+            reply_lang: state.replyLang,
             buyer_context: state.activeBuyerContext,
             deal_id: state.currentDealId,
             careful_mode: state.carefulMode,
@@ -1554,7 +1556,7 @@ async function processTranscript(transcript) {
     state.readbackLang = data.lang || state.lang;
     state.currentEntities = data.entities;
     state.currentOrderTotal = data.order_total || null;
-    state.currentVerification = data.verification || null;
+    state.currentVerification = pickVerification(data);
     state.currentPriceCheck = data.price_check || null;
     state.confirmChoices = Array.isArray(data.confirm_choices) ? data.confirm_choices : [];
     state.priceSanityConfirmed = !(data.price_check && data.price_check.status === "unusual");
@@ -1595,6 +1597,131 @@ async function processTranscript(transcript) {
 
 function escapeHtml(str) {
   return str.replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Reply language: the language the BUYER reads. "Same as buyer" is the default.
+// ---------------------------------------------------------------------------------------------
+const BUYER_LANG_LABELS = {
+  en: "English", "hi-deva": "हिंदी", "hi-latn": "Hinglish", mr: "मराठी", gu: "ગુજરાતી",
+  ta: "தமிழ்", te: "తెలుగు", bn: "বাংলা", kn: "ಕನ್ನಡ", ml: "മലയാളം", other: "an unreadable script",
+};
+const REPLY_LANG_NAMES = { en: "English", hi: "Hindi", mr: "Marathi", gu: "Gujarati" };
+const REPLY_CODES = ["en", "hi", "mr", "gu"];
+
+function initReplyLang() {
+  let saved = "buyer";
+  try { saved = localStorage.getItem("vyaparReplyLang") || "buyer"; } catch {}
+  state.replyLang = ["buyer", ...REPLY_CODES].includes(saved) ? saved : "buyer";
+  const sel = document.getElementById("replyLangSelect");
+  if (sel) sel.value = state.replyLang;
+  updateReplyLangNote(null);
+}
+
+// Mirrors app/reply.py resolve_reply_lang so the note is right before any draft exists.
+function previewReplyLang() {
+  const req = state.replyLang;
+  if (req !== "buyer") return { code: req, note: "" };
+  const ctx = state.activeBuyerContext || {};
+  if (!ctx.buyer_lang_code || ctx.buyer_lang_code === "en") return { code: "en", note: "" };
+  if (ctx.buyer_lang === "hi-latn") return { code: "en", note: "The buyer writes Roman-script Hindi, so the reply is in English." };
+  if (REPLY_CODES.includes(ctx.buyer_lang_code)) return { code: ctx.buyer_lang_code, note: "" };
+  return { code: "en", note: `The buyer wrote in ${BUYER_LANG_LABELS[ctx.buyer_lang] || "another language"}; no reply template yet, so the reply is in English.` };
+}
+
+function updateReplyLangNote(serverNote) {
+  const note = document.getElementById("replyLangNote");
+  if (!note) return;
+  const p = previewReplyLang();
+  const text = serverNote !== null && serverNote !== undefined ? serverNote : p.note;
+  const who = state.activeBuyerContext && state.activeBuyerContext.buyer_lang
+    ? `Buyer writes ${BUYER_LANG_LABELS[state.activeBuyerContext.buyer_lang] || state.activeBuyerContext.buyer_lang}. ` : "";
+  note.textContent = state.replyLang === "buyer" ? `${who}Reply will be in ${REPLY_LANG_NAMES[p.code]}. ${text}`.trim() : text;
+}
+
+function renderBuyerLanguage(data) {
+  const chip = document.getElementById("buyerLangChip");
+  const warn = document.getElementById("buyerWarnings");
+  if (chip) {
+    const label = BUYER_LANG_LABELS[data.buyer_lang];
+    chip.textContent = label ? `Buyer wrote: ${label}` : "";
+    chip.classList.toggle("hidden", !label);
+  }
+  if (warn) {
+    const items = Array.isArray(data.buyer_warnings) ? data.buyer_warnings : [];
+    warn.textContent = items.length ? `⚠️ ${items.join(" ")}` : "";
+    warn.classList.toggle("hidden", !items.length);
+  }
+  updateReplyLangNote(null);
+}
+
+// A failed check in EITHER the English copy or the buyer-language reply keeps the send gate locked.
+function pickVerification(data) {
+  const english = data.verification || null;
+  state.englishVerification = english;
+  const reply = data.verification_reply || null;
+  if (reply && reply.verified === false && !(english && english.verified === false)) {
+    return { ...reply, summary: `Reply in ${REPLY_LANG_NAMES[data.reply_lang] || "buyer's language"}: ${reply.summary}` };
+  }
+  return english;
+}
+
+function highlightInto(el, text, terms) {
+  let html = escapeHtml(text || "");
+  (terms || []).forEach((term) => {
+    const esc = escapeHtml(term).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    html = html.replace(new RegExp(esc, "gi"), (m) => `<span class="highlight">${m}</span>`);
+  });
+  el.innerHTML = html;
+}
+
+function renderReplyDraft(data) {
+  const wrap = document.getElementById("replyDraftWrap");
+  const box = document.getElementById("replyDraft");
+  if (!wrap || !box) return;
+  const code = data.reply_lang || "en";
+  state.replyLangResolved = code;
+  updateReplyLangNote(data.reply_lang_note || (state.replyLang === "buyer" ? null : ""));
+  if (code === "en" || !data.reply_draft) {
+    wrap.classList.add("hidden");
+    return;
+  }
+  document.getElementById("replyDraftTitle").textContent = `Reply to buyer (${REPLY_LANG_NAMES[code]}), this is what WhatsApp sends`;
+  highlightInto(box, data.reply_draft, data.reply_highlights);
+  wrap.classList.remove("hidden");
+}
+
+function getReplyText() {
+  const wrap = document.getElementById("replyDraftWrap");
+  const box = document.getElementById("replyDraft");
+  if (wrap && box && !wrap.classList.contains("hidden")) {
+    const edited = box.innerText.trim();
+    if (edited) return edited;
+  }
+  return getEnglishText();
+}
+
+async function onReplyLangChange(value) {
+  state.replyLang = value;
+  try { localStorage.setItem("vyaparReplyLang", value); } catch {}
+  updateReplyLangNote(null);
+  const draftVisible = !els.draftCard.classList.contains("hidden");
+  if (!draftVisible || !state.currentEntities) return;
+  try {
+    const res = await fetch("/api/reply", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Device-Id": state.deviceId },
+      body: JSON.stringify({ entities: state.currentEntities, lang: state.lang, reply_lang: value }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    renderReplyDraft(data);
+    state.currentVerification = pickVerification({ verification: state.englishVerification, verification_reply: data.verification_reply, reply_lang: data.reply_lang });
+    renderVerificationBox(state.currentVerification);
+    updateSendGateState();
+  } catch {
+    updateReplyLangNote("Could not change the reply language. Check that the backend is running.");
+  }
 }
 
 function getEnglishText() {
@@ -1680,6 +1807,7 @@ async function resolveForcedChoice(term, chosenValue, chosenOption = null) {
         chosen_value: Number(chosenValue) || 0,
         chosen_option: chosenOption || null,
         lang: state.lang,
+        reply_lang: state.replyLang,
         deal_id: state.currentDealId,
         careful_mode: state.carefulMode,
       }),
@@ -1693,7 +1821,7 @@ async function resolveForcedChoice(term, chosenValue, chosenOption = null) {
     state.readbackLang = data.lang || state.lang;
     state.currentEntities = data.entities;
     state.currentOrderTotal = data.order_total || null;
-    state.currentVerification = data.verification || null;
+    state.currentVerification = pickVerification(data);
     state.currentPriceCheck = data.price_check || null;
     state.confirmChoices = Array.isArray(data.confirm_choices) ? data.confirm_choices : [];
     state.priceSanityConfirmed = !(data.price_check && data.price_check.status === "unusual");
@@ -1810,7 +1938,7 @@ function renderDraft(data) {
   els.verifyGate.classList.remove("hidden");
   els.sendActions.classList.add("hidden");
 
-  renderVerificationBox(data.verification || null);
+  renderVerificationBox(pickVerification(data));
   renderConfirmChoiceCard(data.confirm_choices || []);
   renderPriceCheckCard(data.price_check || null);
   updateSendGateState();
@@ -1831,6 +1959,7 @@ function renderDraft(data) {
   });
 
   els.englishDraft.innerHTML = safeHtml;
+  renderReplyDraft(data);
   els.hindiReadback.textContent = data.local_readback || data.hindi_readback;
 
   const notes = data.glossary_applied || [];
@@ -1904,7 +2033,7 @@ async function confirmDraft(spokenConfirmation = "") {
   els.verifyGate.classList.add("hidden");
   els.sendActions.classList.remove("hidden");
   const finalEnglish = getEnglishText();
-  els.whatsappBtn.href = `https://wa.me/?text=${encodeURIComponent(finalEnglish)}`;
+  els.whatsappBtn.href = `https://wa.me/?text=${encodeURIComponent(getReplyText())}`; // buyer's language
 
   markLatestArtisanTurnConfirmed(finalEnglish);
   if (window.parent && window.parent !== window) {
@@ -2057,6 +2186,9 @@ function setBuyerContext(entities) {
   if (entities && entities.product && entities.product !== "handcrafted order") parts.push(entities.product);
   if (entities && entities.quantity) parts.push(entities.quantity);
   if (entities && entities.price) parts.push(entities.price);
+  if (entities && entities.buyer_lang && entities.buyer_lang !== "en") {
+    parts.push(`writes ${BUYER_LANG_LABELS[entities.buyer_lang] || entities.buyer_lang}`);
+  }
   const need = entities && entities.buyer_need;
   if (need) {
     if (need.iso && need.kind === "relative") parts.push(`needs within ${need.text} (by ${need.label})`);
@@ -2070,6 +2202,7 @@ function setBuyerContext(entities) {
   } else {
     els.buyerContextPill.classList.add("hidden");
   }
+  if (typeof updateReplyLangNote === "function") updateReplyLangNote(null); // the note depends on this context
 }
 
 function renderThread() {
@@ -2175,6 +2308,7 @@ async function translateBuyerMessage(rawMessage, { speak = true, isRerender = fa
     const data = await res.json();
 
     els.buyerTranslatedText.textContent = data.translated_text || "";
+    renderBuyerLanguage(data);
     els.buyerSummaryPoints.innerHTML = "";
     const points = Array.isArray(data.buyer_summary_points) ? data.buyer_summary_points : [];
     if (points.length) {
@@ -2289,7 +2423,7 @@ document.getElementById("playEnglishBtn").addEventListener("click", () => {
 });
 
 els.copyBtn.addEventListener("click", async () => {
-  await navigator.clipboard.writeText(getEnglishText());
+  await navigator.clipboard.writeText(getReplyText());
   els.copyBtn.textContent = "✅ Copied!";
   speakLocal(LANGS[state.lang].copied);
   setTimeout(() => { els.copyBtn.textContent = "📋 Copy Reply"; }, 2000);
@@ -2569,6 +2703,7 @@ async function startHandsFreeCall() {
         body: JSON.stringify({
           transcript: spokenText,
           lang: state.lang,
+          reply_lang: state.replyLang,
           buyer_context: state.activeBuyerContext,
           deal_id: state.currentDealId,
           careful_mode: state.carefulMode,
@@ -2587,7 +2722,7 @@ async function startHandsFreeCall() {
         state.readbackLang = data.lang || state.lang;
         state.currentEntities = data.entities;
         state.currentOrderTotal = data.order_total || null;
-        state.currentVerification = data.verification || null;
+        state.currentVerification = pickVerification(data);
         state.currentPriceCheck = data.price_check || null;
         state.confirmChoices = Array.isArray(data.confirm_choices) ? data.confirm_choices : [];
         state.priceSanityConfirmed = !(data.price_check && data.price_check.status === "unusual");
@@ -2606,6 +2741,7 @@ async function startHandsFreeCall() {
           chosen_term: term,
           chosen_value: Number(picked),
           lang: state.lang,
+          reply_lang: state.replyLang,
           deal_id: draft.deal_id || state.currentDealId,
           careful_mode: state.carefulMode,
         }),
@@ -2617,7 +2753,7 @@ async function startHandsFreeCall() {
       state.currentReadback = data.local_readback || data.hindi_readback;
       state.currentEntities = data.entities;
       state.currentOrderTotal = data.order_total || null;
-      state.currentVerification = data.verification || null;
+      state.currentVerification = pickVerification(data);
       state.currentPriceCheck = data.price_check || null;
       state.confirmChoices = [];
       state.priceSanityConfirmed = !(data.price_check && data.price_check.status === "unusual");
@@ -2641,7 +2777,7 @@ async function startHandsFreeCall() {
       els.verifyGate.classList.add("hidden");
       els.sendActions.classList.remove("hidden");
       const finalEnglish = (draft && draft.english_draft) || getEnglishText();
-      els.whatsappBtn.href = `https://wa.me/?text=${encodeURIComponent(finalEnglish)}`;
+      els.whatsappBtn.href = `https://wa.me/?text=${encodeURIComponent((draft && draft.reply_draft) || getReplyText())}`;
       markLatestArtisanTurnConfirmed(finalEnglish);
       if (window.parent && window.parent !== window) {
         try {
@@ -2788,6 +2924,11 @@ if ("serviceWorker" in navigator) {
 }
 
 setLang(state.lang);
+initReplyLang();
+{
+  const replySelect = document.getElementById("replyLangSelect");
+  if (replySelect) replySelect.addEventListener("change", () => onReplyLangChange(replySelect.value));
+}
 setInputMode(state.inputMode);
 setSpeechEngine(state.speechEngine);
 loadStatus();

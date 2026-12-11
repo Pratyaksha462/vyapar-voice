@@ -57,6 +57,7 @@ from app.receipt import (
     utc_and_ist_timestamps,
     verify_order_fingerprint,
 )
+from app.reply import REPLY_PACKS, compose_reply, resolve_reply_lang
 from app.verify import extract_terms, verify_terms
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
@@ -223,6 +224,7 @@ def init_db() -> None:
 class DraftRequest(BaseModel):
     transcript: str = Field(..., min_length=2, max_length=2000)
     lang: str = "hi"
+    reply_lang: str = "buyer"  # "buyer" (same as buyer, default) | "en" | "hi" | "mr" | "gu"
     buyer_context: Optional[Dict[str, Any]] = None
     deal_id: Optional[int] = None
     careful_mode: bool = True
@@ -233,6 +235,7 @@ class EditRequest(BaseModel):
     previous_draft: str
     previous_entities: Dict[str, Any]
     lang: str = "hi"
+    reply_lang: str = "buyer"
     deal_id: Optional[int] = None
     careful_mode: bool = True
 
@@ -244,8 +247,15 @@ class ResolveChoiceRequest(BaseModel):
     chosen_value: int = 0
     chosen_option: Optional[str] = None  # "unit" | "total" for chosen_term == "price_basis"
     lang: str = "hi"
+    reply_lang: str = "buyer"
     deal_id: Optional[int] = None
     careful_mode: bool = True
+
+
+class ReplyRequest(BaseModel):
+    entities: Dict[str, Any]
+    lang: str = "hi"
+    reply_lang: str = "buyer"
 
 
 class ReadbackRequest(BaseModel):
@@ -307,6 +317,12 @@ class DraftResponse(BaseModel):
     verification: Optional[Dict[str, Any]] = None
     price_check: Optional[Dict[str, Any]] = None
     confirm_choices: List[Dict[str, Any]] = Field(default_factory=list)
+    # The reply the BUYER receives (in their language), with the English copy still in `english_draft`.
+    reply_lang: Optional[str] = None
+    reply_lang_note: Optional[str] = None
+    reply_draft: Optional[str] = None
+    reply_highlights: List[str] = Field(default_factory=list)
+    verification_reply: Optional[Dict[str, Any]] = None
 
 
 class TTSRequest(BaseModel):
@@ -660,6 +676,35 @@ def _structured_terms_from_result(result: Dict[str, Any]) -> Tuple[Optional[floa
     )
 
 
+def _attach_reply(
+    result: Dict[str, Any],
+    requested: str,
+    profile: Dict[str, Any],
+    spoken_text: str,
+    carried_terms: Optional[Dict[str, Any]] = None,
+) -> None:
+    """Add the buyer-language reply (plus its own verification) next to the English copy."""
+    ent = result.get("entities") or {}
+    code, note = resolve_reply_lang(requested, ent)
+    result["reply_lang"], result["reply_lang_note"] = code, note
+    ent["reply_lang"] = code  # saved with the draft so history can re-render the reply
+    if code not in REPLY_PACKS:  # English: the reply IS the English draft
+        result["reply_draft"] = result["english_draft"]
+        result["reply_highlights"] = list(result.get("highlights") or [])
+        result["verification_reply"] = None
+        return
+    reply = compose_reply(ent, code, profile)
+    result["reply_draft"], result["reply_highlights"] = reply["text"], reply["highlights"]
+    result["verification_reply"] = verify_terms(
+        spoken_text,
+        reply["text"],
+        result["local_readback"],
+        result["lang"],
+        carried_terms=carried_terms,
+        ignore_snippets=verification_ignore_snippets(ent, result["lang"]) + reply["ignore"],
+    )
+
+
 def _save_draft_and_deal(
     transcript: str,
     result: Dict[str, Any],
@@ -787,6 +832,7 @@ async def create_draft(
             careful_mode=req.careful_mode,
             ask_price_basis=True,
         )
+        _attach_reply(result, req.reply_lang, profile, transcript, carried_for_verification(req.buyer_context, result["entities"]))
         draft_id, resolved_deal_id = _save_draft_and_deal(
             transcript, result, device_id=device_id, deal_id=req.deal_id, is_edit=False
         )
@@ -843,6 +889,7 @@ async def edit_draft(
             careful_mode=req.careful_mode,
             ask_price_basis=True,
         )
+        _attach_reply(result, req.reply_lang, profile, instruction, req.previous_entities)
         draft_id, resolved_deal_id = _save_draft_and_deal(
             f"[EDIT] {instruction}", result, device_id=device_id, deal_id=req.deal_id, is_edit=True
         )
@@ -888,6 +935,7 @@ def resolve_choice(
     )
     # Answering a confusable twin must not re-ask other twins, but the price basis still has to be answered.
     result["confirm_choices"] = find_confirm_choices(result, result["lang"], careful_mode=False, ask_price_basis=True)
+    _attach_reply(result, req.reply_lang, profile, canon_spoken)
     draft_id, resolved_deal_id = _save_draft_and_deal(
         f"[CHOICE:{req.chosen_term}={req.chosen_option or req.chosen_value}] {canon_spoken}",
         result,
@@ -898,6 +946,22 @@ def resolve_choice(
     result["draft_id"] = draft_id
     result["deal_id"] = resolved_deal_id
     return result
+
+
+@app.post("/api/reply")
+def build_reply(
+    req: ReplyRequest,
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
+    """Re-render the buyer reply for an existing draft in another reply language (no new draft is saved)."""
+    _enforce_rate_limit(request, "general")
+    profile = _get_shop_profile(_clean_device_id(x_device_id))
+    spoken = canonical_terms_text(req.entities)
+    result = regenerate_draft_from_entities(req.entities, raw_transcript=spoken, lang=req.lang, shop_profile=profile)
+    _attach_reply(result, req.reply_lang, profile, spoken)
+    keys = ("reply_lang", "reply_lang_note", "reply_draft", "reply_highlights", "verification_reply", "english_draft", "highlights")
+    return {k: result.get(k) for k in keys}
 
 
 @app.post("/api/readback")
@@ -1193,6 +1257,10 @@ def get_history(
         item["entities"] = entities
         item["highlights"] = highlights_for(entities, gst_percent=gst_percent) if entities else []
         item["glossary_applied"] = glossary
+        reply_code = (entities or {}).get("reply_lang")
+        if entities and reply_code in REPLY_PACKS:  # a quote sent in the buyer's language reloads in it too
+            item["reply_lang"] = reply_code
+            item["reply_draft"] = (compose_reply(entities, reply_code) or {}).get("text")
         items.append(item)
     return {"items": items}
 

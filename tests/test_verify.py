@@ -138,5 +138,26 @@ class TestVerifyTerms(unittest.TestCase):
             self.assertTrue(ver["verified"], f"Verify fail for '{spoken}': {ver}")
 
 
+class TestQuoteWithoutQuantity(unittest.TestCase):
+    """A quote with only a price and a lead time states the lead time twice; that must not invent a quantity."""
+
+    def test_no_phantom_quantity_from_a_repeated_lead_time(self):
+        import asyncio, os
+        os.environ.pop("OPENAI_API_KEY", None)
+        from app.engine import generate_b2b_draft
+
+        for lang, text in (("hi", "1500 rupees each, 2 weeks"), ("mr", "१५०० रुपये प्रति नग, २ आठवडे"), ("gu", "1500 રૂપિયા દરેક, 2 અઠવાડિયા")):
+            res = asyncio.run(generate_b2b_draft(text, lang))
+            terms = extract_terms(res["english_draft"], lang)
+            self.assertIsNone(terms["quantity"], (lang, res["english_draft"]))
+            v = verify_terms(text, res["english_draft"], res["local_readback"], lang)
+            self.assertTrue(v["verified"], (lang, v["summary"]))
+
+    def test_a_real_quantity_next_to_a_repeated_lead_time_is_still_found(self):
+        t = extract_terms("We can supply 12 sarees, delivery in 2 weeks. Estimated Production Time: 2 weeks", "hi")
+        self.assertEqual(t["quantity"]["value"], 12)
+        self.assertEqual(t["lead_time_days"], 14)
+
+
 if __name__ == "__main__":
     unittest.main()

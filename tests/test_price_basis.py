@@ -379,9 +379,12 @@ class TestFrontendWiring(unittest.TestCase):
         for needle in ("spokenBasisChoice", "chosen_option", "price_basis", "question_en"):
             self.assertIn(needle, js, needle)
         self.assertIn('id="confirmChoiceHint"', html)
-        self.assertIn("vyapar-voice-shell-v17", sw)
-        self.assertIn("/static/app.js?v=17", sw)
-        self.assertIn("/static/app.js?v=17", html)
+        # The cache name and every asset version must move together (a stale mix serves old JS offline).
+        cache = int(re.search(r"vyapar-voice-shell-v(\d+)", sw).group(1))
+        self.assertGreaterEqual(cache, 17)
+        self.assertIn(f"/static/app.js?v={cache}", sw)
+        self.assertIn(f"/static/app.js?v={cache}", html)
+        self.assertIn(f"/static/styles.css?v={cache}", html)
 
 
 class TestDatasetGate(unittest.TestCase):

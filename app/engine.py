@@ -4,6 +4,13 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 import httpx
 
+from app.buyer_intents import (
+    NO_NUMBERS_TEXT,
+    UNREADABLE_MESSAGE,
+    detect_buyer_intents,
+    detect_buyer_language,
+    proposed_price,
+)
 from app.basis import (
     basis_pack,
     price_basis_cue,
@@ -745,6 +752,8 @@ def _with_defaults(entities: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         "price_basis_confirmed": False,  # True once the artisan answered "per piece or total?"
         "needs_price_basis": False,
         "price_basis": None,            # "per_unit" | "total" | "unknown"
+        "buyer_lang": None,             # en | hi-deva | hi-latn | mr | gu | ta | te | bn | kn | ml | other
+        "buyer_lang_code": None,        # en | hi | mr | gu | ... (what "reply in the buyer's language" resolves to)
         **DEADLINE_DEFAULTS,
         "buyer_need": None,  # what the BUYER requires (date / duration / urgent): never the artisan's own promise
     }
@@ -1497,6 +1506,9 @@ def _apply_buyer_context(entities: Dict[str, Any], buyer_context: Optional[Dict[
     need = ctx.get("buyer_need") or buyer_need_from_entities(ctx)
     if need and not merged.get("buyer_need"):
         merged["buyer_need"] = need
+    if ctx.get("buyer_lang_code") and not merged.get("buyer_lang_code"):
+        merged["buyer_lang"] = ctx.get("buyer_lang")
+        merged["buyer_lang_code"] = ctx["buyer_lang_code"]
     if merged.get("stance") == "accept":
         if not merged["price"] and ctx["price"]:
             merged["price"] = ctx["price"]
@@ -1573,6 +1585,54 @@ def _deadline_unclear_clause(lang: str) -> str:
     return localize_deadline_sentence({"deadline_kind": "vague", "deadline_key": "invalid"}, _normalize_lang(lang)) or ""
 
 
+def _classify_buyer_intent(
+    *, is_agreed: bool, haggling: bool, wants_sample: bool, asks_price: bool, asks_delivery: bool, asks_moq: bool,
+    asks_details: bool, shared_address: bool, urgent: bool, need_stated: bool,
+) -> Tuple[str, List[str]]:
+    """One primary intent (accept | haggling | sample_request | question | inquiry) plus descriptive tags."""
+    questions = asks_price or asks_delivery or asks_moq or asks_details
+    if is_agreed:
+        primary = "accept"
+    elif haggling:
+        primary = "haggling"
+    elif wants_sample:
+        primary = "sample_request"
+    elif questions and not need_stated:
+        primary = "question"
+    else:
+        primary = "inquiry"
+    tags = [primary]
+    for flag, tag in (
+        (asks_price, "price_question"), (asks_delivery, "delivery_question"), (asks_moq, "moq_question"),
+        (asks_details, "details_request"), (wants_sample and primary != "sample_request", "sample_request"),
+        (haggling and primary != "haggling", "haggling"), (shared_address, "address_shared"), (urgent, "urgent"),
+    ):
+        if flag and tag not in tags:
+            tags.append(tag)
+    return primary, tags
+
+
+def _unreadable_buyer_result(message: str, lower: str, lang: str, lang_info: Dict[str, Any], entities: Dict[str, Any]) -> Dict[str, Any]:
+    """The message is in a script we cannot read: say so instead of guessing what it means."""
+    lang = _normalize_lang(lang)
+    numbers = list(dict.fromkeys(re.findall(r"\d+(?:\.\d+)?", lower)))
+    entities["buyer_lang"], entities["buyer_lang_code"] = "other", "other"
+    return {
+        "translated_text": UNREADABLE_MESSAGE[lang].format(numbers=", ".join(numbers) or NO_NUMBERS_TEXT[lang]),
+        "buyer_summary_points": numbers[:6],
+        "buyer_entities": entities,
+        "buyer_intent": "inquiry",
+        "buyer_intent_primary": "unreadable",
+        "buyer_intents": ["unreadable"],
+        "buyer_lang": "other",
+        "buyer_lang_code": "other",
+        "buyer_script": lang_info["script"],
+        "buyer_lang_confidence": lang_info["confidence"],
+        "buyer_warnings": [f"This message is in {lang_info['script']} script, which Vyapar-Voice cannot read. Read it yourself."],
+        "mode": "local_fallback",
+    }
+
+
 def _local_translate_buyer_message(message: str, lang: str) -> Dict[str, Any]:
     lang = _normalize_lang(lang)
     pack = LANG_PACKS[lang]
@@ -1631,6 +1691,36 @@ def _local_translate_buyer_message(message: str, lang: str) -> Dict[str, Any]:
     asks_price = (not stated_price) and any(k in lower for k in ("quote", "price", "cost", "rate"))
     wants_usd = any(k in lower for k in ("usd", "dollar", "dollars", "$"))
 
+    # Other languages (Hindi / Hinglish / Marathi / Gujarati / regional scripts): what does the buyer MEAN?
+    # Everything is OR-ed onto the English reading, so English messages behave exactly as before.
+    lang_info = detect_buyer_language(message)
+    ml = detect_buyer_intents(lower)
+    too_expensive = too_expensive or ml["too_expensive"]
+    is_counter_offer = is_counter_offer or ml["counter"]
+    wants_discount = (not is_counter_offer) and (wants_discount or ml["discount"])
+    is_agreed = is_agreed or (ml["agreed"] and not is_counter_offer)  # "ठीक है, पर दाम कम करो" is haggling
+    wants_sample = wants_sample or ml["wants_sample"]
+    sample_count = sample_match.group(1) if sample_match else ml["sample_count"]
+    shared_address = shared_address or ml["shared_address"]
+    asks_details = asks_details or ml["asks_details"]
+    asks_moq = asks_moq or ml["asks_moq"]
+    asks_delivery = asks_delivery or ml["asks_delivery"]
+    asks_price = asks_price or ((not stated_price) and ml["asks_price"])
+
+    # A buyer who pushes back on a price proposes a lower one: when two amounts are named, THAT is the offer.
+    proposal = proposed_price(lower, is_counter_offer or wants_discount)
+    if proposal:
+        _sym, _amount, _previous = proposal
+        entities["price"] = f"{_sym}{_clean_num_str(str(_amount))}"
+        entities["currency_symbol"] = _sym
+        entities["currency_spoken"] = {"$": "dollars", "€": "euros", "£": "pounds"}.get(_sym, "rupaye")
+        if _previous is not None:
+            entities["previous_price"] = f"{_sym}{_clean_num_str(str(_previous))}"
+        stated_price = True
+
+    if lang_info["lang"] == "other":
+        return _unreadable_buyer_result(message, lower, lang, lang_info, entities)
+
     has_explicit_qty = bool(
         re.search(
             r"\b\d+\s*(?:pieces?|pcs?|units?|sarees?|meters?|metres?|sets?|kg|export\s+cartons?|yards?|fabric\s+bolts?)\b",
@@ -1687,8 +1777,8 @@ def _local_translate_buyer_message(message: str, lang: str) -> Dict[str, Any]:
         points.append(bp["pt_price"].format(amount=price_local))
 
     if wants_sample:
-        if sample_match:
-            clauses.append(bp["sample_qty"].format(n=sample_match.group(1)))
+        if sample_count:
+            clauses.append(bp["sample_qty"].format(n=sample_count))
         else:
             clauses.append(bp["sample"])
         points.append(bp["pt_sample"])
@@ -1724,6 +1814,10 @@ def _local_translate_buyer_message(message: str, lang: str) -> Dict[str, Any]:
     if wants_discount:
         clauses.append(bp["discount"])
         points.append(bp["pt_discount"])
+    elif (ml["counter"] or ml["discount"]) and not too_expensive and not entities["price"] and not pay_match:
+        # "ठीक है, पर दाम कम करो": bargaining with no number named
+        clauses.append(bp["discount"])
+        points.append(bp["pt_discount"])
 
     asks: List[str] = []
     if asks_moq:
@@ -1747,11 +1841,31 @@ def _local_translate_buyer_message(message: str, lang: str) -> Dict[str, Any]:
     body = _join_natural(clauses, bp["sep"], bp["and_word"]) if clauses else bp["fallback_body"]
     translated_text = f"{prefix}{body}{bp['reply_cta']}"
 
+    entities["buyer_lang"] = lang_info["lang"]
+    entities["buyer_lang_code"] = lang_info["code"]
+    primary, tags = _classify_buyer_intent(
+        is_agreed=is_agreed, haggling=(is_counter_offer or wants_discount), wants_sample=wants_sample,
+        asks_price=asks_price, asks_delivery=asks_delivery, asks_moq=asks_moq, asks_details=asks_details,
+        shared_address=shared_address, urgent=bool(is_urgent or entities.get("urgent")),
+        need_stated=bool(entities["quantity"] or entities["product"] != DEFAULT_PRODUCT),
+    )
+    warnings: List[str] = []
+    need = entities.get("buyer_need") or {}
+    if need.get("confirm") and need.get("note"):
+        warnings.append(f"Please confirm the buyer's date: {need['note']}.")
+
     return {
         "translated_text": translated_text,
         "buyer_summary_points": points,
         "buyer_entities": entities,
         "buyer_intent": "acceptance" if is_agreed else ("counter_offer" if is_counter_offer else "inquiry"),
+        "buyer_intent_primary": primary,
+        "buyer_intents": tags,
+        "buyer_lang": lang_info["lang"],
+        "buyer_lang_code": lang_info["code"],
+        "buyer_script": lang_info["script"],
+        "buyer_lang_confidence": lang_info["confidence"],
+        "buyer_warnings": warnings,
         "mode": "local_fallback",
     }
 
@@ -1819,6 +1933,10 @@ async def translate_buyer_message(message: str, lang: str = DEFAULT_LANG) -> Dic
     if llm_result is not None:
         llm_result["buyer_entities"] = local_result["buyer_entities"]
         llm_result["buyer_intent"] = local_result["buyer_intent"]
+        for key in ("buyer_intent_primary", "buyer_intents", "buyer_lang", "buyer_lang_code", "buyer_script",
+                    "buyer_lang_confidence", "buyer_warnings"):
+            if key in local_result:
+                llm_result[key] = local_result[key]
         return llm_result
     return local_result
 

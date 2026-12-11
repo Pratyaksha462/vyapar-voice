@@ -16,7 +16,7 @@
   <meta name="apple-mobile-web-app-title" content="VyaparVoice" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 
-  <link rel="stylesheet" href="/static/styles.css?v=17" />
+  <link rel="stylesheet" href="/static/styles.css?v=18" />
 </head>
 <body>
   <main class="container app-shell">
@@ -96,10 +96,33 @@
             >
               Buyer: Within 1 Week
             </button>
+            <button
+              type="button"
+              class="chip buyer-chip"
+              data-buyer-sample="नमस्ते, हमें 50 साड़ी चाहिए, 800 रुपये प्रति पीस, 2 हफ्ते में डिलीवरी। दाम थोड़ा ज़्यादा है, 700 में हो जाएगा?"
+            >
+              Hindi Buyer (haggles)
+            </button>
+            <button
+              type="button"
+              class="chip buyer-chip"
+              data-buyer-sample="Mala 100 saadya havya aahet, kiti bhav lagel?"
+            >
+              Marathi Buyer (Roman)
+            </button>
+            <button
+              type="button"
+              class="chip buyer-chip"
+              data-buyer-sample="ભાવ થોડો ઓછો કરો"
+            >
+              Gujarati Buyer (haggles)
+            </button>
           </div>
           <div id="buyerTranslationBox" class="readback-box buyer-result hidden">
             <strong id="buyerTranslationTitle">Buyer Message Summary:</strong>
+            <p id="buyerLangChip" class="buyer-lang-chip hidden"></p>
             <p id="buyerTranslatedText"></p>
+            <p id="buyerWarnings" class="buyer-warnings hidden"></p>
             <ul id="buyerSummaryPoints" class="buyer-points hidden"></ul>
           </div>
         </div>
@@ -143,6 +166,18 @@
         <div id="buyerContextPill" class="buyer-context-pill hidden">
           <span id="buyerContextText"></span>
           <button id="clearBuyerCtxBtn" type="button" class="ctx-clear" aria-label="Clear buyer context">×</button>
+        </div>
+
+        <div id="replyLangRow" class="reply-lang-row">
+          <label for="replyLangSelect">Reply language:</label>
+          <select id="replyLangSelect" aria-describedby="replyLangNote">
+            <option value="buyer">Same as buyer</option>
+            <option value="en">English</option>
+            <option value="hi">हिंदी (Hindi)</option>
+            <option value="mr">मराठी (Marathi)</option>
+            <option value="gu">ગુજરાતી (Gujarati)</option>
+          </select>
+          <span id="replyLangNote" class="reply-lang-note" role="status"></span>
         </div>
 
         <div class="input-mode-toggle" role="radiogroup" aria-label="Input Mode">
@@ -325,6 +360,11 @@
         </div>
         <div id="glossaryBadge" class="glossary-badge hidden"></div>
         <div id="orderTotalPill" class="total-pill hidden"></div>
+        <div id="replyDraftWrap" class="reply-draft-wrap hidden">
+          <div id="replyDraftTitle" class="reply-draft-title">Reply to buyer</div>
+          <div id="replyDraft" class="draft-box" contenteditable="true" spellcheck="false"></div>
+          <div class="reply-draft-title english-copy-title">English copy (for your records)</div>
+        </div>
         <div id="englishDraft" class="draft-box" contenteditable="true" spellcheck="false"></div>
         <p class="edit-hint">✏️ You can tap the English text above to tweak it, then press "Listen in English".</p>
 
@@ -485,8 +525,8 @@
     </div>
   </div>
 
-  <script src="/static/flow_asr.js?v=17"></script>
-  <script src="/static/call_flow.js?v=17"></script>
-  <script src="/static/app.js?v=17"></script>
+  <script src="/static/flow_asr.js?v=18"></script>
+  <script src="/static/call_flow.js?v=18"></script>
+  <script src="/static/app.js?v=18"></script>
 </body>
 </html>

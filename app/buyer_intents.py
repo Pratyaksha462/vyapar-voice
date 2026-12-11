@@ -58,7 +58,7 @@ _HAGGLE = (
     r"कमी\s*(?:करा|करू\s+शकता|करून|करता\s+का)|थोडे\s+कमी|कमी\s+किंमत|"
     r"(?<=\d)\s*मध्ये\s*(?:जमेल|देता|देणार|मिळेल|चालेल|होईल|द्या|देऊ\s+शकता)|"
     # Gujarati
-    r"ઓછું\s*કરો|ઓછા\s*કરો|ઓછું\s*કરી\s*શકો|ઓછો\s*ભાવ|ઓછા\s*ભાવ|"
+    r"ઓછ[ુોાી]\s*(?:કરો|કરી|કરજો|કરશો)|ઓછો\s*ભાવ|ઓછા\s*ભાવ|ભાવ\s*ઘટાડ|"
     r"(?<=\d)\s*માં\s*(?:થશે|આપશો|આપી\s*દો|મળશે|ચાલશે|ફાવશે|આપો)|"
     # Roman-script Hindi / Marathi / Gujarati
     r"kam\s*(?:kar|karo|kijiye|kijiey|kar\s+sakte|kar\s+do)|kami\s*(?:kara|karu\s+shakta)|ochh?u\s*karo|"
@@ -87,6 +87,10 @@ _SAMPLE = (
 )
 
 _ASK_PRICE = (
+    r"(?:kya|क्या)\s+(?:rate|dam|daam|bhav|bhaav|keemat|kimmat|रेट|दाम|कीमत|भाव)|(?:rate|dam|daam|bhav|keemat)\s+kya|"
+    rf"(?:{_PRICE})\s+(?:kiti|kitna|kitni|ketla|ketlo|कितना|कितनी|कितने|किती|કેટલો|કેટલી|કેટલા)|"
+    r"કેટલા\s*(?:માં|નું|ની|નો)|ketla\s*(?:ma|nu|no|ni)\b|"
+    r"(?:kiti|kitna|kitne|ketla|ketlo|कितना|कितने|किती|કેટલો|કેટલા)\s+(?:bhav|bhaav|rate|dam|daam|kimmat|keemat|dar|भाव|रेट|दाम|कीमत|किंमत|दर|ભાવ|રેટ|કિંમત)|"
     r"कीमत\s+(?:क्या|बताइए|बताओ|बताएं)|रेट\s+(?:क्या|बताइए|बताओ|बताएं)|दाम\s+(?:क्या|बताइए|बताओ|बताएं)|कितने\s+का|कितना\s+(?:होगा|पड़ेगा|दाम)|"
     r"किंमत\s+(?:काय|सांगा|सांगाल)|भाव\s+सांगा|दर\s+(?:काय|सांगा)|किती\s+(?:रुपये|ला\s+पडेल|पडेल)|"
     r"ભાવ\s+(?:શું|જણાવો|કહો)|કિંમત\s+(?:શું|જણાવો)|કેટલા\s+નો|કેટલો\s+(?:ભાવ|થશે)|"
@@ -140,6 +144,7 @@ def detect_buyer_intents(text: str) -> Dict[str, Any]:
     return {
         "too_expensive": too_expensive,
         "haggling": haggling,
+        "counter": too_expensive or hit["haggle"],
         "discount": hit["discount"],
         "agreed": agreed,
         "wants_sample": hit["sample"],
@@ -168,9 +173,17 @@ _PRICE_MENTIONS = [
 ]
 
 
+# "can you do 700?" / "how about 650" / "reduce to 600": a bare number right after a bargaining phrase is the offer
+_BARE_PROPOSAL = re.compile(
+    r"(?:can\s+you\s+do|could\s+you\s+do|how\s+about|reduce\s+(?:it\s+)?to|lower\s+(?:it\s+)?to|do\s+it\s+(?:for|at)|"
+    r"last\s+price|best\s+price)\s*(?:is\s*)?(?:at\s*|for\s*)?(?P<n>\d+(?:\.\d+)?)(?![\d.]*\s*(?:%|pieces?|pcs?|sarees?|units?|days?|weeks?))",
+    re.I,
+)
+
+
 def price_mentions(text: str) -> List[Tuple[int, str, float]]:
     """(position, symbol, amount) for every price-like number, in reading order."""
-    lower = (text or "").lower()
+    lower = re.sub(r"(?<=\d),(?=\d)", "", (text or "").lower())
     found: Dict[int, Tuple[int, str, float]] = {}
     for idx, rx in enumerate(_PRICE_MENTIONS):
         for m in rx.finditer(lower):
@@ -179,6 +192,9 @@ def price_mentions(text: str) -> List[Tuple[int, str, float]]:
                 sym = "$" if m.groupdict().get("cur") else "₹"
             start = m.start("n")
             found.setdefault(start, (start, sym, float(m.group("n"))))
+    default_sym = next(iter(sorted(found.values())), (0, "₹", 0.0))[1]
+    for m in _BARE_PROPOSAL.finditer(lower):
+        found.setdefault(m.start("n"), (m.start("n"), default_sym, float(m.group("n"))))
     return sorted(found.values())
 
 
@@ -191,7 +207,14 @@ def proposed_price(text: str, haggling: bool) -> Optional[Tuple[str, float, Opti
     """
     if not haggling:
         return None
+    lower = re.sub(r"(?<=\d),(?=\d)", "", (text or "").lower())
+    bare = list(_BARE_PROPOSAL.finditer(lower))
     mentions = price_mentions(text)
+    if bare:  # "can you do 700?" is the offer even when it is the only amount in the message
+        amount = float(bare[-1].group("n"))
+        sym = next((m[1] for m in mentions if m[0] != bare[-1].start("n")), "₹")
+        others = sorted({a for pos, sy, a in mentions if sy == sym and a != amount and pos != bare[-1].start("n")})
+        return sym, amount, (others[-1] if others else None)
     by_symbol: Dict[str, List[float]] = {}
     for _, sym, amount in mentions:
         by_symbol.setdefault(sym, []).append(amount)
@@ -256,3 +279,88 @@ NO_NUMBERS_TEXT: Dict[str, str] = {
     "hi": "कोई नहीं", "mr": "काहीही नाही", "hr": "कोई कोनी", "gu": "કોઈ નથી", "ta": "எதுவும் இல்லை",
     "te": "ఏమీ లేవు", "bn": "কিছু নেই", "kn": "ಯಾವುದೂ ಇಲ್ಲ", "ml": "ഒന്നുമില്ല",
 }
+
+
+# ---------------------------------------------------------------------------
+# Which language / script did the buyer write in?
+#   en | hi-deva (Hindi, Devanagari) | hi-latn (Hinglish) | mr (Marathi, any script) | gu (Gujarati, any script)
+#   | ta | te | bn | kn | ml | other (a script we cannot read)
+# ---------------------------------------------------------------------------
+_SCRIPT_OF = (
+    ("devanagari", 0x0900, 0x097F), ("bengali", 0x0980, 0x09FF), ("gujarati", 0x0A80, 0x0AFF),
+    ("tamil", 0x0B80, 0x0BFF), ("telugu", 0x0C00, 0x0C7F), ("kannada", 0x0C80, 0x0CFF), ("malayalam", 0x0D00, 0x0D7F),
+)
+_CODE_FOR_SCRIPT = {"gujarati": "gu", "tamil": "ta", "telugu": "te", "bengali": "bn", "kannada": "kn", "malayalam": "ml"}
+
+# Marker words. Only words that are SPECIFIC to a language (ambiguous ones like "do", "ka", "hi", "nahi" are left out).
+_MR_DEVA = set("""आहे आहेत आहोत नाही आम्हाला मला तुम्हाला हवे हवी हवा हव्या हव्यात पाहिजे पाहिजेत किती काय लागेल लागतील मध्ये
+आणि पण कधी कुठे म्हणजे तुमचे तुमचा तुमची आमचे आमचा जास्त कमी थोडे थोडा थोडी करा द्या पाठवा सांगा होईल जमेल घ्या साड्या
+पर्यंत ह्या हे ही या""".split())
+_HI_DEVA = set("""है हैं हूँ हमें मुझे चाहिए चाहिये कितना कितने कितनी क्या नहीं में और पर लेकिन दीजिए कीजिए करो दो जाएगा होगा आप हम
+आपका आपकी आपके हमारा हमारी ज़्यादा ज्यादा कम थोड़ा थोड़ी मिलेगा भेज भेजो साड़ी साड़ियां साड़ियाँ बताइए बताओ तक कल परसों आज""".split())
+_HI_LATN = set("""hai hain hum hume humein humko mujhe chahiye chahie kitna kitne kitni kya nahi nahin mein aap aapka aapki bhej bhejo
+bhejna kam zyada jyada thoda thodi kal parso jaldi theek accha achha bhai milega jayega hoga lagega karo kijiye dijiye batao
+bataiye tak wala wali rupaye namaste""".split())
+_MR_LATN = set("""aahe aahet ahet mala amhala tumhala havya havi pahije pahijet kiti lagel lagtil madhye jast kami kara dya sanga pathva
+aani kadhi kuthe mhanje saadya sadya changla hoy namaskar tumcha amcha""".split())
+_GU_LATN = set("""chhe joiye joie ketla ketlo thase tamne amne mane ane nathi aapo aapjo ochhu ochha vadhare saru kyare kem majama
+kemcho""".split())
+_EN = set("""the is are we you can please need needs would could for and of to your our hello thanks thank what how much when
+send share within about with this that have has want like love interested by if it be will do does did any some""".split())
+_TOKEN = re.compile(r"[A-Za-z\u0900-\u097F]+")
+
+
+def detect_buyer_language(text: str) -> Dict[str, Any]:
+    """Detect the buyer's language and script. Never raises; defaults to English with low confidence."""
+    letters: Dict[str, int] = {}
+    latin = 0
+    for ch in text or "":
+        if not unicodedata.category(ch).startswith("L"):
+            continue
+        cp = ord(ch)
+        if cp < 0x0250:
+            latin += 1
+            continue
+        for name, lo, hi in _SCRIPT_OF:
+            if lo <= cp <= hi:
+                letters[name] = letters.get(name, 0) + 1
+                break
+    total = latin + sum(letters.values())
+    result = {"lang": "en", "code": "en", "script": "latin", "confidence": "low"}
+
+    unreadable = unsupported_script(text)
+    if unreadable:
+        return {"lang": "other", "code": "other", "script": unreadable.lower(), "confidence": "high"}
+    if total == 0:
+        return result
+
+    if letters:
+        script, n = max(letters.items(), key=lambda kv: kv[1])
+        if n >= 2 and n >= latin * 0.5:
+            if script == "devanagari":
+                words = _TOKEN.findall(text)
+                mr = sum(w in _MR_DEVA for w in words)
+                hi = sum(w in _HI_DEVA for w in words)
+                lang = "mr" if mr > hi else "hi-deva"
+                return {"lang": lang, "code": "mr" if lang == "mr" else "hi", "script": "devanagari",
+                        "confidence": "high" if abs(mr - hi) >= 1 else "low"}
+            code = _CODE_FOR_SCRIPT[script]
+            return {"lang": code, "code": code, "script": script, "confidence": "high"}
+
+    words = [w.lower() for w in re.findall(r"[A-Za-z]+", text or "")]
+    scores = {
+        "hi-latn": sum(w in _HI_LATN for w in words),
+        "mr": sum(w in _MR_LATN for w in words),
+        "gu": sum(w in _GU_LATN for w in words),
+        "en": sum(w in _EN for w in words),
+    }
+    best = max(scores, key=lambda k: scores[k])
+    indic_best = max(("hi-latn", "mr", "gu"), key=lambda k: scores[k])
+    # Roman-script Indic wins when it has clear markers and is not outnumbered by English words
+    if scores[indic_best] >= 1 and scores[indic_best] >= scores["en"]:
+        best = indic_best
+    elif scores["en"] == 0 and scores[indic_best] == 0:
+        best = "en"
+    code = {"hi-latn": "hi", "mr": "mr", "gu": "gu", "en": "en"}[best]
+    conf = "high" if scores[best] >= 2 else ("medium" if scores[best] == 1 else "low")
+    return {"lang": best, "code": code, "script": "latin", "confidence": conf}

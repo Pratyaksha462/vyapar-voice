@@ -35,6 +35,7 @@ from app.deadlines import (
     timeline_to_days,
     today_ist,
 )
+from app.buyer_accept import ACCEPT_PACKS, CARRIED_FIELDS, NEED_TERMS_EN, PRICE_GROUP, usable_last_quote
 from app.floor import (
     english_warning as floor_english_warning,
     evaluate_floor,
@@ -1670,6 +1671,13 @@ async def generate_b2b_draft(
     entities = _extract_entities(processed)
 
     if _needs_clarification(entities, processed, buyer_context=buyer_context):
+        if buyer_context and buyer_context.get("buyer_accepted") and not buyer_context.get("price"):
+            # the buyer said yes but this deal has no confirmed terms: say what is missing, not "I could not understand"
+            return _build_result(
+                english_draft="", readback=ACCEPT_PACKS[lang]["need_terms"], highlights=[], entities=entities,
+                confidence_warning=NEED_TERMS_EN, mode=_active_mode(), glossary_applied=applied,
+                needs_clarification=True, lang=lang,
+            )
         return _clarification_result(entities, applied, _active_mode(), lang)
 
     entities = _apply_buyer_context(entities, buyer_context)
@@ -1769,7 +1777,7 @@ def _unreadable_buyer_result(message: str, lower: str, lang: str, lang_info: Dic
     }
 
 
-def _local_translate_buyer_message(message: str, lang: str) -> Dict[str, Any]:
+def _local_translate_buyer_message(message: str, lang: str, last_quote: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     lang = _normalize_lang(lang)
     pack = LANG_PACKS[lang]
     bp = _BUYER_PACKS[lang]
@@ -1974,12 +1982,36 @@ def _local_translate_buyer_message(message: str, lang: str) -> Dict[str, Any]:
         clauses.append(f"{bp['asks_prefix']}{joined_asks}{bp['asks_suffix']}")
         points.append(bp["pt_asks"].format(asks=", ".join(asks)))
 
+    accept_note = ""
+    if is_agreed and not stated_price and not entities["quantity"] and not wants_sample and not shared_address:
+        # "Ok sure, I will buy it": a yes with no terms. Use the deal's last CONFIRMED quote (never a guess), and
+        # say out loud which terms those are; with no such quote, say that instead of leaving a dead end.
+        quote = usable_last_quote(last_quote)
+        if quote:
+            # The price travels WITH its basis: a "₹40,000 total" must never arrive as "₹40,000 per piece"
+            for key in PRICE_GROUP:
+                entities[key] = quote.get(key, entities.get(key))
+            for key in CARRIED_FIELDS:
+                value = quote.get(key)
+                if key not in PRICE_GROUP and value not in (None, "", [], False) and (not entities.get(key) or entities.get(key) == DEFAULT_PRODUCT):
+                    entities[key] = value
+            entities["terms_from_last_quote"] = True
+            accept_note = ACCEPT_PACKS[lang]["last_quote"].format(terms=_quote_terms_sentence(entities, lang))
+        else:
+            accept_note = ACCEPT_PACKS[lang]["no_terms"]
+        if not clauses:
+            clauses.append(bp["agreed_only"])
+    entities["buyer_accepted"] = bool(is_agreed)
+
     if not clauses and is_agreed:
         clauses.append(bp["agreed_only"])
 
     prefix = bp["prefix_agreed"] if is_agreed else (bp["prefix_counter"] if is_counter_offer else bp["prefix"])
     body = _join_natural(clauses, bp["sep"], bp["and_word"]) if clauses else bp["fallback_body"]
-    translated_text = f"{prefix}{body}{bp['reply_cta']}"
+    if accept_note:  # its own sentence: "... ने ऑर्डर पक्का कर दिया है। ये शर्तें आपके पिछले पक्के भाव से ली गई हैं: ..."
+        translated_text = f"{prefix}{body}{bp['reply_cta'][:1]} {accept_note}{bp['reply_cta']}"
+    else:
+        translated_text = f"{prefix}{body}{bp['reply_cta']}"
 
     entities["buyer_lang"] = lang_info["lang"]
     entities["buyer_lang_code"] = lang_info["code"]
@@ -2006,8 +2038,26 @@ def _local_translate_buyer_message(message: str, lang: str) -> Dict[str, Any]:
         "buyer_script": lang_info["script"],
         "buyer_lang_confidence": lang_info["confidence"],
         "buyer_warnings": warnings,
+        "accept_note": accept_note,
+        "terms_from_last_quote": bool(entities.get("terms_from_last_quote")),
         "mode": "local_fallback",
     }
+
+
+def _quote_terms_sentence(entities: Dict[str, Any], lang: str) -> str:
+    """The artisan's own quote, written out in their language: "मात्रा 50 पीस है, कीमत 800 रुपये प्रति पीस है, ..."."""
+    pack = LANG_PACKS[_normalize_lang(lang)]
+    parts: List[str] = []
+    if entities.get("product") and entities["product"] != DEFAULT_PRODUCT:
+        parts.append(pack["product"].format(pack["products"].get(entities["product"], entities["product"])))
+    if entities.get("quantity"):
+        parts.append(pack["qty"].format(_localize_quantity(entities["quantity"], pack)))
+    if entities.get("price"):
+        local_price = _localize_price(entities["price"], pack)
+        parts.append((pack["total"] if entities.get("price_scope") == "total" and "total" in pack else pack["price"]).format(local_price))
+    if entities.get("timeline"):
+        parts.append(pack["time"].format(_localize_timeline(entities["timeline"], pack)))
+    return pack["sep"].join(parts)
 
 
 async def _call_openai_buyer_translator(message: str, lang: str) -> Optional[Dict[str, Any]]:
@@ -2064,19 +2114,26 @@ async def _call_openai_buyer_translator(message: str, lang: str) -> Optional[Dic
         return None
 
 
-async def translate_buyer_message(message: str, lang: str = DEFAULT_LANG) -> Dict[str, Any]:
-    """Translate/summarize an incoming English buyer message into the artisan's language."""
+async def translate_buyer_message(
+    message: str, lang: str = DEFAULT_LANG, last_quote: Optional[Dict[str, Any]] = None
+) -> Dict[str, Any]:
+    """Translate/summarize an incoming English buyer message into the artisan's language.
+
+    `last_quote` is the entities of the deal's last quote the artisan CONFIRMED (or None): a buyer who just says yes
+    ("Ok sure, I will buy it") is answered with those terms, restated, instead of a dead end."""
     lang = _normalize_lang(lang)
     cleaned = message.strip()
-    local_result = _local_translate_buyer_message(cleaned, lang)
+    local_result = _local_translate_buyer_message(cleaned, lang, last_quote)
     llm_result = await _call_openai_buyer_translator(cleaned, lang)
     if llm_result is not None:
         llm_result["buyer_entities"] = local_result["buyer_entities"]
         llm_result["buyer_intent"] = local_result["buyer_intent"]
         for key in ("buyer_intent_primary", "buyer_intents", "buyer_lang", "buyer_lang_code", "buyer_script",
-                    "buyer_lang_confidence", "buyer_warnings"):
+                    "buyer_lang_confidence", "buyer_warnings", "accept_note", "terms_from_last_quote"):
             if key in local_result:
                 llm_result[key] = local_result[key]
+        if local_result.get("accept_note"):
+            llm_result["translated_text"] = f"{llm_result['translated_text']} {local_result['accept_note']}".strip()
         return llm_result
     return local_result
 

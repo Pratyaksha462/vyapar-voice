@@ -1322,6 +1322,27 @@ def readback(
     return {"local_readback": text, "hindi_readback": text, "lang": lang}
 
 
+def _last_confirmed_quote(device_id: str, deal_id: Optional[int]) -> Optional[Dict[str, Any]]:
+    """The entities of the last quote the artisan CONFIRMED on this deal (this device only), or None.
+
+    Used when the buyer just says yes: only a confirmed quote counts, never a draft that was not sent."""
+    if not device_id or not deal_id:
+        return None
+    with sqlite3.connect(DB_PATH) as conn:
+        row = conn.execute(
+            "SELECT entities FROM drafts WHERE deal_id = ? AND device_id = ? AND confirmed = 1 AND entities IS NOT NULL "
+            "ORDER BY id DESC LIMIT 1",
+            (deal_id, device_id),
+        ).fetchone()
+    if not row or not row[0]:
+        return None
+    try:
+        parsed = json.loads(row[0])
+    except (TypeError, ValueError):
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
 @app.post("/api/translate-buyer")
 async def translate_buyer(
     req: TranslateBuyerRequest,
@@ -1333,8 +1354,8 @@ async def translate_buyer(
     if not message:
         raise HTTPException(status_code=400, detail="Empty buyer message")
 
-    res = await translate_buyer_message(message, req.lang)
     device_id = _clean_device_id(x_device_id)
+    res = await translate_buyer_message(message, req.lang, last_quote=_last_confirmed_quote(device_id, req.deal_id))
     if device_id:
         with sqlite3.connect(DB_PATH) as conn:
             deal_id = _ensure_deal(

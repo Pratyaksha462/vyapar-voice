@@ -81,6 +81,39 @@ _AGREE_STRONG = (
 _AGREE_WEAK = (
     r"ठीक\s+है|ठीक\s+रहेगा|ठीक\s+आहे|बरोबर\s+आहे|ઠીક\s+છે|સારું|ચાલશે|theek\s+hai|thik\s+hai|chalega|aahe\s+theek"
 )
+# "Ok sure, I will buy it": agreement that arrives as a decision to buy, not as a word like "yes" or "deal".
+# These only count when nothing in the message pushes back (see _GUARDS) and it is not a question.
+_AGREE_PURCHASE = re.compile(
+    # English: an agreement word then "I / we will buy | take | order", or "I will buy it / them / this ..."
+    r"\b(?:ok(?:ay)?|sure|alright|all\s+right|fine|great|perfect|cool|yes|yeah|yep)\b[^.?!\n]{0,24}?"
+    r"\b(?:i|we)(?:\s+will|'ll|\s+shall)\s+(?:buy|take|purchase|order|go\s+for|proceed|do\s+it)|"
+    r"\b(?:i|we)(?:\s+will|'ll|\s+shall)\s+(?:buy|take|purchase|order)\s+(?:it|them|this|that|these|those|all|everything)\b|"
+    r"\b(?:let'?s|lets)\s+(?:do\s+it|proceed|finali[sz]e|book\s+it|go\s+for\s+it)\b|"
+    r"\b(?:sounds|looks)\s+(?:good|great|fine|perfect)\b|\b(?:that|this)\s+works(?:\s+for\s+(?:me|us))?\b|"
+    r"\bworks\s+for\s+(?:me|us)\b|\bwe\s+have\s+a\s+deal\b|"
+    # Hindi
+    r"ले\s+लूँगा|ले\s+लूंगा|ले\s+लूँगी|ले\s+लूंगी|ले\s+लेंगे|ले\s+लेते\s+हैं|खरीद\s+लूँगा|खरीद\s+लूंगा|खरीद\s+लूँगी|"
+    r"खरीद\s+लेंगे|खरीदूँगा|खरीदूंगा|खरीदेंगे|ऑर्डर\s+(?:कर|दे)\s+दूँगा|ऑर्डर\s+(?:कर|दे)\s+दूंगा|ऑर्डर\s+(?:कर|दे)\s+देंगे|"
+    r"मँगवा\s+लूँगा|मंगवा\s+लूंगा|मंगवा\s+लेंगे|"
+    # Marathi
+    r"घेईन|घेतो(?![A-Za-z\u0900-\u0DFF])|घेतोय|घेऊन\s+टाकतो|घेणार|खरेदी\s+करतो|खरेदी\s+करेन|खरेदी\s+करू|ऑर्डर\s+(?:देतो|देईन|देऊ)|"
+    # Gujarati
+    r"લઈ\s+લઈશ|લઈશ(?![A-Za-z\u0900-\u0DFF])|લઈ\s+લઈએ|લેશું|ખરીદી\s+લઈશ|ખરીદીશ|ઓર્ડર\s+(?:આપીશ|આપી\s+દઈશ|આપું\s+છું)|"
+    # Roman-script Hindi / Marathi / Gujarati
+    r"\ble\s+l(?:unga|ungi|enge|ete\s+hain)\b|\bkharid\s+l(?:unga|ungi|enge)\b|\bkharidunga\b|\border\s+(?:kar|de)\s+(?:dunga|dungi|denge)\b|"
+    r"\bmangwa\s+l(?:unga|enge)\b|\bgh?e(?:yin|ein|ito|to|tho)\b|\bkharedi\s+kar(?:to|en|u)\b|\blai\s+l(?:ish|eshu)\b|\bkharidish\b|"
+    r"\border\s+aapish\b",
+    re.I,
+)
+# Anything that turns "I will buy it" into a condition, a doubt, a question or a refusal.
+_GUARDS = re.compile(
+    r"\b(?:if|unless|provided|only\s+if|but|however|although|though|maybe|perhaps|not\s+sure|think\s+about|get\s+back|"
+    r"let\s+you\s+know|not|never|won'?t|wont|don'?t|dont|can'?t|cant|cannot|no\s+longer)\b|n't\b|"
+    r"अगर|यदि|लेकिन|मगर|परंतु|बशर्ते|नहीं|नही|जर(?![A-Za-z\u0900-\u0DFF])|नाही|नको|જો(?![A-Za-z\u0900-\u0DFF])|પરંતુ|નથી|નહીં|નહિ|"
+    r"\bagar\b|\bjar\b|\blekin\b|\bmagar\b|\bnahi\b|\bnahin\b|\bnako\b|\bnathi\b",
+    re.I,
+)
+
 _SAMPLE = (
     r"सैंपल|सैम्पल|नमूना|नमूने|नमुना|नमुने|નમૂનો|નમૂના|સેમ્પલ|"
     r"namuna|namoona|namune|sample|samples|மாதிரி|నమూనా|নমুনা|ಮಾದರಿ|സാമ്പിൾ"
@@ -138,8 +171,13 @@ def detect_buyer_intents(text: str) -> Dict[str, Any]:
     hit = {name: bool(rx.search(lower)) for name, rx in _PATTERNS.items()}
     too_expensive = hit["price_near_high"] or hit["strong_expensive"]
     haggling = too_expensive or hit["haggle"] or hit["discount"]
+    asked = "?" in lower or "？" in lower
     # "ठीक है" alone is agreement; "ठीक है, पर दाम कम करो" or "ठीक है?" is not.
-    agreed = hit["agree_strong"] or (hit["agree_weak"] and not haggling and "?" not in lower and "？" not in lower)
+    agreed = hit["agree_strong"] or (hit["agree_weak"] and not haggling and not asked)
+    # "Ok sure, I will buy it" / "ले लूँगा": agreement as a decision to buy; never with a condition, a doubt, a question,
+    # a refusal or any haggling in the same message.
+    if not agreed and not haggling and not asked and _AGREE_PURCHASE.search(lower) and not _GUARDS.search(lower):
+        agreed = True
     sample_n = _SAMPLE_COUNT.search(lower)
     return {
         "too_expensive": too_expensive,

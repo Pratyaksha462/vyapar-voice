@@ -56,11 +56,12 @@ class TestReleaseDocs(unittest.TestCase):
     def test_the_changelog_covers_every_task_and_the_review_lists(self):
         for marker in ("**D / J2 (Floor price guard", "**K1 (Sourcing data", "**K2 (Brief parsing and matching", "**K3 (Threads and quote comparison",
                        "**K4 (Scheme passport", "**K5 (Release prep)", "**L1 (Matching quality",
-                       "**L2 (Held-out eval scaffold", "**L3 (Single-thread share link"):
+                       "**L2 (Held-out eval scaffold", "**L3 (Single-thread share link",
+                       "**M1 (A buyer says yes"):
             self.assertIn(marker, CHANGES, marker)
         review = CHANGES[CHANGES.index("## New Native-Script Strings"):]
         for item in ("Floor Price Guard Prompts", "Craft keyword lists", "Sourcing page UI strings", "Per-piece buyer-budget phrases", "Scheme passport",
-                     "Match explanations", "Share link strings"):
+                     "Match explanations", "Share link strings", "Buyer said yes"):
             self.assertIn(item, review, item)
         self.assertIn("docs/KNOWN_LIMITATIONS.md", CHANGES)
 

@@ -23,6 +23,7 @@ const I18N = {
     budget: "Budget", deadline: "Deadline", useCase: "Use", notStated: "not stated", pieces: "pieces",
     perPiece: "per piece", total: "in total", basisOpen: "per piece or total? (answer below)",
     missing: "Not in your brief: ", choiceTitle: "💰 Per piece, or total?",
+    whyFirst: "Why this artisan is first:",
     matchTitle: "Best matches", matchNote: "Ranked by how well each sample artisan fits your brief. Every score is explained; nothing is assumed.",
     thArtisan: "Artisan", thFit: "Fit", thLead: "Usual lead", thWhy: "Why", days: "days", notFit: "Not a fit",
     noMic: "Voice typing is not available in this browser. Type here, or dictate with the Wispr Flow app.",
@@ -58,6 +59,7 @@ const I18N = {
     budget: "बजट", deadline: "आख़िरी तारीख", useCase: "उपयोग", notStated: "नहीं बताया", pieces: "पीस",
     perPiece: "प्रति पीस", total: "कुल", basisOpen: "प्रति पीस या कुल? (नीचे जवाब दें)",
     missing: "आपके ब्रीफ में नहीं है: ", choiceTitle: "💰 प्रति पीस या कुल?",
+    whyFirst: "यह कारीगर पहले क्यों:",
     matchTitle: "सबसे अच्छे मेल", matchNote: "हर नमूना कारीगर आपके ब्रीफ से कितना मेल खाता है, उसी हिसाब से क्रम। हर अंक की वजह दी गई है; कुछ भी अंदाज़े से नहीं।",
     thArtisan: "कारीगर", thFit: "मेल", thLead: "आम तैयारी समय", thWhy: "वजह", days: "दिन", notFit: "मेल नहीं खाते",
     noMic: "इस ब्राउज़र में आवाज़ से टाइपिंग नहीं है। यहाँ टाइप करें, या Wispr Flow ऐप से बोलें।",
@@ -103,6 +105,7 @@ const I18N = {
     budget: "बजेट", deadline: "अंतिम तारीख", useCase: "वापर", notStated: "सांगितले नाही", pieces: "नग",
     perPiece: "प्रति नग", total: "एकूण", basisOpen: "प्रति नग की एकूण? (खाली उत्तर द्या)",
     missing: "तुमच्या ब्रीफमध्ये नाही: ", choiceTitle: "💰 प्रति नग की एकूण?",
+    whyFirst: "हे कारागीर पहिले का:",
     matchTitle: "सर्वोत्तम जुळणारे", matchNote: "प्रत्येक नमुना कारागीर तुमच्या ब्रीफशी किती जुळतो त्यानुसार क्रम. प्रत्येक गुणाचे कारण दिले आहे; काहीही अंदाजाने नाही.",
     thArtisan: "कारागीर", thFit: "जुळणी", thLead: "नेहमीचा कालावधी", thWhy: "कारण", days: "दिवस", notFit: "जुळत नाहीत",
     noMic: "या ब्राउझरमध्ये आवाजाने टाइपिंग नाही. इथे टाइप करा, किंवा Wispr Flow ॲपने बोला.",
@@ -148,6 +151,7 @@ const I18N = {
     budget: "बजट", deadline: "आखिरी तारीख", useCase: "काम", notStated: "बताया कोनी", pieces: "पीस",
     perPiece: "एक पीस का", total: "कुल", basisOpen: "एक पीस का कै कुल? (नीचे जवाब दे)",
     missing: "तेरे ब्रीफ मैं कोनी: ", choiceTitle: "💰 एक पीस का कै कुल?",
+    whyFirst: "यो कारीगर पहले क्यूँ:",
     matchTitle: "सबतै बढ़िया मेल", matchNote: "हर नमूना कारीगर तेरे ब्रीफ तै कितना मेल खावै सै, उसे हिसाब तै क्रम। हर अंक की वजह लिखी सै; किमे भी अंदाज़े तै कोनी।",
     thArtisan: "कारीगर", thFit: "मेल", thLead: "आम टेम", thWhy: "वजह", days: "दिन", notFit: "मेल कोनी खाते",
     noMic: "इस ब्राउज़र मैं बोलकै टाइपिंग कोनी। यहाँ टाइप कर, या Wispr Flow ऐप तै बोल।",
@@ -193,6 +197,7 @@ const I18N = {
     budget: "બજેટ", deadline: "છેલ્લી તારીખ", useCase: "ઉપયોગ", notStated: "જણાવ્યું નથી", pieces: "નંગ",
     perPiece: "પ્રતિ નંગ", total: "કુલ", basisOpen: "પ્રતિ નંગ કે કુલ? (નીચે જવાબ આપો)",
     missing: "તમારા બ્રીફમાં નથી: ", choiceTitle: "💰 પ્રતિ નંગ કે કુલ?",
+    whyFirst: "આ કારીગર પહેલા કેમ:",
     matchTitle: "શ્રેષ્ઠ મેળ", matchNote: "દરેક નમૂના કારીગર તમારા બ્રીફ સાથે કેટલો મળે છે તે પ્રમાણે ક્રમ. દરેક ગુણનું કારણ આપ્યું છે; કંઈ પણ અંદાજે નથી.",
     thArtisan: "કારીગર", thFit: "મેળ", thLead: "સામાન્ય સમય", thWhy: "કારણ", days: "દિવસ", notFit: "મેળ ખાતા નથી",
     noMic: "આ બ્રાઉઝરમાં અવાજથી ટાઇપિંગ નથી. અહીં ટાઇપ કરો, અથવા Wispr Flow એપથી બોલો.",
@@ -528,6 +533,12 @@ function artisanCell(artisan) {
 function renderMatches(result) {
   const card = $("matchCard");
   card.classList.remove("hidden");
+  const why = result.why_first;
+  $("whyFirst").classList.toggle("hidden", !why);
+  if (why) {
+    $("whyFirstLabel").textContent = tr("whyFirst");
+    $("whyFirstText").textContent = (why.text && (why.text[state.ui] || why.text.en)) || "";
+  }
   const body = $("matchBody");
   clear(body);
   (result.matches || []).forEach((m) => {
@@ -549,7 +560,8 @@ function renderMatches(result) {
   clear(list);
   if ((result.excluded || []).length) {
     result.excluded.forEach((m) => {
-      list.appendChild(el("li", null, el("strong", { text: `${m.artisan.name} (${m.artisan.craft}) ` }), m.excluded_because.join(" ")));
+      const line = (m.excluded_line && (m.excluded_line[state.ui] || m.excluded_line.en)) || m.excluded_because.join(" ");
+      list.appendChild(el("li", null, el("strong", { text: `${m.artisan.name} (${m.artisan.craft}) ` }), line));
     });
     box.classList.remove("hidden");
   } else {

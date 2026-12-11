@@ -184,20 +184,20 @@ class TestRanking(PinnedToday):
     def test_deterministic_order_with_reasons(self):
         first, second = matches(self.A3), matches(self.A3)
         self.assertEqual(json.dumps(first, sort_keys=True), json.dumps(second, sort_keys=True))
-        # all three fit; tie broken by the shorter usual lead time
-        self.assertEqual(ids(first), ["sample-03", "sample-01", "sample-02"])
+        # all three fit at 100%; the tie is broken by budget headroom (Rukmini ₹600, Meera ₹500, Anju ₹300 above their lowest price)
+        self.assertEqual(ids(first), ["sample-02", "sample-01", "sample-03"])
         self.assertEqual([m["rank"] for m in first["matches"]], [1, 2, 3])
         top = first["matches"][0]
         self.assertEqual(top["score_pct"], 100)
         self.assertTrue(all(r["text"] for r in top["reasons"]))
         codes = [r["code"] for r in top["reasons"]]
         self.assertEqual(codes, ["craft_match", "capacity_ok", "lead_ok", "budget_in_range"])
-        self.assertIn("1,200", top["reasons"][-1]["text"])      # Anju's A3 range ₹1,200-₹3,000, in words a person can read
+        self.assertIn("₹900-₹2,200", top["reasons"][-1]["text"])      # Rukmini's A3 range, in words a person can read
         self.assertIn("₹1,500", top["reasons"][-1]["text"])
 
     def test_style_changes_the_ranking_and_says_why(self):
         m = matches(self.A3 + ", Bharni style")
-        self.assertEqual(ids(m), ["sample-03", "sample-01", "sample-02"])
+        self.assertEqual(ids(m), ["sample-01", "sample-03", "sample-02"])      # Meera and Anju tie at 100% (Meera has more budget headroom)
         self.assertEqual([e["score_pct"] for e in m["matches"]], [100, 100, 90])
         self.assertEqual(m["matches"][2]["reasons"][1]["code"], "style_missing")
 
@@ -212,7 +212,7 @@ class TestRanking(PinnedToday):
     def test_a_total_budget_is_normalised_per_piece(self):
         m = matches("20 Madhubani paintings A3, total budget 30000, 15 jan tak")
         self.assertEqual(m["criteria"]["budget_per_piece_inr"], 1500.0)
-        self.assertEqual(ids(m), ["sample-03", "sample-01", "sample-02"])
+        self.assertEqual(ids(m), ["sample-02", "sample-01", "sample-03"])
 
     def test_capacity_excludes_and_explains(self):
         m = matches("50 Madhubani paintings A3 size, budget 1500 rupees each, 15 jan tak")
@@ -263,6 +263,135 @@ class TestRanking(PinnedToday):
         m = matches("20 Madhubani paintings A3, budget $30 each, 15 jan tak")
         self.assertIsNone(m["criteria"]["budget_per_piece_inr"])
         self.assertIn("nothing is converted", m["criteria"]["budget_note"])
+
+
+def fake(artisan_id, name, *, lo=1000, cap=30, lead=14, styles=("Bharni",)):
+    """A sample artisan identical to the others except for the three things the tie-breakers look at."""
+    return {
+        "id": artisan_id, "name": name, "sample": True, "craft": "Madhubani painting", "styles": list(styles),
+        "cluster": "Madhubani / Darbhanga, Bihar", "languages": ["hi"], "monthly_capacity": cap, "usual_lead_days": lead,
+        "price_ranges_inr": {"A3": {"min": lo, "max": lo + 1500}}, "self_declared_ids": {},
+    }
+
+
+class TestTieBreakers(PinnedToday):
+    BRIEF = "10 Madhubani paintings A3 size, budget 1500 rupees each, 15 jan tak"          # 35 days away
+
+    def rank(self, artisans, text=BRIEF):
+        r = parse(text)
+        return match_artisans(r["brief"], r["entities"], TODAY, artisans=artisans)
+
+    def order(self, artisans, text=BRIEF):
+        return [e["artisan"]["id"] for e in self.rank(artisans, text)["matches"]]
+
+    def test_a_three_way_tie_resolves_in_one_stable_order_whatever_order_the_data_comes_in(self):
+        from app.refdata import load_sample_artisans
+        data = load_sample_artisans()["artisans"]
+        reference = ids(matches(TestRanking.A3))
+        self.assertEqual(reference, ["sample-02", "sample-01", "sample-03"])
+        r = parse(TestRanking.A3)
+        for variant in (list(reversed(data)), data[2:] + data[:2], sorted(data, key=lambda a: a["name"])):
+            got = match_artisans(r["brief"], r["entities"], TODAY, artisans=variant)
+            self.assertEqual(ids(got), reference)
+        first = matches(TestRanking.A3)
+        self.assertEqual([e["score_pct"] for e in first["matches"]], [100, 100, 100])             # a genuine three-way tie
+        self.assertEqual([e["tiebreak"]["budget_headroom"] for e in first["matches"]], [600.0, 500.0, 300.0])
+        self.assertEqual([e["tiebreak"]["lead_margin_days"] for e in first["matches"]], [14, 21, 25])
+        self.assertEqual([e["tiebreak"]["capacity_headroom"] for e in first["matches"]], [0, 10, 40])
+
+    def test_budget_headroom_decides_first(self):
+        a = [fake("a", "Asha", lo=1000), fake("b", "Bina", lo=800), fake("c", "Chitra", lo=1200)]
+        self.assertEqual(self.order(a), ["b", "a", "c"])
+        why = self.rank(a)["why_first"]
+        self.assertEqual((why["code"], why["artisan_name"]), ("tie_budget", "Bina"))
+        self.assertEqual((why["params"]["margin"], why["params"]["other_margin"]), ("₹700", "₹500"))
+
+    def test_then_lead_time_margin_against_the_deadline(self):
+        a = [fake("a", "Asha", lead=20), fake("b", "Bina", lead=10), fake("c", "Chitra", lead=30)]
+        self.assertEqual(self.order(a), ["b", "a", "c"])
+        why = self.rank(a)["why_first"]
+        self.assertEqual((why["code"], why["params"]["margin"], why["params"]["other_margin"]), ("tie_lead", "25", "15"))
+
+    def test_then_capacity_headroom(self):
+        a = [fake("a", "Asha", cap=30), fake("b", "Bina", cap=80), fake("c", "Chitra", cap=12)]
+        self.assertEqual(self.order(a), ["b", "a", "c"])
+        why = self.rank(a)["why_first"]
+        self.assertEqual((why["code"], why["params"]["margin"], why["params"]["other_margin"]), ("tie_capacity", "70", "20"))
+
+    def test_without_a_firm_deadline_the_shorter_usual_lead_time_decides(self):
+        a = [fake("a", "Asha", lead=20), fake("b", "Bina", lead=9), fake("c", "Chitra", lead=15)]
+        text = "10 Madhubani paintings A3 size, budget 1500 rupees each"
+        self.assertEqual(self.order(a, text), ["b", "c", "a"])
+        why = self.rank(a, text)["why_first"]
+        self.assertEqual((why["code"], why["params"]["lead"], why["params"]["other_lead"]), ("tie_lead_days", 9, 15))
+        self.assertTrue(all(e["tiebreak"]["lead_margin_days"] is None for e in self.rank(a, text)["matches"]))
+
+    def test_when_nothing_separates_them_the_id_decides_and_the_sentence_says_so(self):
+        a = [fake("c", "Chitra"), fake("a", "Asha"), fake("b", "Bina")]
+        self.assertEqual(self.order(a), ["a", "b", "c"])
+        why = self.rank(a)["why_first"]
+        self.assertEqual((why["code"], why["params"]["tied"]), ("tie_order", ["Bina", "Chitra"]))
+        self.assertIn("fixed list order decides", why["text"]["en"])
+
+    def test_the_score_always_wins_over_every_tie_breaker(self):
+        # Chitra has by far the most headroom, but she does not list Bharni style, so she is not tied: she is behind.
+        a = [fake("a", "Asha", lo=1200), fake("b", "Bina", lo=1100), fake("c", "Chitra", lo=100, cap=500, lead=3, styles=("Kohbar",))]
+        m = self.rank(a, self.BRIEF + ", Bharni style")
+        self.assertEqual([e["artisan"]["id"] for e in m["matches"]], ["b", "a", "c"])
+        self.assertEqual([e["score_pct"] for e in m["matches"]], [100, 100, 90])
+        self.assertEqual(m["why_first"]["code"], "tie_budget")
+
+    def test_tie_breakers_do_not_change_any_score(self):
+        for e in matches(TestRanking.A3)["matches"]:
+            self.assertEqual(sum(1 for _ in e["reasons"]), 4)
+            self.assertEqual((e["score"], e["max_score"]), (90, 90))
+            self.assertEqual(set(e["tiebreak"]), {"budget_headroom", "lead_margin_days", "capacity_headroom"})
+
+    def test_a_clear_winner_is_explained_by_the_score_not_by_a_tie_breaker(self):
+        m = matches(TestRanking.A3 + ", Godna style")        # only Rukmini lists Godna among the artisans that fit
+        self.assertEqual(ids(m)[0], "sample-02")
+        self.assertEqual(m["why_first"]["code"], "score_lead")
+        self.assertEqual((m["why_first"]["params"]["pct"], m["why_first"]["params"]["next_pct"]), (100, 90))
+        self.assertIn("100%", m["why_first"]["text"]["en"])
+        self.assertIn("90%", m["why_first"]["text"]["en"])
+
+    def test_a_single_match_and_no_match(self):
+        one = matches("50 Madhubani paintings A3 size, budget 1500 rupees each, 15 jan tak")
+        self.assertEqual((ids(one), one["why_first"]["code"]), (["sample-03"], "only_match"))
+        none = matches("500 Madhubani paintings A3 15 jan tak")
+        self.assertEqual(none["matches"], [])
+        self.assertIsNone(none["why_first"])
+
+    def test_the_sentence_exists_in_every_language_fully_filled_in(self):
+        why = matches(TestRanking.A3)["why_first"]
+        self.assertEqual(set(why["text"]), {"en", "hi", "mr", "hr", "gu"})
+        for lang, sentence in why["text"].items():
+            self.assertNotRegex(sentence, r"[{}]", (lang, sentence))
+            self.assertIn("Rukmini", sentence)
+            self.assertIn("₹600", sentence)
+            self.assertIn("100%", sentence)
+        self.assertRegex(why["text"]["hi"], r"[\u0900-\u097F]")
+        self.assertRegex(why["text"]["gu"], r"[\u0A80-\u0AFF]")
+        self.assertIn("और", why["text"]["hi"])                    # "Meera और Anju": the joiner is in the reader's language
+        self.assertIn("અને", why["text"]["gu"])
+
+    def test_an_artisan_who_does_not_fit_gets_a_one_line_reason_in_every_language(self):
+        m = matches("20 Madhubani paintings A3 size, budget 1500 rupees each, 23 dec tak")       # 12 days away
+        by = {e["artisan"]["id"]: e for e in m["excluded"]}
+        self.assertEqual(set(by), {"sample-01", "sample-02", "sample-04", "sample-05", "sample-06"})
+        self.assertEqual(by["sample-02"]["excluded_line"]["en"], "Not a fit: usual lead time 21 days is 9 days too long for your deadline.")
+        self.assertEqual(by["sample-04"]["excluded_line"]["en"],
+                         "Not a fit: monthly capacity is 12 pieces, below the 20 asked; usual lead time 28 days is 16 days too long for your deadline.")
+        self.assertEqual(by["sample-05"]["excluded_line"]["en"], "Not a fit: makes Sikki craft, not Madhubani painting.")
+        for entry in m["excluded"]:
+            line = entry["excluded_line"]
+            self.assertEqual(set(line), {"en", "hi", "mr", "hr", "gu"})
+            for lang, text in line.items():
+                self.assertTrue(text and "{" not in text, (entry["artisan"]["id"], lang, text))
+                self.assertEqual(text.count("\n"), 0)                          # one line
+        self.assertTrue(by["sample-04"]["excluded_line"]["hi"].startswith("मेल नहीं: "))
+        self.assertTrue(by["sample-04"]["excluded_line"]["hi"].endswith("।"))
+        self.assertTrue(by["sample-04"]["excluded_line"]["gu"].startswith("મેળ ખાતા નથી: "))
 
 
 class TestSampleLabelAndNoPersonalData(PinnedToday):
@@ -414,6 +543,16 @@ class TestAPI(PinnedToday):
         self.assertTrue(r.headers["content-type"].startswith("application/json"))
         page = self.client.get("/sourcing")
         self.assertNotIn("alert(1)", page.text)
+
+    def test_the_api_returns_the_tie_breakers_the_sentence_and_the_exclusion_lines(self):
+        d = self.post("/api/brief", text="20 Madhubani paintings A3 size, budget 1500 rupees each, 15 jan tak")
+        m = self.get("/api/match", brief_id=d["brief_id"])
+        self.assertEqual([e["artisan"]["id"] for e in m["matches"]], ["sample-02", "sample-01", "sample-03"])
+        self.assertEqual(m["why_first"]["code"], "tie_budget")
+        self.assertIn("Rukmini is first", m["why_first"]["text"]["en"])
+        self.assertTrue(all("tiebreak" in e for e in m["matches"]))
+        self.assertTrue(all(e["excluded_line"]["en"].startswith("Not a fit: ") for e in m["excluded"]))
+        self.assertEqual(m["label"], "SAMPLE DATA")
 
     def test_zero_key_boot_and_the_page(self):
         page = self.client.get("/sourcing")

@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from app.basis import price_basis_cue
 from app.confusables import apply_chosen_term
 from app.deadlines import buyer_need_from_entities, find_deadline, today_ist
+from app.matchwhy import excluded_line_texts, why_first_texts
 from app.engine import (
     _NATIVE_DIGITS,
     _apply_scale_words,
@@ -413,6 +414,57 @@ def _s(n: float) -> str:
     return "" if n == 1 else "s"
 
 
+def _more_is_better(value: Optional[float]) -> Tuple[int, float]:
+    """Sort key part: a bigger margin sorts first; a missing margin sorts after every real one."""
+    return (0, -float(value)) if value is not None else (1, 0.0)
+
+
+def _rank_key(entry: Dict[str, Any]) -> Tuple[Any, ...]:
+    """Fit first (exactly the explained score), then the tie-breakers in a fixed order: budget headroom, lead-time
+    margin against the deadline, capacity headroom; then the shorter usual lead time; finally the id, so the order is
+    always the same for the same brief."""
+    tb = entry["tiebreak"]
+    return (
+        -entry["score_pct"], -entry["score"],
+        _more_is_better(tb["budget_headroom"]), _more_is_better(tb["lead_margin_days"]), _more_is_better(tb["capacity_headroom"]),
+        entry["artisan"]["usual_lead_days"] or 9999, entry["artisan"]["id"],
+    )
+
+
+def _explain_first(ranked: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """One plain sentence (in every language) for why the first artisan is first, naming the criterion that decided it."""
+    if not ranked:
+        return None
+    first = ranked[0]
+    name = first["artisan"]["name"]
+    base: Dict[str, Any] = {"name": name}
+    code = "only_match"
+    if len(ranked) > 1:
+        second = ranked[1]
+        base.update(next_name=second["artisan"]["name"], pct=first["score_pct"], next_pct=second["score_pct"])
+        if (first["score_pct"], first["score"]) != (second["score_pct"], second["score"]):
+            code = "score_lead"
+        else:
+            base["tied"] = [e["artisan"]["name"] for e in ranked[1:]
+                            if (e["score_pct"], e["score"]) == (first["score_pct"], first["score"])]
+            code = "tie_order"
+            for key, why, fmt in (
+                ("budget_headroom", "tie_budget", _money),
+                ("lead_margin_days", "tie_lead", lambda v: str(int(v))),
+                ("capacity_headroom", "tie_capacity", lambda v: str(int(v))),
+            ):
+                mine, theirs = first["tiebreak"][key], second["tiebreak"][key]
+                if mine is not None and theirs is not None and mine != theirs:
+                    code, base["margin"], base["other_margin"] = why, fmt(mine), fmt(theirs)
+                    break
+            else:
+                lead, other = first["artisan"]["usual_lead_days"], second["artisan"]["usual_lead_days"]
+                if lead is not None and other is not None and lead != other:
+                    code, base["lead"], base["other_lead"] = "tie_lead_days", lead, other
+    return {"artisan_id": first["artisan"]["id"], "artisan_name": name, "code": code, "params": base,
+            "text": why_first_texts(code, base)}
+
+
 def match_artisans(
     brief: Dict[str, Any],
     entities: Optional[Dict[str, Any]] = None,
@@ -523,22 +575,33 @@ def match_artisans(
                     budget=budget_per_piece, low=lo, high=hi,
                 ))
 
+        # Tie-breakers (L1): used ONLY between artisans whose score is exactly equal, and always shown.
+        #   budget_headroom   = budget per piece minus this artisan's usual lowest price for the size (more room = better)
+        #   lead_margin_days  = days to the firm deadline minus the artisan's usual lead time (more slack = better)
+        #   capacity_headroom = monthly capacity minus the quantity asked (more spare pieces = better)
+        tiebreak = {
+            "budget_headroom": round(budget_per_piece - rng["min"], 2) if (budget_per_piece is not None and rng) else None,
+            "lead_margin_days": (days_available - lead) if (days_available is not None and lead is not None) else None,
+            "capacity_headroom": ((a.get("monthly_capacity") or 0) - qty) if qty else None,
+        }
         entry = {
             "artisan": _public_artisan(a, size_key),
             "score": score,
             "max_score": max_score,
             "score_pct": round(100 * score / max_score) if max_score else 0,
             "reasons": reasons,
+            "tiebreak": tiebreak,
             "sample": True,
             "excluded": bool(blockers),
         }
         if blockers:
             entry["excluded_because"] = [r["text"] for r in blockers]
+            entry["excluded_line"] = excluded_line_texts(blockers)
             excluded.append(entry)
         else:
             ranked.append(entry)
 
-    ranked.sort(key=lambda e: (-e["score_pct"], -e["score"], e["artisan"]["usual_lead_days"] or 9999, e["artisan"]["id"]))
+    ranked.sort(key=_rank_key)
     for i, e in enumerate(ranked, start=1):
         e["rank"] = i
     excluded.sort(key=lambda e: e["artisan"]["id"])
@@ -552,6 +615,7 @@ def match_artisans(
             "budget_per_piece_inr": budget_per_piece,
             "budget_note": budget_note,
         },
+        "why_first": _explain_first(ranked),
         "matches": ranked,
         "excluded": excluded,
     }

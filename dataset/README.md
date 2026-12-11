@@ -52,3 +52,52 @@ against it before scoring anything):
 `price_basis` is `per_unit`, `total`, or `unknown` (a person could not tell: the parser must **ask**; then
 `expected_total` is `null` and `expected_action` is `ask_basis`). The gold block must agree with itself (a per-piece
 price needs `expected_total = quantity x price_value`), otherwise the row is refused.
+
+
+## Buyer cases (`buyer_cases.jsonl`): the dataset you grow yourself
+
+Terse buyer messages ("150 for 3", "150 ruppes per piece", "reduce by 50", "under 150") are where a reader is most tempted
+to guess. `dataset/buyer_cases.jsonl` keeps such messages together with **what a person says they mean**, and
+`make eval-buyer` (part of `make test`, so CI) fails if the buyer reader gets any of them wrong. Add every conversation
+that surprises you and the next change cannot quietly break it again.
+
+    make read MSG="150 for 3"          # what do we read? (and the question we would ask the buyer)
+    make add-case                      # type a buyer message; we show our reading; you say if it is right
+    make add-case MSG="150 for 3"
+    make import-chat FILE=chat.txt     # paste a whole conversation into a file; every "Buyer" line is reviewed
+    make eval-buyer                    # run every case (this is what `make test` runs)
+    python3 dataset/eval_buyer.py review    # label messages you saved without reviewing (`import-chat --no-review`)
+    python3 dataset/eval_buyer.py promote   # move pending cases that now pass into the regression set
+
+A pasted conversation looks like this (a header line, then the message; "Buyer: message" on one line works too):
+
+    Buyer (English)
+    150 for 3
+    Buyer (English)
+    150 ruppes per piece
+
+**Two files.** `buyer_cases.jsonl` is the regression set (all must pass). `buyer_cases_pending.jsonl` is a to-fix queue:
+messages the reader gets wrong today, or that nobody has labelled yet. It never fails the build. When a fix makes a
+pending case pass, `promote` moves it across.
+
+**A row** is one JSON object per line; list only the keys you care about (each is checked, the rest ignored):
+
+    {"id": "u-0001", "message": "150 for 3", "lang": "hi", "tags": ["bare-numbers"], "author": "you",
+     "expect": {"quantity": null, "price": null, "basis": "unknown", "unclear": "role"}}
+
+| key | values |
+|---|---|
+| `quantity` | `"3 pieces"`, or `null` for none |
+| `price` | `"₹150"`, `"$20"`, or `null` |
+| `basis` | `"unit"` (per piece), `"total"` (for the whole order), `"unknown"` (not said) |
+| `unclear` | `"none"`, `"role"` (cannot tell price from quantity), `"basis"` (per piece or total? not said) |
+| `discount` | `"amount:50"`, `"percent:10"`, or `null` |
+| `ceiling` | `"150"` (the most the buyer will pay), or `null` |
+| `intent` | `inquiry`, `haggling`, `accept`, `question`, `sample_request`, `unreadable` |
+
+`lang` is the language the **artisan** hears the summary in (default `hi`).
+
+**What this set is not: it is not an accuracy number.** These rows were written by the team that tuned the reader, so
+passing them shows the reader handles these phrasings, nothing about how it does on real buyers. It is a regression set
+(a dev set). The honest, held-out measurement is still `heldout.jsonl` (above), written by someone who did not tune the
+parser. Never quote "122 of 122" as accuracy.

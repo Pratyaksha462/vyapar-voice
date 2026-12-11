@@ -34,11 +34,13 @@ Built for the **Scaler × Wispr Flow – India Runs on Voice (Round 3 Grand Fina
 | 📅 | **Delivery deadlines** | *"1 Jan tak"* is resolved, read back, and checked against your lead time (late by N days / N days to spare) |
 | 👂 | **Buyer reader** | an English / Hindi / Hinglish / Marathi / Gujarati buyer message is summarised for you in your language, with intent, price and deadline understood |
 | 🤝 | **"Ok sure, I will buy it"** | a bare yes from the buyer is recognised and answered with the deal's last *confirmed* quote, never a guess |
+| 🔢 | **Terse buyer numbers** | `150 for 3` is flagged as unclear (never "150 pieces"); `150 ruppes per piece` is a per-piece price; `reduce by 50`, `10% off` and `under 150` are a discount and a ceiling; and you get the English question to send the buyer |
 | 🧾 | **Receipts** | order page with a SHA-256 terms fingerprint and an IST confirmation stamp; later edits are detectable |
 | 🔎 | **Sourcing desk** | read a buyer brief, rank six **fictional sample** artisans with reasons, send to several, compare quotes, accept one |
 | 📱 | **Share link + QR** | a live artisan answers from another phone through a 2-hour, single-request link |
 | 🏛️ | **Scheme passport + My IDs** | five government schemes (static, sourced, **not official**) and self-declared IDs that are never called "verified" |
 | 📊 | **Honest evaluation** | a dataset gate (≤ 2% wrong-total and silent-guess) and an *empty-on-purpose* held-out set for real measurements |
+| 🧪 | **Grow your own test set** | `make add-case` and `make import-chat` save any buyer conversation as a regression case; `make eval-buyer` (part of `make test`) keeps it passing |
 
 > The **one rule behind all of it: never guess, always confirm.** See [FEATURES.md](FEATURES.md) for how each feature works, the API, the data model and the safety invariants.
 
@@ -107,20 +109,21 @@ Also try a draft with no price (e.g. type `silk saree 2 weeks` in the manual box
 | 21 | In **1. Buyer's Message** tap **Buyer: Within 1 Week** (or **Buyer Deadline (1 Jan)**), then **🔊 Listen in My Language** | The summary gives the resolved date (*"आख़िरी तारीख: 17 दिसंबर 2026"*) and the **"Replying to buyer"** pill shows *needs within 1 week (by 17 December 2026)* |
 | 22 | Reply by typing/dictating `1200 rupees per piece` (no lead time), then `1200 rupees per piece, 4 weeks`, then **Edit by Voice** `lead time 5 days kar do` | Blue *"Say your lead time so it can be checked"* → red **⛔ 21 days after the buyer's deadline** (also **spoken**: *"आपका माल 21 दिन देर से तैयार होगा"*) → green **✅ Meets the buyer's deadline, 2 days to spare**. Sending is never wrongly blocked, and the deadline survives a second buyer message |
 | 23 | Tap **Silk Weave Quote**, **✅ Confirm** it, then in **1. Buyer's Message** type `Ok sure, I will buy it` and tap **🔊 Listen in My Language** | Understood as **agreement**, not an inquiry. The summary restates the deal's last *confirmed* terms in your language (*"ये शर्तें आपके पिछले पक्के भाव से ली गई हैं: … 50 पीस … 800 रुपये प्रति पीस … 2 हफ्ते"*) and your reply draft carries them. In a **new deal with no confirmed quote**, it says plainly that there are no confirmed terms and asks you to say them; a bare *"haan"* reply then asks for quantity, price and lead time instead of a dead end. Try `Ok, I will buy it if you reduce the price` or `maybe I will buy`: **not** a yes |
+| 24 | In **1. Buyer's Message** type `150 for 3` and tap **🔊 Listen in My Language**; then type `150 ruppes per piece` | The first is read as **unclear** (*"ग्राहक ने 150 और 3 लिखा है, पर मतलब साफ़ नहीं है…"*), never as "150 pieces", and a ⚠️ line shows the English question to send back: *Just to confirm what you meant by "150 for 3": which number is the price and which is the quantity, and is the price per piece or the total?* The second is read as **₹150 per piece** (*"कीमत 150 रुपये प्रति पीस है"*) with no quantity. Also try `reduce by 50`, `10% off`, `under 150`, `3 pieces at 150` (₹150 each), `450 for 3 pieces` (₹450 total), `2 dozen at 150` (24 pieces) |
 
 ### The sourcing desk (`/sourcing`, tap **🔎 Sourcing** on the home page)
 
 | # | Do this | You should see / hear |
 |---|---------|------------------------|
-| 24 | Tap **Hindi brief** | A *what I understood* card (Madhubani painting, 20 pieces, A3, ₹30,000, 15 January 2027, gift + wedding), then the 💰 question **"₹30,000 per piece, or total for 20 pieces?"**. Nothing is compared with a price until you answer. After *total* (₹1,500 per piece) the ranked table shows **Rukmini, Meera and Anju** (all 100%; Rukmini is first because the budget leaves the most room above her usual price, and a plain sentence says so in your language) with ✓/✗ reasons, a **SAMPLE DATA** label and self-declared ID badges; Pushpa (12 pieces a month) and the two Sikki artisans are under *Not a fit* with the reason. Switch to हिंदी / मराठी / ગુજરાતી to see it translated |
-| 25 | Tick **Anju, Meera and Rukmini**, choose **Anju** as the *live artisan* and tap **Send brief** | Three cards. Meera and Rukmini answer one after another, each tagged **SIMULATED** (per-piece price **and** total, lead time vs your 15 January deadline in green, *Terms verified (4/4)*, a receipt ref). Anju's desk opens beside them with the brief summarised in Hindi and the budget stated both ways: reply `1300 rupees each, 10 days` by voice or Flow-app text and confirm; her **LIVE** card fills in within 2 s. *Cheapest* and *Fastest* appear only because two or more real quotes exist. **Accept** Meera: an order and receipt whose page says **SIMULATED**, not "voice-confirmed". **Reset demo** clears it |
-| 26 | After sending a brief with a **live artisan**, tap **Share link for another device** on her card | A link, a **Copy** button, an expiry time (2 hours) and a **QR code**. On a second phone, scan it (or open the link): her desk opens with the brief read to her in Hindi, the budget both ways, and a banner saying the link can only read this one request and send one quote. The token disappears from the address bar at once. She replies and confirms; her **LIVE** card appears on your page within 2 s, **Accept** makes a receipt that says *voice-confirmed by the artisan*. Edit one character of the link and her desk says it is not valid |
+| 25 | Tap **Hindi brief** | A *what I understood* card (Madhubani painting, 20 pieces, A3, ₹30,000, 15 January 2027, gift + wedding), then the 💰 question **"₹30,000 per piece, or total for 20 pieces?"**. Nothing is compared with a price until you answer. After *total* (₹1,500 per piece) the ranked table shows **Rukmini, Meera and Anju** (all 100%; Rukmini is first because the budget leaves the most room above her usual price, and a plain sentence says so in your language) with ✓/✗ reasons, a **SAMPLE DATA** label and self-declared ID badges; Pushpa (12 pieces a month) and the two Sikki artisans are under *Not a fit* with the reason. Switch to हिंदी / मराठी / ગુજરાતી to see it translated |
+| 26 | Tick **Anju, Meera and Rukmini**, choose **Anju** as the *live artisan* and tap **Send brief** | Three cards. Meera and Rukmini answer one after another, each tagged **SIMULATED** (per-piece price **and** total, lead time vs your 15 January deadline in green, *Terms verified (4/4)*, a receipt ref). Anju's desk opens beside them with the brief summarised in Hindi and the budget stated both ways: reply `1300 rupees each, 10 days` by voice or Flow-app text and confirm; her **LIVE** card fills in within 2 s. *Cheapest* and *Fastest* appear only because two or more real quotes exist. **Accept** Meera: an order and receipt whose page says **SIMULATED**, not "voice-confirmed". **Reset demo** clears it |
+| 27 | After sending a brief with a **live artisan**, tap **Share link for another device** on her card | A link, a **Copy** button, an expiry time (2 hours) and a **QR code**. On a second phone, scan it (or open the link): her desk opens with the brief read to her in Hindi, the budget both ways, and a banner saying the link can only read this one request and send one quote. The token disappears from the address bar at once. She replies and confirms; her **LIVE** card appears on your page within 2 s, **Accept** makes a receipt that says *voice-confirmed by the artisan*. Edit one character of the link and her desk says it is not valid |
 
 ### Schemes and IDs
 
 | # | Do this | You should see / hear |
 |---|---------|------------------------|
-| 27 | Open **🏛 Schemes** (or `/schemes`), switch हिंदी / मराठी / हरियाणवी / ગુજરાતી. Then **My Shop → My IDs**, tick *PM Vishwakarma*, save, confirm any quote | Five scheme cards, each ending with *"अपनी पात्रता की जाँच अपने स्थानीय कार्यालय में करें।"* (in your language), an official link that opens in a new tab, a *last checked* date and a **NOT OFFICIAL** banner. No eligibility is ever decided. The tick shows up as **"PM Vishwakarma (self-declared)"** on the quote sheet, on the buyer's thread card and on the order page, never as "verified". A small dismissible digital-payments tip appears after the confirmed quote and does not block anything |
+| 28 | Open **🏛 Schemes** (or `/schemes`), switch हिंदी / मराठी / हरियाणवी / ગુજરાતી. Then **My Shop → My IDs**, tick *PM Vishwakarma*, save, confirm any quote | Five scheme cards, each ending with *"अपनी पात्रता की जाँच अपने स्थानीय कार्यालय में करें।"* (in your language), an official link that opens in a new tab, a *last checked* date and a **NOT OFFICIAL** banner. No eligibility is ever decided. The tick shows up as **"PM Vishwakarma (self-declared)"** on the quote sheet, on the buyer's thread card and on the order page, never as "verified". A small dismissible digital-payments tip appears after the confirmed quote and does not block anything |
 
 ---
 
@@ -174,6 +177,7 @@ flowchart LR
 make test                      # EVERYTHING CI runs: Python tests + Node tests + the dataset gate + the held-out report
 make eval                      # the dataset gate alone: exits 1 if wrong-total or silent-guess on dataset/negotiation_gold.jsonl exceeds 2%
 make eval-heldout              # the HELD-OUT set (dataset/heldout.jsonl): the same metrics, reported separately; prints "no rows" while it is empty
+make eval-buyer                # the BUYER-MESSAGE cases (dataset/buyer_cases.jsonl): terse messages like "150 for 3"; must all pass
 make eval-cases                # hand-labelled negotiation cases (evals/negotiation_cases.jsonl): informational per-tag scores
 python3 -m unittest discover -s tests -v
 node tests/test_flow_asr.js && node tests/test_call_flow.js && node tests/test_qr.js
@@ -181,7 +185,9 @@ node tests/test_flow_asr.js && node tests/test_call_flow.js && node tests/test_q
 
 > 🧪 **Held-out evaluation (empty today, on purpose).** `dataset/negotiation_gold.jsonl` is synthetic and the parser was tuned against its phrasings, so its 0.0% is not an error rate on real speech. `dataset/heldout.jsonl` is where real measurements go: rows follow `dataset/heldout.schema.json`, **must be written by someone who did not tune the parser**, must not be copied from the synthetic set, and must never be used to tune the parser afterwards (if you look at its failures to fix the parser, those rows are burned: write fresh ones). `make eval-heldout` validates the rows (a row that breaks any of these rules stops the run, with line numbers) and then reports exactly the same metrics as `make eval`, separately. Until rows exist it says so ("no rows") and **no held-out number should be quoted**. See `dataset/README.md`.
 
-**485 automated tests** (22 Python files plus 3 Node suites) guard the behaviour above. Every file, what it proves:
+> 🧪 **Grow your own buyer test set.** `dataset/buyer_cases.jsonl` keeps terse buyer messages (`150 for 3`, `150 ruppes per piece`, `reduce by 50` …) together with what a person says they mean, and `make eval-buyer` (part of `make test`) fails if the reader gets any wrong. Add every conversation that surprises you: `make read MSG="150 for 3"` shows how we read it, `make add-case` saves one (we show our reading, you say if it is right), and `make import-chat FILE=chat.txt` takes a pasted conversation (`Buyer (English)` / the message, repeated). Messages the reader gets wrong wait in `dataset/buyer_cases_pending.jsonl` until a fix makes them pass. **It is a regression set written by the team that tuned the reader: it is not an accuracy number.** See `dataset/README.md`.
+
+**532 automated tests** (23 Python files plus 3 Node suites) guard the behaviour above. Every file, what it proves:
 
 | File | Tests | What it proves |
 |---|---|---|
@@ -194,6 +200,7 @@ node tests/test_flow_asr.js && node tests/test_call_flow.js && node tests/test_q
 | `tests/test_buyer_deadline.py` | 30 | the buyer's deadline is understood, every reply is judged *fits / late by N days / you haven't said*, spoken in all 9 languages, survives later buyer messages, and the order records the gap |
 | `tests/test_buyer_language.py` | 36 | buyer language detection (en / hi / hi-latn / mr / gu / other), haggling / accept / sample / question / inquiry in 5 languages, the Reply language setting, buyer-language reply plus English copy, verification for both |
 | `tests/test_acceptance.py` | 23 | "Ok sure, I will buy it": a 28-phrase yes table and a 24-phrase not-a-yes table (conditions, doubts, refusals, questions, haggling), the deal's last *confirmed* quote restated and never guessed, the no-quote message, all 9 language packs, the whole flow through the API including the floor guard |
+| `tests/test_buyer_numbers.py` | 47 | terse buyer numbers: `150 for 3` is unclear and never "150 pieces", `150 ruppes per piece` is a per-piece price, misspelt rupees and dollars, `for` = whole lot / `at` = each, discounts and ceilings are not prices, numbers that are not about the deal are ignored, a Hindi number word inside an English sentence is not a number, every language's sentences have no Latin text, the English question for the buyer, the API and the LLM path, and the whole case tool (`dataset/eval_buyer.py`: add, review, promote, paste a chat, validation) plus the 120+ labelled cases themselves |
 | `tests/test_indic_numbers.py` | 18 | every Marathi/Gujarati number 1–99 through the real pipeline, fractions (`સવા`, `दीड`, `पावणे`), fused hundreds, whole spoken sentences |
 | `tests/test_receipt.py` | 4 | canonical terms SHA-256 stability, tamper detection, one-way device hashing, IST timestamps, XSS escaping in receipt rendering |
 | `tests/test_pricing.py` | 4 | per-device price sanity (`unusual`, `no_history`, `ok`, currency flip, cross-device privacy) |
@@ -262,6 +269,7 @@ The full table with defaults is in [FEATURES.md §7](FEATURES.md#7-configuration
 - **No payments, no accounts.** Receipts are proforma records, not contracts. A share link is a **bearer token** (2 hours, one request, two actions). IDs are **self-declared**; the scheme passport is **not official** and its five links still need to be opened by a person.
 - "Ok sure, I will buy it" is recognised from a **cautious list of phrases**, not from meaning; its terms come only from the deal's last *confirmed* quote on this device.
 - **Deadlines:** exact dates, `kal/parso`, weekdays and `end of month` are resolved; `next week` and festivals are kept as text and flagged for confirmation. Set `VYAPAR_TODAY` to pin "today" when rehearsing.
+- **Terse buyer numbers are read from the words around them, in English and Hinglish first.** `150 ruppes per piece`, `3 pieces at 150`, `450 for 3 pieces`, `reduce by 50` and `under 150` are understood; a bare `150 for 3` is flagged as unclear on purpose. Hindi, Marathi and Gujarati cover the common cues only, and the artisan's own reply box still reads a bare `150 for 3` as a quantity of 150 (it shows its usual "double-check" warning about the missing price).
 - **Single-node SQLite** (the `vyapar_data` Docker volume); rate limiting is in-process.
 
 ## 🗺️ Roadmap (planned: not built, or built but not enabled)
@@ -299,6 +307,7 @@ vyapar-voice/
 │   ├── receipt.py            # canonical terms, SHA-256 fingerprint, device hash, IST stamp
 │   ├── buyer_intents.py      # multilingual buyer-intent lexicon (inquiry, haggle, accept, sample, question)
 │   ├── buyer_accept.py       # "buyer said yes": last-confirmed-quote restatement packs
+│   ├── buyer_numbers.py      # terse buyer numbers ("150 for 3"): price / quantity / discount / ceiling by the words around them, else UNCLEAR + a question for the buyer
 │   ├── reply.py              # the reply the buyer receives, in the buyer's language, plus the English copy
 │   ├── brief.py              # sourcing: read a buyer brief, rank the SAMPLE artisans with reasons
 │   ├── matchwhy.py           # "why this artisan is first" / "why excluded" sentences (en/hi/mr/gu)
@@ -307,12 +316,13 @@ vyapar-voice/
 │   ├── refdata.py            # loads data/*.json (also from /app/reference_data in Docker)
 │   └── flow.py               # Wispr Flow client-token broker (daily cap, access code) and /api/glossary
 ├── data/                     # sample_artisans.json (6 fictional), crafts.json, schemes.json (static, non-authoritative)
-├── dataset/                  # negotiation_gold.jsonl (synthetic), heldout.jsonl (empty), eval_engine.py, README.md
+├── dataset/                  # negotiation_gold.jsonl (synthetic), heldout.jsonl (empty), eval_engine.py, README.md,
+│                             #   buyer_cases.jsonl + buyer_cases_pending.jsonl + eval_buyer.py (the buyer-message dataset you grow yourself)
 ├── evals/                    # negotiation_cases.jsonl + run_eval.py (informational)
 ├── docs/                     # DEMO_SCRIPT, KNOWN_LIMITATIONS, BACKUP_PLAN, PHONE_FLOW, FLOW_KEY_DAY_OF, WISPR_FLOW, NOISE_TEST, GIF + screenshots
 ├── static/                   # PWA: index.html, app.js, styles.css, sourcing.{html,js,css}, schemes.{html,js}, demo.html, noise-test.html,
 │                             #      flow-test.html, call_flow.js, flow_asr.js, qr.js, noise_prompts.json, manifest.json, sw.js
-├── tests/                    # 22 Python unittest files + 3 Node suites (test_flow_asr.js, test_call_flow.js, test_qr.js)
+├── tests/                    # 23 Python unittest files + 3 Node suites (test_flow_asr.js, test_call_flow.js, test_qr.js)
 └── .github/workflows/ci.yml  # runs exactly `make test`
 ```
 

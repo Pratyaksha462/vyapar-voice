@@ -192,6 +192,10 @@ Before M1, *"Ok sure, I will buy it"* was summarised as an inquiry and the artis
 
 Code: `app/buyer_accept.py` (`ACCEPT_PACKS` for 9 languages, `usable_last_quote`), `app/buyer_intents.py`, `app/engine.py` (`_local_translate_buyer_message`, `generate_b2b_draft`), `app/main.py` (`/api/translate-buyer`). Tests: `tests/test_acceptance.py`.
 
+### 2.3b Journey B2: the buyer writes only numbers (task M4)
+
+A buyer who types `150 for 3` has not said what the numbers are. The app no longer guesses: it tells the artisan, in their language, that the message is **unclear** (price or quantity? per piece or total?) and shows an English question to send back. `150 ruppes per piece` is read as ₹150 per piece (and no quantity). `reduce by 50`, `10% off` and `under 150` are a discount and a ceiling, not a price and not a quantity. Details in F10; the labelled cases in F20.
+
 ### 2.4 Journey C: sourcing (buyer, one device)
 
 1. **Brief.** On `/sourcing` the buyer types or taps a sample brief (e.g. Hindi *"मुझे 20 मधुबनी पेंटिंग चाहिए, A3 साइज़ में, बजट 30000 रुपये, 15 जनवरी तक, शादी के गिफ्ट के लिए"*). `POST /api/brief` returns a *what I understood* card (craft, size, quantity, budget, deadline, use case) read from hi / en / Hinglish / mr / gu text; numbers are never borrowed across fields.
@@ -297,6 +301,8 @@ Each entry: **What** the user sees · **How** it works · **Code** · **Tests** 
 - **How:** language detection (en / hi-Deva / hi-Latn / mr / gu / other), a multilingual intent lexicon (inquiry, haggling, acceptance, sample request, question, price question) with priority rules, `buyer_entities` as reply context (`_apply_buyer_context`): product, MOQ, price, deadline carry into the reply (a stance of *accept* carries price/timeline/quantity from context). **Reply language** (`reply_lang`: *Same as buyer* / English / हिंदी / मराठी / ગુજરાતી) controls what the buyer receives: the quote appears in the buyer's language with the **English copy** beneath, both highlighted and both verified; Roman-script Hinglish buyers get English; languages without a template get English with a note.
 - **Tests:** `tests/test_buyer_language.py` (36), `tests/test_buyer_deadline.py`, `tests/test_acceptance.py`.
 
+**Terse numbers (task M4, `app/buyer_numbers.py`).** The reader no longer turns a bare number into "N pieces" (a silent guess: `150 for 3` used to become 150 pieces and `reduce by 50` 50 pieces). Each number's role comes from the words around it: a currency, `per piece`, `each` or `at` makes it a price (`at` means each, `for` means the whole lot); `need`, `nos` or a unit word make it a quantity; `reduce by`, `off` or `%` make it a discount; `under`, `max` or `up to` make it a ceiling; samples, order numbers, phone numbers and a Hindi number word inside an English sentence (`do you make…`) are ignored; dozens become counts. Anything still ambiguous (`150`, `150 for 3`, `3 x 150`, `50 pieces, 800`) is **flagged, not guessed**: the artisan hears (in their language, numbers only, no Latin text for the voice) that it is unclear and to ask the buyer, the response carries `clarify_question_en` (English, for the buyer: *Just to confirm what you meant by "150 for 3": which number is the price and which is the quantity, and is the price per piece or the total?*), the existing warning line shows it as *Ask the buyer: …*, and the intents include `unclear_numbers`. Misspellings such as `ruppes`, `rupes`, `rupiya`, `dolars` and the price mark `150/-` are understood, and the artisan's reply box now reads `3 pieces at 150` (it used to drop the price). New additive response fields on `/api/translate-buyer`: `buyer_numbers`, `clarify_question_en`, `number_note`. Tests: `tests/test_buyer_numbers.py`. Limits: English and Hinglish are covered most; Hindi, Marathi and Gujarati get the common cues; the artisan's own reply box still reads a bare `150 for 3` as a quantity of 150.
+
 ### F11. Buyer says yes (task M1)
 
 Described in [section 2.3](#23-journey-b-the-buyer-says-yes-task-m1). Tests: `tests/test_acceptance.py` (23): a 28-phrase yes table, a 24-phrase not-a-yes table, last-quote rules (unconfirmed / unanswered basis / below-floor / other device are ignored; total stays total), the no-quote message, all 9 language packs, and the whole flow through the API including the floor guard.
@@ -352,6 +358,7 @@ See [section 2.6](#26-journey-e-schemes-and-my-ids). The page builds from `GET /
 - **Dataset gate (`make eval`):** `dataset/eval_engine.py` runs `dataset/negotiation_gold.jsonl` (1,500 **synthetic**, template-generated rows, `dataset/gen_dataset.py`) through the engine and fails the build if **wrong-total** or **silent-guess** exceeds 2% (a third metric, *over-ask*, is reported). Currently 0.0000 / 0.0000 / 0.0000 on n=1500. **That shows the parser covers its own templates, not an error rate on real speech.**
 - **Held-out set (`make eval-heldout`):** `dataset/heldout.jsonl` is **empty on purpose**; the schema is `dataset/heldout.schema.json`. Rows **must be written by someone who did not tune the parser**, must not be copied from the synthetic set, and must never be used to tune it afterwards. Invalid rows stop the run with line numbers; with no rows it says *"no rows"*, a gate can never pass on zero rows, and **no held-out number should be quoted** until real rows exist.
 - **Hand-labelled cases (`make eval-cases`):** `evals/negotiation_cases.jsonl` via `evals/run_eval.py`, informational per-tag scores.
+- **Buyer cases (`make eval-buyer`, task M4):** `dataset/buyer_cases.jsonl` holds terse buyer messages and the reading a person says is right (quantity, price, per piece or total, unclear or not, discount, ceiling, intent); `make eval-buyer` is part of `make test`. You grow it yourself: `make add-case` (we show our reading, you say if it is right), `make import-chat FILE=chat.txt` (paste a conversation), `make read MSG="…"`. Messages the reader gets wrong wait in `dataset/buyer_cases_pending.jsonl` (a to-fix queue) until `promote`. **It is a dev set written by the people who tuned the reader, never an accuracy number.**
 - **Tests:** `tests/test_heldout.py` (13), `tests/test_price_basis.py` (gate).
 
 ---
@@ -386,7 +393,7 @@ Conventions: all data routes are scoped by the `X-Device-Id` header (≤ 64 char
 | `POST /api/resolve-choice` | answer a forced-choice card | `{entities, chosen_term, chosen_value, chosen_option, …}` |
 | `POST /api/reply` | re-render the buyer-language reply for existing entities | |
 | `POST /api/readback` | re-render the native read-back | |
-| `POST /api/translate-buyer` | summarise the buyer's message for the artisan | `{message, lang, deal_id}`; uses the deal's last confirmed quote for a bare "yes"; empty → 400 |
+| `POST /api/translate-buyer` | summarise the buyer's message for the artisan | `{message, lang, deal_id}`; uses the deal's last confirmed quote for a bare "yes"; unclear numbers add `buyer_numbers`, `clarify_question_en`, `number_note`; empty → 400 |
 | `POST /api/confirm` | mark a draft confirmed (with transcript, engine) | **409** if below the floor and not overridden |
 | `GET /api/deals` | list this device's deals | |
 | `POST /api/deals` | create a deal `{title}` | |
@@ -577,6 +584,7 @@ No framework, no bundler, no build step. Pure logic is kept in small files that 
 | `app/receipt.py` | canonical terms, SHA-256 fingerprint, device hash, IST stamp |
 | `app/buyer_intents.py` | multilingual buyer-intent lexicon and `detect_buyer_intents` |
 | `app/buyer_accept.py` | "buyer said yes" packs, `usable_last_quote` |
+| `app/buyer_numbers.py` | terse buyer numbers: price / quantity / discount / ceiling by the words around them, dozens, `150/-`, UNCLEAR flags and the English question for the buyer, and the artisan-language sentences (`NUMBER_PACKS`) |
 | `app/reply.py` | the reply the **buyer** receives, in the buyer's language (en/hi/mr/gu) plus the English copy, composed from the same structured facts as the draft and read-back so the numbers cannot drift; "Same as buyer" resolves from the buyer's language, Roman-script buyers get English |
 | `app/brief.py` | brief parsing, budget basis, artisan matching, reasons |
 | `app/matchwhy.py` | "why first" / "why excluded" sentences |
@@ -586,6 +594,7 @@ No framework, no bundler, no build step. Pure logic is kept in small files that 
 | `app/flow.py` | Wispr Flow token broker and glossary |
 
 Other top-level: `Dockerfile` (Python 3.11; `COPY data ./reference_data`), `docker-compose.yml` (one service, volume `vyapar_data`), `Makefile`, `.github/workflows/ci.yml` (runs exactly `make test`), `requirements.txt` (fastapi, uvicorn, httpx, pydantic, edge-tts), `dataset/`, `evals/`, `docs/`, `tests/`.
+The dataset tooling lives in `dataset/`: `eval_engine.py` (the artisan-side gate and held-out report), `eval_buyer.py` (the buyer-message cases and the case tool), `buyer_cases.jsonl`, `buyer_cases_pending.jsonl`, `heldout.jsonl`.
 
 ---
 
@@ -598,18 +607,22 @@ make test             # = Python unittest + 3 Node suites + dataset gate + held-
 make eval             # dataset gate alone
 make eval-heldout     # held-out set ("no rows" while empty)
 make eval-cases       # hand-labelled cases (informational)
+make eval-buyer       # the buyer-message cases (terse messages such as "150 for 3"); part of make test
+make read MSG="150 for 3"      # how do we read a buyer message?
+make add-case         # add a buyer message to the dataset
+make import-chat FILE=chat.txt # review every Buyer line of a pasted conversation
 ```
 
 ### 11.2 What is automated
 
-**485 automated tests** across 22 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
+**532 automated tests** across 23 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
 
 | Area | Test files |
 |---|---|
 | parser, numbers, glossary | `tests/test_engine.py`, `tests/test_indic_numbers.py`, `tests/test_verify.py` |
 | forced choices | `tests/test_confusables.py`, `tests/test_price_basis.py`, `tests/test_floor.py` |
 | dates and deadlines | `tests/test_deadlines.py`, `tests/test_buyer_deadline.py` |
-| buyer reader and acceptance | `tests/test_buyer_language.py`, `tests/test_acceptance.py` |
+| buyer reader and acceptance | `tests/test_buyer_language.py`, `tests/test_acceptance.py`, `tests/test_buyer_numbers.py` |
 | receipts, price check | `tests/test_receipt.py`, `tests/test_pricing.py` |
 | API, pages, Flow | `tests/test_api.py`, `tests/test_pages.py`, `tests/test_flow.py`, `tests/test_flow_asr.js`, `tests/test_call_flow.js` |
 | sourcing | `tests/test_sourcing_data.py`, `tests/test_brief.py`, `tests/test_threads.py` |
@@ -640,6 +653,7 @@ The authoritative list is [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md)
 - A share link is a **bearer token** (2 h, one thread, two actions), tested in two browser profiles rather than two phones; our QR encoder is checked against one independent decoder, not every phone camera.
 - IDs are **self-declared**; scheme facts are not machine-verified and two official links were unreachable from the build machine.
 - Acceptance detection is **phrase-based and deliberately cautious**; the terms of a bare "yes" come only from the last confirmed quote on that deal and device.
+- Terse buyer numbers are read from the words around them, English and Hinglish first (Hindi, Marathi and Gujarati cover the common cues); a bare `150 for 3` is **flagged unclear on purpose**; the artisan's own reply box still reads a bare `150 for 3` as a quantity of 150. `dataset/buyer_cases.jsonl` is a dev set, not an accuracy.
 - INR/USD only; Maithili not supported; single-node SQLite; rate limiting is in-process.
 
 ### Planned (not built, or built but not enabled)
@@ -675,6 +689,9 @@ Newest last. `CHANGES.md` has the full entry for each.
 | K5 | release prep; tag `finale-rc1` | `3a7ad68` |
 | L1 / L2 / L3 | match tie-breakers and "why first" / held-out scaffold / share link + QR | `5b976b9` / `17f36ad` / `6c33078` |
 | M1 | a buyer who says yes without the terms | `9bfc0be` |
+| M2 | README rewrite, `FEATURES.md`, drift guards | `44d57ac` |
+| M3 | Wispr Flow API described as planned, not working | `cf2c531` |
+| M4 | terse buyer numbers (`150 for 3`), the buyer-case dataset and its tool | this change |
 
 `main` is untouched at `563d225` until the branch is reviewed and merged by a human; do not push to `main`.
 

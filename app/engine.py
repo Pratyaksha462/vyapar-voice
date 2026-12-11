@@ -36,6 +36,7 @@ from app.deadlines import (
     today_ist,
 )
 from app.buyer_accept import ACCEPT_PACKS, CARRIED_FIELDS, NEED_TERMS_EN, PRICE_GROUP, usable_last_quote
+from app.buyer_numbers import NUMBER_PACKS, prepare_buyer_text, resolve_buyer_numbers
 from app.floor import (
     english_warning as floor_english_warning,
     evaluate_floor,
@@ -479,7 +480,9 @@ _PRODUCT_STEMS: List[Tuple[str, str]] = [
 ]
 
 
-def _extract_entities(processed_text: str) -> Dict[str, Any]:
+def _extract_entities(processed_text: str, trace: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """`trace` (buyer reader only): when given, a bare number is NOT silently turned into "N pieces". The numbers that
+    could not be placed are handed back in `trace` for app/buyer_numbers.py to decide, or to flag as unclear."""
     lower = processed_text.lower()
     lower = _apply_scale_words(re.sub(r"(?<=\d),(?=\d)", "", lower.translate(_NATIVE_DIGITS)))
 
@@ -562,13 +565,13 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
     dollar_match = re.search(
         rf"(?:\$\s*(\d+(?:\.\d+)?)|{_LETTER_BEFORE}usd\s*\.?\s*(\d+(?:\.\d+)?)|"
         rf"(\d+(?:\.\d+)?)\s*(?:डॉलर[्सलामध्येचाचीचे]*|डालर[ला]*|ડૉલર|ડોલર|"
-        rf"டாலர்|డాలర్లు|ডলার|ಡಾಲರ್|ഡോളർ|dollars?|usd){_LETTER_AFTER})",
+        rf"டாலர்|డాలర్లు|ডলার|ಡಾಲರ್|ഡോളർ|dollars?|dolars?|dollors?|dollers?|usd){_LETTER_AFTER})",
         lower,
     )
     rupee_match = re.search(
-        rf"(?:₹\s*(\d+(?:\.\d+)?)|{_LETTER_BEFORE}(?:rs\.?|inr|रु\.?|રૂ\.?)\s*(\d+(?:\.\d+)?)|"
+        rf"(?:₹\s*(\d+(?:\.\d+)?)|{_LETTER_BEFORE}(?:rs\.?|inr|rupees?|ruppees?|ruppes?|rupes?|रु\.?|રૂ\.?)\s*(\d+(?:\.\d+)?)|"
         rf"(\d+(?:\.\d+)?)\s*(?:रुपय[ेएािों]*|रूपय[ेएािों]*|रुपया[ंच्तलमां]*|रुपि[याये]*|रु\.?|"
-        rf"રૂપિ[યાયેનાનીનુંમાં]*|રૂ\.?|ரூபாய்|రూపాయలు|টাকা|ರೂಪಾಯಿ|രൂപ|rupees?|rupaye|rs\.?|inr){_LETTER_AFTER})",
+        rf"રૂપિ[યાયેનાનીનુંમાં]*|રૂ\.?|ரூபாய்|రూపాయలు|টাকা|ರೂಪಾಯಿ|രൂപ|rupees?|ruppees?|ruppes?|rupes?|rupess|rupeess|rupaye|rupaiye|rupay|rupaya|rupiya|rupiye|rupyaa?|roopaye|roopay|roopees?|rs\.?|inr){_LETTER_AFTER})",
         lower,
     )
     price_kw_before = re.search(
@@ -583,40 +586,52 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
         lower,
     )
     price_at_or_each = re.search(
-        rf"(?:@\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:per\s+(?:piece|pc|unit|saree)|each){_LETTER_AFTER})",
+        rf"(?:@\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:per\s+(?:piece|pc|unit|saree)|each){_LETTER_AFTER}|"
+        # "3 pieces at 150" (a unit word, then "at", then a number that is not a time or a duration)
+        rf"(?<=pieces )at\s+(\d+(?:\.\d+)?)(?!\s*(?:am|pm|weeks?|days?|months?|hafte|din)\b){_LETTER_AFTER}|"
+        rf"(?<=piece )at\s+(\d+(?:\.\d+)?)(?!\s*(?:am|pm|weeks?|days?|months?|hafte|din)\b){_LETTER_AFTER}|"
+        rf"(?<=pcs )at\s+(\d+(?:\.\d+)?)(?!\s*(?:am|pm|weeks?|days?|months?|hafte|din)\b){_LETTER_AFTER}|"
+        rf"(?<=sarees )at\s+(\d+(?:\.\d+)?)(?!\s*(?:am|pm|weeks?|days?|months?|hafte|din)\b){_LETTER_AFTER})",
         lower,
     )
 
+    price_span = None
+    qty_span = None
     if dollar_match:
         val = _clean_num_str(next(g for g in dollar_match.groups() if g is not None))
         price = f"${val}"
         currency_symbol = "$"
         currency_spoken = "dollars"
         excluded_spans.append(dollar_match.span())
+        price_span = dollar_match.span()
     elif rupee_match:
         val = _clean_num_str(next(g for g in rupee_match.groups() if g is not None))
         price = f"₹{val}"
         currency_symbol = "₹"
         currency_spoken = "rupaye"
         excluded_spans.append(rupee_match.span())
+        price_span = rupee_match.span()
     elif price_kw_before and not _overlaps(price_kw_before.span(1), excluded_spans):
         val = _clean_num_str(price_kw_before.group(1))
         price = f"₹{val}"
         currency_symbol = "₹"
         currency_spoken = "rupaye"
         excluded_spans.append(price_kw_before.span())
+        price_span = price_kw_before.span()
     elif price_kw_after and not _overlaps(price_kw_after.span(1), excluded_spans):
         val = _clean_num_str(price_kw_after.group(1))
         price = f"₹{val}"
         currency_symbol = "₹"
         currency_spoken = "rupaye"
         excluded_spans.append(price_kw_after.span())
+        price_span = price_kw_after.span()
     elif price_at_or_each and not _overlaps(price_at_or_each.span(), excluded_spans):
         val = _clean_num_str(next(g for g in price_at_or_each.groups() if g is not None))
         price = f"₹{val}"
         currency_symbol = "₹"
         currency_spoken = "rupaye"
         excluded_spans.append(price_at_or_each.span())
+        price_span = price_at_or_each.span()
 
     # "एक पीस का दाम 800, आठ साड़ियां" / "ek piece ka rate 500, 2 sarees": the "1 piece" is the unit the
     # RATE refers to, not the quantity. Exclude it so the real quantity (8 / 2) is found.
@@ -648,6 +663,7 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
             q_unit = f"{q_unit}s"
         quantity = f"{q_num} {q_unit}"
         excluded_spans.append(qty_match.span())
+        qty_span = qty_match.span()
 
     # Implicit connector-based INR price
     if price is None:
@@ -662,18 +678,26 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
             currency_symbol = "₹"
             currency_spoken = "rupaye"
             excluded_spans.append(price_connector.span())
+            price_span = price_connector.span()
 
     # Implicit Quantity fallback (skip stray numbers inside pure slang without commercial units/terms)
     has_slang_noise = any(
         w in lower
         for w in ("jhakas", "zhakas", "झकास", "bakwas", "बकवास", "fokat", "फोकट", "timepass", "टाइमपास", "ek number")
     )
-    if quantity is None and not (has_slang_noise and price is None and timeline is None and product == DEFAULT_PRODUCT):
+    if trace is None and quantity is None and not (has_slang_noise and price is None and timeline is None and product == DEFAULT_PRODUCT):
         for num_match in re.finditer(r"(?<!\d\.)\b\d+\b(?!\.\d)", lower):
             if not _overlaps(num_match.span(), excluded_spans):
                 q_num = num_match.group(0)
                 quantity = f"{q_num} {'piece' if q_num == '1' else 'pieces'}"
                 break
+
+    if trace is not None:
+        trace.update({
+            "lower": lower, "price_span": price_span, "qty_span": qty_span, "excluded": list(excluded_spans),
+            "leftover": [m.span() for m in re.finditer(r"(?<!\d\.)\b\d+(?:\.\d+)?\b(?!\.\d)", lower)
+                         if not _overlaps(m.span(), excluded_spans)],
+        })
 
     # Is the price per piece or for the whole order? (app/basis.py has the lexicon.) With quantity > 1 and no
     # cue either way it is genuinely unclear: flag it and let the API ask, never silently pick one.
@@ -1782,8 +1806,9 @@ def _local_translate_buyer_message(message: str, lang: str, last_quote: Optional
     pack = LANG_PACKS[lang]
     bp = _BUYER_PACKS[lang]
 
-    processed, _ = _preprocess_transcript(message)
-    entities = _extract_entities(processed)
+    processed, _ = _preprocess_transcript(prepare_buyer_text(message))
+    trace: Dict[str, Any] = {}
+    entities = _extract_entities(processed, trace=trace)
     lower = re.sub(r"(?<=\d),(?=\d)", "", message.lower().translate(_NATIVE_DIGITS))
 
     pay_match = re.search(
@@ -1865,6 +1890,24 @@ def _local_translate_buyer_message(message: str, lang: str, last_quote: Optional
     if lang_info["lang"] == "other":
         return _unreadable_buyer_result(message, lower, lang, lang_info, entities)
 
+    # Numbers the extractor could not place ("150 for 3", "reduce by 50", "under 150"): decide from the words around
+    # them, or say plainly that it is unclear. NEVER "N pieces" by default (app/buyer_numbers.py).
+    if proposal:
+        trace["price_span"] = None  # the proposal replaced the extracted price: its position no longer applies
+    known_amounts = tuple(float(x) for x in ((proposal[1], proposal[2]) if proposal else ()) if x is not None)
+    samples_asked = (float(sample_count),) if (wants_sample and str(sample_count or "").isdigit()) else ()
+    numbers = resolve_buyer_numbers(
+        trace, entities, message, known_amounts=known_amounts, ignore_unclear=shared_address, ignore_numbers=samples_asked
+    )
+    entities.update(numbers["entity_updates"])
+    if numbers["discount"] and not is_counter_offer:
+        wants_discount = True
+    if numbers["ceiling"] or (numbers["haggle"] and not is_agreed):
+        is_counter_offer = True  # "150 final", "make it 150", "under 150": a buyer bargaining
+    stated_price = bool(pay_match or entities["price"])
+    asks_price = asks_price and not stated_price
+    npack = NUMBER_PACKS[lang]
+
     has_explicit_qty = bool(
         re.search(
             r"\b\d+\s*(?:pieces?|pcs?|units?|sarees?|meters?|metres?|sets?|kg|export\s+cartons?|yards?|fabric\s+bolts?)\b",
@@ -1918,11 +1961,21 @@ def _local_translate_buyer_message(message: str, lang: str, last_quote: Optional
             points.append(bp[kind.replace("pay_", "pt_pay_")].format(amount=amount_local))
     elif entities["price"]:
         price_local = _localize_price(entities["price"], pack)
+        if numbers["approx"]:
+            price_local = f"{npack['approx']} {price_local}"
         if is_counter_offer and not is_agreed:
             clauses.append(bp["propose_price"].format(amount=price_local))
+        elif numbers["scope"] in ("unit", "total") and not is_agreed:
+            # "₹150 per piece" and "₹150 for all 3" are very different: say which, in the artisan's own words
+            clauses.append((pack["price"] if numbers["scope"] == "unit" else pack["total"]).format(price_local))
         else:
             clauses.append((bp["at_price_agreed"] if is_agreed else bp["at_price_quoted"]).format(amount=price_local))
         points.append(bp["pt_price"].format(amount=price_local))
+
+    if numbers["ceiling"]:
+        ceiling_local = _localize_price(f"{numbers['ceiling']['symbol']}{numbers['ceiling']['value']}", pack)
+        clauses.append(npack["ceiling"].format(amount=ceiling_local))
+        points.append(npack["ceiling"].format(amount=ceiling_local))
 
     if wants_sample:
         if sample_count:
@@ -1959,7 +2012,15 @@ def _local_translate_buyer_message(message: str, lang: str, last_quote: Optional
         clauses.append(bp["urgent"])
         points.append(bp["pt_urgent"])
 
-    if wants_discount:
+    if numbers["discount"]:
+        disc = numbers["discount"]
+        if disc["kind"] == "percent":
+            line = npack["discount_percent"].format(percent=disc["value"])
+        else:
+            line = npack["discount_amount"].format(amount=_localize_price(f"{disc['symbol'] or '₹'}{disc['value']}", pack))
+        clauses.append(line)
+        points.append(line)
+    elif wants_discount:
         clauses.append(bp["discount"])
         points.append(bp["pt_discount"])
     elif (ml["counter"] or ml["discount"]) and not too_expensive and not entities["price"] and not pay_match:
@@ -2008,8 +2069,20 @@ def _local_translate_buyer_message(message: str, lang: str, last_quote: Optional
 
     prefix = bp["prefix_agreed"] if is_agreed else (bp["prefix_counter"] if is_counter_offer else bp["prefix"])
     body = _join_natural(clauses, bp["sep"], bp["and_word"]) if clauses else bp["fallback_body"]
-    if accept_note:  # its own sentence: "... ने ऑर्डर पक्का कर दिया है। ये शर्तें आपके पिछले पक्के भाव से ली गई हैं: ..."
-        translated_text = f"{prefix}{body}{bp['reply_cta'][:1]} {accept_note}{bp['reply_cta']}"
+    number_note = ""
+    unclear = numbers["unclear"]
+    if unclear:
+        number_note = (
+            npack["basis_unclear"] if unclear["reason"] == "basis"
+            else npack["unclear"].format(numbers=bp["and_word"].join(unclear["numbers"]) or NO_NUMBERS_TEXT[lang])
+        )
+    notes = [n for n in (accept_note, number_note) if n]
+    if notes:  # its own sentence: "... ने ऑर्डर पक्का कर दिया है। ये शर्तें आपके पिछले पक्के भाव से ली गई हैं: ..."
+        joined_notes = f"{bp['reply_cta'][:1]} ".join(notes)
+        if clauses or accept_note:
+            translated_text = f"{prefix}{body}{bp['reply_cta'][:1]} {joined_notes}{bp['reply_cta']}"
+        else:  # only the numbers were written and they are unclear: say that, not "they enquired about your work"
+            translated_text = f"{joined_notes}{bp['reply_cta']}"
     else:
         translated_text = f"{prefix}{body}{bp['reply_cta']}"
 
@@ -2021,7 +2094,11 @@ def _local_translate_buyer_message(message: str, lang: str, last_quote: Optional
         shared_address=shared_address, urgent=bool(is_urgent or entities.get("urgent")),
         need_stated=bool(entities["quantity"] or entities["product"] != DEFAULT_PRODUCT),
     )
+    if numbers["unclear"] and "unclear_numbers" not in tags:
+        tags.append("unclear_numbers")
     warnings: List[str] = []
+    if numbers["question_en"]:
+        warnings.append(f"Ask the buyer: {numbers['question_en']}")
     need = entities.get("buyer_need") or {}
     if need.get("confirm") and need.get("note"):
         warnings.append(f"Please confirm the buyer's date: {need['note']}.")
@@ -2040,6 +2117,12 @@ def _local_translate_buyer_message(message: str, lang: str, last_quote: Optional
         "buyer_warnings": warnings,
         "accept_note": accept_note,
         "terms_from_last_quote": bool(entities.get("terms_from_last_quote")),
+        "number_note": number_note,
+        "clarify_question_en": numbers["question_en"],
+        "buyer_numbers": {
+            "readings": numbers["readings"], "scope": numbers["scope"], "unclear": numbers["unclear"],
+            "discount": numbers["discount"], "ceiling": numbers["ceiling"], "approx": numbers["approx"],
+        },
         "mode": "local_fallback",
     }
 
@@ -2129,11 +2212,13 @@ async def translate_buyer_message(
         llm_result["buyer_entities"] = local_result["buyer_entities"]
         llm_result["buyer_intent"] = local_result["buyer_intent"]
         for key in ("buyer_intent_primary", "buyer_intents", "buyer_lang", "buyer_lang_code", "buyer_script",
-                    "buyer_lang_confidence", "buyer_warnings", "accept_note", "terms_from_last_quote"):
+                    "buyer_lang_confidence", "buyer_warnings", "accept_note", "terms_from_last_quote",
+                    "number_note", "clarify_question_en", "buyer_numbers"):
             if key in local_result:
                 llm_result[key] = local_result[key]
-        if local_result.get("accept_note"):
-            llm_result["translated_text"] = f"{llm_result['translated_text']} {local_result['accept_note']}".strip()
+        for note_key in ("accept_note", "number_note"):
+            if local_result.get(note_key):
+                llm_result["translated_text"] = f"{llm_result['translated_text']} {local_result[note_key]}".strip()
         return llm_result
     return local_result
 

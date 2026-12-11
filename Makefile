@@ -1,13 +1,13 @@
 PYTHON ?= python3
 GATE_FLAGS = --max-wrong-total 0.02 --max-silent-guess 0.02
 
-.PHONY: demo test test-py test-node eval eval-heldout eval-cases health
+.PHONY: demo test test-py test-node eval eval-heldout eval-buyer eval-cases health read add-case import-chat
 
 demo:
 	DEMO_MODE=true docker compose up --build
 
 # Everything CI runs: Python unit tests, Node suites and the dataset gate.
-test: test-py test-node eval eval-heldout
+test: test-py test-node eval eval-heldout eval-buyer
 
 test-py:
 	$(PYTHON) -m unittest discover -s tests -v
@@ -27,6 +27,23 @@ eval:
 # Informational (no gate); only an invalid row fails it.
 eval-heldout:
 	$(PYTHON) dataset/eval_engine.py dataset/heldout.jsonl --heldout
+
+# Buyer-message cases (dataset/buyer_cases.jsonl): terse messages such as "150 for 3" and what a person says they mean.
+# A regression set written by the team that tuned the reader: it must all pass, and it is NOT an accuracy number.
+eval-buyer:
+	$(PYTHON) dataset/eval_buyer.py check
+
+# See how a buyer message is read:   make read MSG="150 for 3"
+read:
+	$(PYTHON) dataset/eval_buyer.py show "$(MSG)"
+
+# Add one buyer message to the dataset (it shows our reading and asks if it is right):   make add-case   or   make add-case MSG="150 for 3"
+add-case:
+	$(PYTHON) dataset/eval_buyer.py add $(if $(MSG),"$(MSG)",)
+
+# Paste a whole conversation into a file and review every Buyer line:   make import-chat FILE=chat.txt
+import-chat:
+	$(PYTHON) dataset/eval_buyer.py import-chat $(FILE)
 
 # Hand-labelled negotiation cases (informational report, never fails the build)
 eval-cases:

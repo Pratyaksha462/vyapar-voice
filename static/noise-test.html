@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Vyapar-Voice — A/B Noise Robustness Test Harness</title>
+  <title>Vyapar-Voice — Noise Robustness Test Harness</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -14,7 +14,7 @@
       color: #f8fafc;
       line-height: 1.45;
     }
-    .wrap { max-width: 1240px; margin: 0 auto; }
+    .wrap { max-width: 1360px; margin: 0 auto; }
     .head {
       display: flex;
       flex-wrap: wrap;
@@ -99,15 +99,34 @@
     .status-pass { color: #4ade80; font-weight: 800; }
     .status-fail { color: #f87171; font-weight: 800; }
     .status-pending { color: #94a3b8; }
+    .status-muted { color: #94a3b8; font-style: italic; font-size: 0.78rem; }
     .btn-mini { padding: 5px 9px; font-size: 0.75rem; margin-right: 4px; margin-bottom: 4px; }
+    .flow-app-box {
+      width: 100%;
+      min-width: 210px;
+      padding: 7px 9px;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: inherit;
+      font-size: 0.84rem;
+      line-height: 1.35;
+      resize: vertical;
+      margin-bottom: 6px;
+    }
+    .flow-app-box:focus { outline: 2px solid #60a5fa; border-color: #60a5fa; }
+    .score-meta { color: #94a3b8; font-size: 0.75rem; margin-top: 2px; }
   </style>
 </head>
 <body>
   <div class="wrap">
     <div class="head">
       <div>
-        <h1>Vyapar-Voice — A/B Noise Robustness Harness (Flow vs Browser)</h1>
-        <p class="sub">Runs Wispr Flow WebSocket streaming and Browser Web Speech in parallel on the same spoken utterance across 20 prompts, scoring extracted numbers via <code>/api/draft</code>.</p>
+        <h1>Vyapar-Voice — Noise Robustness Test Harness (Browser vs Flow App)</h1>
+        <p class="sub">
+          Compare <strong>(A) Browser mic live</strong> vs <strong>(B) Flow app dictation</strong> across 20 prompts per noise level via <code>/api/draft</code>. Only measured numbers are shown; <strong>(C) Flow API</strong> shows <code>not run – no key</code> cleanly when unconfigured.
+        </p>
       </div>
       <div class="ctrl-group">
         <a class="nav-btn" href="/">← Artisan App</a>
@@ -124,16 +143,16 @@
           <option value="medium">medium</option>
           <option value="loud">loud</option>
         </select>
-        <button id="runBaselineBtn" type="button" class="btn-primary">▶ Run All 20 (Baseline Text)</button>
+        <button id="scoreAllFlowAppBtn" type="button" class="btn-primary">✓ Score Typed Flow App Boxes</button>
         <button id="downloadCsvBtn" type="button" class="btn-green">⬇ Download CSV</button>
       </div>
-      <div id="scoreBanner" class="score-pill">Numbers correct: Flow 0/20 vs Browser 0/20</div>
+      <div id="scoreBanner" class="score-pill">Numbers correct: Browser 0/20 vs Flow app 0/20</div>
     </div>
 
     <div id="levelSummaryBar" class="level-bar">
-      <span class="level-chip" data-lvl="quiet">quiet: Flow 0/20 vs Browser 0/20</span>
-      <span class="level-chip" data-lvl="medium">medium: Flow 0/20 vs Browser 0/20</span>
-      <span class="level-chip" data-lvl="loud">loud: Flow 0/20 vs Browser 0/20</span>
+      <span class="level-chip" data-lvl="quiet">quiet: Numbers correct: Browser 0/20 vs Flow app 0/20</span>
+      <span class="level-chip" data-lvl="medium">medium: Numbers correct: Browser 0/20 vs Flow app 0/20</span>
+      <span class="level-chip" data-lvl="loud">loud: Numbers correct: Browser 0/20 vs Flow app 0/20</span>
     </div>
 
     <div class="table-wrap">
@@ -144,9 +163,9 @@
             <th>Lang</th>
             <th>Prompt Sentence (Read Aloud)</th>
             <th>Expected Terms</th>
-            <th>Wispr Flow Transcript &amp; Score</th>
-            <th>Browser Speech Transcript &amp; Score</th>
-            <th>Run A/B</th>
+            <th>(A) Browser mic live</th>
+            <th>(B) Flow app dictation</th>
+            <th>(C) Flow API</th>
           </tr>
         </thead>
         <tbody id="promptTableBody"></tbody>
@@ -154,7 +173,7 @@
     </div>
   </div>
 
-  <script src="/static/flow_asr.js?v=14"></script>
+  <script src="/static/flow_asr.js?v=15"></script>
   <script>
     (function () {
       const REC_LOCALES = { hi: "hi-IN", mr: "mr-IN", hr: "hi-IN", gu: "gu-IN" };
@@ -164,9 +183,16 @@
       const levelBar = document.getElementById("levelSummaryBar");
 
       let prompts = [];
-      // Keyed by `${noiseLevel}:${promptId}` -> { flow: {...}, browser: {...} }
+      let flowApiConfigured = false;
+      // resultsByLevel[lvl][promptId] = { browser?: {...}, flowAppDraft?: string, flowApp?: {...}, flowApi?: {...} }
       let resultsByLevel = { quiet: {}, medium: {}, loud: {} };
-      let activeSession = null; // { itemId, stopFn }
+      let activeBrowserSession = null; // { itemId, lvl, stopFn }
+      let activeFlowApiSession = null; // { itemId, lvl, stopFn }
+
+      function ensureEntry(lvl, id) {
+        if (!resultsByLevel[lvl][id]) resultsByLevel[lvl][id] = {};
+        return resultsByLevel[lvl][id];
+      }
 
       function parseNum(str) {
         if (!str) return null;
@@ -192,36 +218,48 @@
         return sym === "$" ? "USD" : sym === "₹" ? "INR" : null;
       }
 
-      function scoreEngineForLevel(lvl) {
+      function scoreLevel(lvl) {
         const bucket = resultsByLevel[lvl] || {};
         const total = prompts.length || 20;
-        let flowOk = 0;
         let browserOk = 0;
+        let flowAppOk = 0;
+        let flowApiOk = 0;
+        let flowApiRunCount = 0;
         prompts.forEach((p) => {
           const entry = bucket[p.id];
-          if (entry && entry.flow && entry.flow.pass) flowOk += 1;
           if (entry && entry.browser && entry.browser.pass) browserOk += 1;
+          if (entry && entry.flowApp && entry.flowApp.pass) flowAppOk += 1;
+          if (entry && entry.flowApi) {
+            flowApiRunCount += 1;
+            if (entry.flowApi.pass) flowApiOk += 1;
+          }
         });
-        return { flowOk, browserOk, total };
+        return { browserOk, flowAppOk, flowApiOk, flowApiRunCount, total };
+      }
+
+      function formatSummary(s) {
+        let base = `Numbers correct: Browser ${s.browserOk}/${s.total} vs Flow app ${s.flowAppOk}/${s.total}`;
+        if (s.flowApiRunCount > 0) {
+          base += ` | Flow API ${s.flowApiOk}/${s.total}`;
+        }
+        return base;
       }
 
       function updateScore() {
-        const currentLvl = noiseSelect.value;
-        const cur = scoreEngineForLevel(currentLvl);
-        scoreBanner.textContent = `Numbers correct: Flow ${cur.flowOk}/${cur.total} vs Browser ${cur.browserOk}/${cur.total}`;
+        const cur = scoreLevel(noiseSelect.value);
+        scoreBanner.textContent = formatSummary(cur);
         ["quiet", "medium", "loud"].forEach((lvl) => {
-          const s = scoreEngineForLevel(lvl);
+          const s = scoreLevel(lvl);
           const chip = levelBar.querySelector(`[data-lvl="${lvl}"]`);
-          if (chip) {
-            chip.textContent = `${lvl}: Flow ${s.flowOk}/${s.total} vs Browser ${s.browserOk}/${s.total}`;
-          }
+          if (chip) chip.textContent = `${lvl}: ${formatSummary(s)}`;
         });
       }
 
       async function evaluateSingle(item, transcript) {
-        if (!transcript || transcript.startsWith("[")) {
+        const clean = (transcript || "").trim();
+        if (!clean || clean.startsWith("[")) {
           return {
-            transcript: transcript || "—",
+            transcript: clean || "—",
             actualQty: null,
             actualPrice: null,
             actualCur: null,
@@ -235,7 +273,7 @@
             "Content-Type": "application/json",
             "X-Device-Id": "noise-test-harness",
           },
-          body: JSON.stringify({ transcript, lang: item.lang }),
+          body: JSON.stringify({ transcript: clean, lang: item.lang }),
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
@@ -253,7 +291,7 @@
           actualDays === item.expected_lead_time_days
         );
         return {
-          transcript,
+          transcript: clean,
           actualQty,
           actualPrice,
           actualCur,
@@ -263,98 +301,133 @@
         };
       }
 
-      async function recordParallelAB(item) {
-        if (activeSession) {
-          if (activeSession.itemId === item.id) {
-            await activeSession.stopFn();
-            return;
-          }
-          await activeSession.stopFn();
+      async function toggleBrowserMic(item) {
+        if (activeBrowserSession) {
+          const same = activeBrowserSession.itemId === item.id;
+          await activeBrowserSession.stopFn();
+          if (same) return;
+        }
+        const lvl = noiseSelect.value;
+        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRec) {
+          ensureEntry(lvl, item.id).browser = await evaluateSingle(item, "[browser_speech_unavailable]");
+          renderRows();
+          updateScore();
+          return;
         }
 
-        const lvl = noiseSelect.value;
-        let flowAsr = null;
-        let flowAvailable = false;
-        let browserRec = null;
-        let browserTranscript = "";
-        let browserStopped = false;
+        let rec = new SpeechRec();
+        rec.lang = REC_LOCALES[item.lang] || "hi-IN";
+        rec.continuous = true;
+        rec.interimResults = false;
+        let transcript = "";
+        let done = false;
 
-        const browserPromise = new Promise((resolveBrowser) => {
-          const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-          if (!SpeechRec) {
-            resolveBrowser("[browser_speech_unavailable]");
-            return;
-          }
-          const rec = new SpeechRec();
-          rec.lang = REC_LOCALES[item.lang] || "hi-IN";
-          rec.continuous = true;
-          rec.interimResults = false;
-          browserRec = rec;
+        const finishPromise = new Promise((resolve) => {
           rec.onresult = (ev) => {
             for (let i = ev.resultIndex; i < ev.results.length; i++) {
-              browserTranscript += " " + ev.results[i][0].transcript;
+              transcript += " " + ev.results[i][0].transcript;
             }
-            browserTranscript = browserTranscript.trim();
+            transcript = transcript.trim();
           };
           rec.onerror = (err) => {
-            if (!browserStopped) {
-              browserStopped = true;
-              resolveBrowser(browserTranscript || `[error: ${err.error}]`);
+            if (!done) {
+              done = true;
+              resolve(transcript || `[error: ${err.error}]`);
             }
           };
           rec.onend = () => {
-            if (!browserStopped) {
-              browserStopped = true;
-              resolveBrowser(browserTranscript || "[no_speech]");
+            if (!done) {
+              done = true;
+              resolve(transcript || "[no_speech]");
             }
           };
-          try { rec.start(); } catch { resolveBrowser("[browser_start_failed]"); }
         });
 
-        if (typeof window.FlowASR === "function") {
-          flowAsr = new window.FlowASR();
-          try {
-            await flowAsr.start({
-              lang: item.lang,
-              deviceId: "noise-test-ab",
-              context: { app: { name: "Vyapar-Voice-Benchmark", type: "other" } },
-            });
-            flowAvailable = true;
-          } catch {
-            try { flowAsr.abort(); } catch {}
-            flowAvailable = false;
-          }
-        }
-
-        const stopFn = async () => {
-          activeSession = null;
-          renderRows();
-
-          if (browserRec && !browserStopped) {
-            try { browserRec.stop(); } catch {}
-          }
-          const flowPromise = flowAvailable
-            ? flowAsr.stop().then((r) => r.transcript || "[empty]").catch((e) => `[${(e && e.code) || "flow_error"}]`)
-            : Promise.resolve("[flow_unavailable]");
-
-          const [flowText, browserText] = await Promise.all([flowPromise, browserPromise]);
-          const [flowEval, browserEval] = await Promise.all([
-            evaluateSingle(item, flowText),
-            evaluateSingle(item, browserText),
-          ]);
-          resultsByLevel[lvl][item.id] = { flow: flowEval, browser: browserEval };
+        try { rec.start(); } catch {
+          ensureEntry(lvl, item.id).browser = await evaluateSingle(item, "[browser_start_failed]");
           renderRows();
           updateScore();
-        };
+          return;
+        }
 
-        activeSession = { itemId: item.id, stopFn };
+        activeBrowserSession = {
+          itemId: item.id,
+          lvl,
+          stopFn: async () => {
+            activeBrowserSession = null;
+            if (!done) {
+              try { rec.stop(); } catch {}
+            }
+            const finalStr = await finishPromise;
+            ensureEntry(lvl, item.id).browser = await evaluateSingle(item, finalStr);
+            renderRows();
+            updateScore();
+          },
+        };
         renderRows();
       }
 
-      function formatEngineCell(td, res) {
+      async function toggleFlowApi(item) {
+        if (!flowApiConfigured || typeof window.FlowASR !== "function") return;
+        if (activeFlowApiSession) {
+          const same = activeFlowApiSession.itemId === item.id;
+          await activeFlowApiSession.stopFn();
+          if (same) return;
+        }
+        const lvl = noiseSelect.value;
+        const flowAsr = new window.FlowASR();
+        try {
+          await flowAsr.start({
+            lang: item.lang,
+            deviceId: "noise-test-flow-api",
+            context: { app: { name: "Vyapar-Voice-Benchmark", type: "other" } },
+          });
+        } catch {
+          try { flowAsr.abort(); } catch {}
+          ensureEntry(lvl, item.id).flowApi = await evaluateSingle(item, "[flow_unavailable]");
+          renderRows();
+          updateScore();
+          return;
+        }
+
+        activeFlowApiSession = {
+          itemId: item.id,
+          lvl,
+          stopFn: async () => {
+            activeFlowApiSession = null;
+            let text = "[flow_error]";
+            try {
+              const r = await flowAsr.stop();
+              text = (r && r.transcript) || "[empty]";
+            } catch {}
+            ensureEntry(lvl, item.id).flowApi = await evaluateSingle(item, text);
+            renderRows();
+            updateScore();
+          },
+        };
+        renderRows();
+      }
+
+      async function scoreFlowAppItem(item, text) {
+        const lvl = noiseSelect.value;
+        const entry = ensureEntry(lvl, item.id);
+        entry.flowAppDraft = text;
+        if (!text.trim()) {
+          delete entry.flowApp;
+        } else {
+          entry.flowApp = await evaluateSingle(item, text);
+        }
+        renderRows();
+        updateScore();
+      }
+
+      function renderResultDetails(container, res) {
         if (!res) {
-          td.className = "status-pending";
-          td.textContent = "Pending";
+          const p = document.createElement("div");
+          p.className = "status-pending";
+          p.textContent = "Pending";
+          container.appendChild(p);
           return;
         }
         const status = document.createElement("div");
@@ -363,12 +436,11 @@
         const text = document.createElement("div");
         text.textContent = res.transcript || "—";
         const ext = document.createElement("div");
-        ext.style.color = "#94a3b8";
-        ext.style.fontSize = "0.75rem";
+        ext.className = "score-meta";
         ext.textContent = res.actualQty != null
           ? `${res.actualQty} | ${res.actualPrice ?? "—"} ${res.actualCur ?? "—"} | ${res.actualDays ?? "—"}d`
           : "no terms parsed";
-        td.append(status, text, ext);
+        container.append(status, text, ext);
       }
 
       function renderRows() {
@@ -382,34 +454,70 @@
 
           const tdId = document.createElement("td"); tdId.textContent = String(item.id);
           const tdLang = document.createElement("td");
-          const span = document.createElement("span"); span.className = "lang-tag"; span.textContent = item.lang;
-          tdLang.appendChild(span);
+          const tag = document.createElement("span"); tag.className = "lang-tag"; tag.textContent = item.lang;
+          tdLang.appendChild(tag);
           const tdPrompt = document.createElement("td"); tdPrompt.textContent = item.prompt;
           const tdExp = document.createElement("td"); tdExp.textContent = expectedStr;
-          const tdFlow = document.createElement("td"); formatEngineCell(tdFlow, entry.flow);
-          const tdBrowser = document.createElement("td"); formatEngineCell(tdBrowser, entry.browser);
 
-          const tdRun = document.createElement("td");
-          const isRec = activeSession && activeSession.itemId === item.id;
-          const abBtn = document.createElement("button");
-          abBtn.type = "button";
-          abBtn.className = isRec ? "btn-mini btn-stop" : "btn-mini btn-rec";
-          abBtn.textContent = isRec ? "⏹ Stop A/B" : "🎙 Speak A/B";
-          abBtn.addEventListener("click", () => recordParallelAB(item));
+          // (A) Browser mic live
+          const tdBrowser = document.createElement("td");
+          const isRecBrowser = activeBrowserSession && activeBrowserSession.itemId === item.id;
+          const bBtn = document.createElement("button");
+          bBtn.type = "button";
+          bBtn.className = isRecBrowser ? "btn-mini btn-stop" : "btn-mini btn-rec";
+          bBtn.textContent = isRecBrowser ? "⏹ Stop Mic" : "🎙 Browser Mic";
+          bBtn.addEventListener("click", () => toggleBrowserMic(item));
+          tdBrowser.appendChild(bBtn);
+          renderResultDetails(tdBrowser, entry.browser);
 
-          const textBtn = document.createElement("button");
-          textBtn.type = "button";
-          textBtn.className = "btn-mini";
-          textBtn.textContent = "▶ Text";
-          textBtn.addEventListener("click", async () => {
-            const evalRes = await evaluateSingle(item, item.prompt);
-            resultsByLevel[lvl][item.id] = { flow: evalRes, browser: evalRes };
-            renderRows();
-            updateScore();
+          // (B) Flow app dictation
+          const tdFlowApp = document.createElement("td");
+          const box = document.createElement("textarea");
+          box.className = "flow-app-box";
+          box.rows = 2;
+          box.lang = item.lang === "hr" ? "hi" : item.lang;
+          box.setAttribute("autocapitalize", "off");
+          box.setAttribute("autocorrect", "off");
+          box.placeholder = "Click here & dictate via Flow app...";
+          box.value = entry.flowAppDraft ?? (entry.flowApp ? entry.flowApp.transcript : "");
+          box.addEventListener("input", () => {
+            ensureEntry(lvl, item.id).flowAppDraft = box.value;
           });
-          tdRun.append(abBtn, textBtn);
+          box.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              scoreFlowAppItem(item, box.value);
+            }
+          });
+          const fAppBtn = document.createElement("button");
+          fAppBtn.type = "button";
+          fAppBtn.className = "btn-mini btn-primary";
+          fAppBtn.textContent = "✓ Score Flow App";
+          fAppBtn.addEventListener("click", () => scoreFlowAppItem(item, box.value));
+          tdFlowApp.append(box, fAppBtn);
+          if (entry.flowApp) {
+            renderResultDetails(tdFlowApp, entry.flowApp);
+          }
 
-          tr.append(tdId, tdLang, tdPrompt, tdExp, tdFlow, tdBrowser, tdRun);
+          // (C) Flow API
+          const tdFlowApi = document.createElement("td");
+          if (!flowApiConfigured) {
+            const muted = document.createElement("span");
+            muted.className = "status-muted";
+            muted.textContent = "not run – no key";
+            tdFlowApi.appendChild(muted);
+          } else {
+            const isRecApi = activeFlowApiSession && activeFlowApiSession.itemId === item.id;
+            const apiBtn = document.createElement("button");
+            apiBtn.type = "button";
+            apiBtn.className = isRecApi ? "btn-mini btn-stop" : "btn-mini";
+            apiBtn.textContent = isRecApi ? "⏹ Stop Flow API" : "🎙 Stream Flow API";
+            apiBtn.addEventListener("click", () => toggleFlowApi(item));
+            tdFlowApi.appendChild(apiBtn);
+            renderResultDetails(tdFlowApi, entry.flowApi);
+          }
+
+          tr.append(tdId, tdLang, tdPrompt, tdExp, tdBrowser, tdFlowApp, tdFlowApi);
           tableBody.appendChild(tr);
         });
       }
@@ -419,11 +527,14 @@
         updateScore();
       });
 
-      document.getElementById("runBaselineBtn").addEventListener("click", async () => {
+      document.getElementById("scoreAllFlowAppBtn").addEventListener("click", async () => {
         const lvl = noiseSelect.value;
+        const bucket = resultsByLevel[lvl] || {};
         for (const item of prompts) {
-          const evalRes = await evaluateSingle(item, item.prompt);
-          resultsByLevel[lvl][item.id] = { flow: evalRes, browser: evalRes };
+          const entry = bucket[item.id];
+          if (entry && entry.flowAppDraft && entry.flowAppDraft.trim()) {
+            entry.flowApp = await evaluateSingle(item, entry.flowAppDraft);
+          }
         }
         renderRows();
         updateScore();
@@ -435,40 +546,48 @@
         const header = [
           "id", "lang", "noise_level", "prompt",
           "expected_qty", "expected_price", "expected_currency", "expected_lead_time_days",
-          "flow_transcript", "flow_qty", "flow_price", "flow_currency", "flow_lead_time_days", "flow_pass",
-          "browser_transcript", "browser_qty", "browser_price", "browser_currency", "browser_lead_time_days", "browser_pass"
+          "browser_transcript", "browser_qty", "browser_price", "browser_currency", "browser_lead_time_days", "browser_pass",
+          "flow_app_transcript", "flow_app_qty", "flow_app_price", "flow_app_currency", "flow_app_lead_time_days", "flow_app_pass",
+          "flow_api_status", "flow_api_transcript", "flow_api_qty", "flow_api_price", "flow_api_currency", "flow_api_lead_time_days", "flow_api_pass"
         ];
         const escCsv = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
         const lines = [header.join(",")];
         prompts.forEach((p) => {
           const entry = bucket[p.id] || {};
-          const f = entry.flow || {};
           const b = entry.browser || {};
+          const fa = entry.flowApp || {};
+          const fapi = entry.flowApi || {};
+          const fapiStatus = !flowApiConfigured
+            ? "not run – no key"
+            : (entry.flowApi ? (fapi.pass ? "PASS" : "FAIL") : "pending");
           lines.push([
             p.id, p.lang, noise, p.prompt,
             p.expected_qty, p.expected_price, p.expected_currency, p.expected_lead_time_days,
-            f.transcript || "", f.actualQty ?? "", f.actualPrice ?? "", f.actualCur ?? "", f.actualDays ?? "", f.pass ? "PASS" : (entry.flow ? "FAIL" : ""),
-            b.transcript || "", b.actualQty ?? "", b.actualPrice ?? "", b.actualCur ?? "", b.actualDays ?? "", b.pass ? "PASS" : (entry.browser ? "FAIL" : "")
+            b.transcript || "", b.actualQty ?? "", b.actualPrice ?? "", b.actualCur ?? "", b.actualDays ?? "", entry.browser ? (b.pass ? "PASS" : "FAIL") : "",
+            fa.transcript || "", fa.actualQty ?? "", fa.actualPrice ?? "", fa.actualCur ?? "", fa.actualDays ?? "", entry.flowApp ? (fa.pass ? "PASS" : "FAIL") : "",
+            fapiStatus, fapi.transcript || "", fapi.actualQty ?? "", fapi.actualPrice ?? "", fapi.actualCur ?? "", fapi.actualDays ?? "", entry.flowApi ? (fapi.pass ? "PASS" : "FAIL") : ""
           ].map(escCsv).join(","));
         });
         const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = `vyapar-ab-noise-test-${noise}.csv`;
+        a.download = `vyapar-noise-test-${noise}.csv`;
         document.body.appendChild(a);
         a.click();
         a.remove();
         URL.revokeObjectURL(url);
       });
 
-      fetch("/static/noise_prompts.json")
-        .then((r) => r.json())
-        .then((data) => {
-          prompts = Array.isArray(data) ? data : [];
-          renderRows();
-          updateScore();
-        });
+      Promise.all([
+        fetch("/static/noise_prompts.json").then((r) => r.json()),
+        fetch("/api/health").then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
+      ]).then(([data, health]) => {
+        prompts = Array.isArray(data) ? data : [];
+        flowApiConfigured = Boolean(health && health.flow && health.flow.configured);
+        renderRows();
+        updateScore();
+      });
     })();
   </script>
 </body>

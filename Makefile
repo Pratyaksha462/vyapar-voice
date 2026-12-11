@@ -1,4 +1,4 @@
-.PHONY: demo test health
+.PHONY: demo test health eval
 
 demo:
 	DEMO_MODE=true docker compose up --build
@@ -8,3 +8,6 @@ test:
 
 health:
 	curl -s http://localhost:8000/api/health
+
+eval:
+	python3 evals/run_eval.py

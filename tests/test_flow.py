@@ -75,16 +75,22 @@ class TestFlowTokenBrokerAndGlossary(unittest.TestCase):
     def setUp(self):
         self._old_key = os.environ.pop("WISPR_FLOW_API_KEY", None)
         self._old_base = os.environ.pop("WISPR_FLOW_BASE", None)
+        self._old_cap = os.environ.pop("FLOW_TOKEN_DAILY_CAP", None)
+        self._old_code = os.environ.pop("FLOW_ACCESS_CODE", None)
+        flow_mod.reset_daily_cap_state()
 
     def tearDown(self):
-        if self._old_key is not None:
-            os.environ["WISPR_FLOW_API_KEY"] = self._old_key
-        else:
-            os.environ.pop("WISPR_FLOW_API_KEY", None)
-        if self._old_base is not None:
-            os.environ["WISPR_FLOW_BASE"] = self._old_base
-        else:
-            os.environ.pop("WISPR_FLOW_BASE", None)
+        for env_name, prev in (
+            ("WISPR_FLOW_API_KEY", self._old_key),
+            ("WISPR_FLOW_BASE", self._old_base),
+            ("FLOW_TOKEN_DAILY_CAP", self._old_cap),
+            ("FLOW_ACCESS_CODE", self._old_code),
+        ):
+            if prev is not None:
+                os.environ[env_name] = prev
+            else:
+                os.environ.pop(env_name, None)
+        flow_mod.reset_daily_cap_state()
 
     def test_no_key_returns_available_false(self):
         res = _run(flow_mod.generate_client_token(client_id="dev-1"))
@@ -108,22 +114,22 @@ class TestFlowTokenBrokerAndGlossary(unittest.TestCase):
             seen["auth"] = request.headers.get("Authorization") or request.headers.get("authorization")
             seen["body"] = json.loads(request.content.decode())
             try:
-                return httpx.Response(200, json={"access_token": "jwt-client-abc", "expires_in": 600})
+                return httpx.Response(200, json={"access_token": "jwt-client-abc", "expires_in": 300})
             except TypeError:
-                return httpx.Response(200, json_data={"access_token": "jwt-client-abc", "expires_in": 600})
+                return httpx.Response(200, json_data={"access_token": "jwt-client-abc", "expires_in": 300})
 
         transport = httpx.MockTransport(real_or_shim_handler)
         res = _run(flow_mod.generate_client_token(client_id="dev-42", transport=transport))
 
         self.assertTrue(res["available"])
         self.assertEqual(res["access_token"], "jwt-client-abc")
-        self.assertEqual(res["expires_in"], 600)
+        self.assertEqual(res["expires_in"], 300)
         self.assertEqual(res["ws_url"], "wss://platform-api.wisprflow.ai/api/v1/dash/client_ws")
         self.assertNotIn(org_key, json.dumps(res))
         self.assertEqual(seen["url"], "https://platform-api.wisprflow.ai/api/v1/dash/generate_access_token")
         self.assertEqual(seen["auth"], f"Bearer {org_key}")
         self.assertEqual(seen["body"]["client_id"], "dev-42")
-        self.assertEqual(seen["body"]["duration_secs"], 600)
+        self.assertEqual(seen["body"]["duration_secs"], 300)
         self.assertEqual(seen["body"]["metadata"], {"app": "vyapar-voice"})
 
     def test_upstream_500_returns_unavailable_without_key_leak(self):
@@ -152,6 +158,40 @@ class TestFlowTokenBrokerAndGlossary(unittest.TestCase):
         res = _run(flow_mod.generate_client_token(client_id="dev-to", transport=transport))
         self.assertEqual(res, {"available": False, "reason": "flow_unavailable"})
         self.assertNotIn(org_key, json.dumps(res))
+
+    def test_daily_cap_and_utc_rollover(self):
+        os.environ["WISPR_FLOW_API_KEY"] = "fl-secret-cap-key"
+        os.environ["FLOW_TOKEN_DAILY_CAP"] = "2"
+
+        def ok_handler(_request):
+            try:
+                return httpx.Response(200, json={"access_token": "jwt-cap-ok", "expires_in": 300})
+            except TypeError:
+                return httpx.Response(200, json_data={"access_token": "jwt-cap-ok", "expires_in": 300})
+
+        transport = httpx.MockTransport(ok_handler)
+        r1 = _run(flow_mod.generate_client_token(client_id="dev-a", transport=transport, utc_date="2026-12-10"))
+        r2 = _run(flow_mod.generate_client_token(client_id="dev-b", transport=transport, utc_date="2026-12-10"))
+        r3 = _run(flow_mod.generate_client_token(client_id="dev-c", transport=transport, utc_date="2026-12-10"))
+
+        self.assertTrue(r1["available"])
+        self.assertTrue(r2["available"])
+        self.assertEqual(r3, {"available": False, "reason": "cap"})
+
+        # Next UTC day resets the cap across devices
+        r4 = _run(flow_mod.generate_client_token(client_id="dev-c", transport=transport, utc_date="2026-12-11"))
+        self.assertTrue(r4["available"])
+
+    def test_access_code_constant_time_verification(self):
+        self.assertTrue(flow_mod.verify_flow_access_code(None))
+        self.assertFalse(flow_mod.is_access_code_required())
+
+        os.environ["FLOW_ACCESS_CODE"] = "venue-secret-2026"
+        self.assertTrue(flow_mod.is_access_code_required())
+        self.assertFalse(flow_mod.verify_flow_access_code(None))
+        self.assertFalse(flow_mod.verify_flow_access_code(""))
+        self.assertFalse(flow_mod.verify_flow_access_code("wrong-code"))
+        self.assertTrue(flow_mod.verify_flow_access_code("venue-secret-2026"))
 
     def test_glossary_contains_trade_and_product_terms(self):
         g = flow_mod.get_trade_glossary_terms()

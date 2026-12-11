@@ -348,6 +348,167 @@ class TestAPIPrivacyAndRateLimiting(unittest.TestCase):
         self.assertEqual(flow_page.status_code, 200)
         self.assertIn("Wispr Flow Streaming Debug Console", flow_page.text)
 
+    def test_flow_token_access_code_and_daily_cap_endpoint(self):
+        import app.flow as flow_mod
+
+        old_code = os.environ.get("FLOW_ACCESS_CODE")
+        old_key = os.environ.get("WISPR_FLOW_API_KEY")
+        old_cap = os.environ.get("FLOW_TOKEN_DAILY_CAP")
+        flow_mod.reset_daily_cap_state()
+        main_mod._rate_buckets.clear()
+        os.environ["FLOW_ACCESS_CODE"] = "secret-venue-code"
+        os.environ.pop("WISPR_FLOW_API_KEY", None)
+        try:
+            missing = self.client.post("/api/flow/token", headers={"X-Device-Id": "flow-guard"})
+            self.assertEqual(missing.status_code, 403)
+            self.assertEqual(missing.json(), {"available": False, "reason": "unauthorized"})
+            self.assertNotIn("secret-venue-code", missing.text)
+
+            wrong = self.client.post(
+                "/api/flow/token",
+                headers={"X-Device-Id": "flow-guard", "X-Flow-Code": "nope"},
+            )
+            self.assertEqual(wrong.status_code, 403)
+            self.assertNotIn("secret-venue-code", wrong.text)
+
+            ok_no_key = self.client.post(
+                "/api/flow/token",
+                headers={"X-Device-Id": "flow-guard", "X-Flow-Code": "secret-venue-code"},
+            )
+            self.assertEqual(ok_no_key.status_code, 200)
+            self.assertEqual(ok_no_key.json(), {"available": False})
+
+            os.environ["WISPR_FLOW_API_KEY"] = "fl-secret-key"
+            os.environ["FLOW_TOKEN_DAILY_CAP"] = "0"
+            capped = self.client.post(
+                "/api/flow/token",
+                headers={"X-Device-Id": "flow-guard", "X-Flow-Code": "secret-venue-code"},
+            )
+            self.assertEqual(capped.status_code, 200)
+            self.assertEqual(capped.json(), {"available": False, "reason": "cap"})
+            self.assertNotIn("fl-secret-key", capped.text)
+            self.assertNotIn("secret-venue-code", capped.text)
+        finally:
+            flow_mod.reset_daily_cap_state()
+            main_mod._rate_buckets.clear()
+            for k, v in (
+                ("FLOW_ACCESS_CODE", old_code),
+                ("WISPR_FLOW_API_KEY", old_key),
+                ("FLOW_TOKEN_DAILY_CAP", old_cap),
+            ):
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+
+    def test_confusables_forced_choice_and_send_gate(self):
+        hdr = {"X-Device-Id": "confusable-dev"}
+        # Legacy request without careful_mode defaults to careful_mode=True and adds confirm_choices
+        d1 = self.client.post("/api/draft", headers=hdr, json={"transcript": "50 pieces 15 dollars 2 weeks", "lang": "hi"})
+        self.assertEqual(d1.status_code, 200)
+        j1 = d1.json()
+        self.assertEqual(len(j1["confirm_choices"]), 1)
+        self.assertEqual(j1["confirm_choices"][0]["term"], "unit_price")
+
+        # Careful mode OFF suppresses confirm_choices
+        d_off = self.client.post(
+            "/api/draft",
+            headers=hdr,
+            json={"transcript": "50 pieces 15 dollars 2 weeks", "lang": "hi", "careful_mode": False},
+        )
+        self.assertEqual(d_off.status_code, 200)
+        self.assertEqual(d_off.json()["confirm_choices"], [])
+
+        # Non-twins (12, 100, 200) return empty confirm_choices
+        d_safe = self.client.post(
+            "/api/draft",
+            headers=hdr,
+            json={"transcript": "100 pieces 200 rupees 12 days", "lang": "hi"},
+        )
+        self.assertEqual(d_safe.status_code, 200)
+        self.assertEqual(d_safe.json()["confirm_choices"], [])
+
+        # Resolve choice ($15 -> $50) clears confirm_choices and verifies cleanly
+        resolved = self.client.post(
+            "/api/resolve-choice",
+            headers=hdr,
+            json={
+                "draft_id": j1["draft_id"],
+                "entities": j1["entities"],
+                "chosen_term": "unit_price",
+                "chosen_value": 50,
+                "lang": "hi",
+                "deal_id": j1["deal_id"],
+            },
+        )
+        self.assertEqual(resolved.status_code, 200)
+        jr = resolved.json()
+        self.assertEqual(jr["confirm_choices"], [])
+        self.assertEqual(jr["entities"]["price"], "$50")
+        self.assertTrue(jr["verification"]["verified"])
+
+    def test_voice_receipt_fingerprint_tamper_and_html_escape(self):
+        import sqlite3
+        from app.receipt import hash_device_id
+
+        hdr = {"X-Device-Id": "receipt-dev-a"}
+        d_res = self.client.post(
+            "/api/draft",
+            headers=hdr,
+            json={"transcript": "banarasi saree 50 pieces 800 rupees 2 weeks", "lang": "hi", "careful_mode": False},
+        )
+        draft_id = d_res.json()["draft_id"]
+
+        c_res = self.client.post(
+            "/api/confirm",
+            headers=hdr,
+            json={
+                "draft_id": draft_id,
+                "confirmation_transcript": "Haan <script>alert(1)</script> bhejo",
+                "engine_used": "Wispr Flow app",
+            },
+        )
+        self.assertEqual(c_res.status_code, 200)
+        self.assertIn("confirmed_at_utc", c_res.json())
+        self.assertIn("confirmed_at_ist", c_res.json())
+
+        order_resp = self.client.post("/api/orders", headers=hdr, json={"draft_id": draft_id})
+        self.assertEqual(order_resp.status_code, 200)
+        order = order_resp.json()
+        oid = order["order_id"]
+        self.assertEqual(order["device_id_hash"], hash_device_id("receipt-dev-a"))
+        self.assertEqual(len(order["terms_fingerprint"]), 64)
+        self.assertEqual(len(order["receipt_ref"]), 8)
+
+        # /api/orders/{id}/verify matches before tamper
+        ver_ok = self.client.get(f"/api/orders/{oid}/verify")
+        self.assertEqual(ver_ok.status_code, 200)
+        vjson = ver_ok.json()
+        self.assertTrue(vjson["matches"])
+        self.assertEqual(vjson["stored_fingerprint"], order["terms_fingerprint"])
+        self.assertNotIn("receipt-dev-a", ver_ok.text)
+
+        # /order/{id} renders receipt line + escapes HTML in transcript & product
+        page = self.client.get(f"/order/{oid}")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("Voice-confirmed by the artisan at", page.text)
+        self.assertIn(f"receipt ref {order['receipt_ref']}", page.text)
+        self.assertIn("terms fingerprint", page.text)
+        self.assertNotIn("<script>alert(1)</script>", page.text)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", page.text)
+        self.assertNotIn("receipt-dev-a", page.text)
+
+        # Unknown id -> 404
+        self.assertEqual(self.client.get("/api/orders/00000000-0000-0000-0000-000000000000/verify").status_code, 404)
+
+        # Tamper order price in SQLite -> verify returns matches=False
+        with sqlite3.connect(main_mod.DB_PATH) as conn:
+            conn.execute("UPDATE orders SET unit_price = 100 WHERE order_id = ?", (oid,))
+            conn.commit()
+        ver_bad = self.client.get(f"/api/orders/{oid}/verify")
+        self.assertEqual(ver_bad.status_code, 200)
+        self.assertFalse(ver_bad.json()["matches"])
+
 
 if __name__ == "__main__":
     unittest.main()

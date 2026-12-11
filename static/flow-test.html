@@ -14,31 +14,54 @@
       color: #f8fafc;
       line-height: 1.5;
     }
-    .wrap { max-width: 760px; margin: 0 auto; display: grid; gap: 16px; }
+    .wrap { max-width: 820px; margin: 0 auto; display: grid; gap: 16px; }
     .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
     h1 { margin: 0; font-size: 1.35rem; }
-    a.nav-btn, button, select {
-      padding: 8px 14px;
+    a.nav-btn, button, select, input {
+      padding: 8px 12px;
       border-radius: 8px;
       border: 1px solid #475569;
-      background: #1e293b;
+      background: #0f172a;
       color: #f8fafc;
       font-weight: 700;
-      font-size: 0.88rem;
+      font-size: 0.86rem;
       text-decoration: none;
-      cursor: pointer;
     }
+    button, select { cursor: pointer; }
     .btn-green { background: #16a34a; border-color: #22c55e; }
     .btn-red { background: #dc2626; border-color: #ef4444; }
+    .btn-blue { background: #2563eb; border-color: #3b82f6; }
     .card {
       background: #1e293b;
       border: 1px solid #334155;
       border-radius: 12px;
       padding: 16px;
       display: grid;
-      gap: 10px;
+      gap: 12px;
     }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+    .status-banner {
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: rgba(37, 99, 235, 0.14);
+      border: 1px solid rgba(96, 165, 250, 0.45);
+      color: #bfdbfe;
+      font-weight: 700;
+      font-size: 0.9rem;
+    }
+    .status-banner.is-ready {
+      background: rgba(22, 163, 74, 0.16);
+      border-color: rgba(34, 197, 94, 0.5);
+      color: #86efac;
+    }
+    .ctrl-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+      align-items: end;
+    }
+    .field { display: grid; gap: 4px; }
+    .field label { font-size: 0.74rem; text-transform: uppercase; color: #94a3b8; font-weight: 700; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
     .stat {
       background: #0f172a;
       border: 1px solid #334155;
@@ -46,48 +69,82 @@
       padding: 10px 12px;
     }
     .stat-label { font-size: 0.72rem; text-transform: uppercase; color: #94a3b8; font-weight: 700; }
-    .stat-val { font-size: 1rem; font-weight: 700; margin-top: 2px; word-break: break-word; }
+    .stat-val { font-size: 0.96rem; font-weight: 700; margin-top: 2px; word-break: break-word; }
     .level-bg { height: 10px; border-radius: 999px; background: #0f172a; overflow: hidden; }
     .level-fill { height: 100%; width: 5%; background: #22c55e; transition: width 0.08s linear; }
+    .log-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     pre {
       margin: 0;
       background: #0f172a;
       border: 1px solid #334155;
       border-radius: 8px;
       padding: 10px;
-      font-size: 0.84rem;
+      font-size: 0.8rem;
       white-space: pre-wrap;
       word-break: break-word;
+      max-height: 240px;
+      overflow-y: auto;
     }
+    .tip { font-size: 0.78rem; color: #94a3b8; }
   </style>
 </head>
 <body>
   <div class="wrap">
     <div class="head">
       <h1>Wispr Flow Streaming Debug Console</h1>
-      <div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <a class="nav-btn" href="/">← Artisan App</a>
-        <a class="nav-btn" href="/noise-test">A/B Noise Test</a>
+        <a class="nav-btn" href="/noise-test">Noise Test</a>
       </div>
     </div>
 
+    <div id="friendlyStatus" class="status-banner">Checking Flow API configuration...</div>
+
     <div class="card">
+      <div class="ctrl-grid">
+        <div class="field">
+          <label for="langSelect">Language</label>
+          <select id="langSelect">
+            <option value="hi">Hindi (hi)</option>
+            <option value="mr">Marathi (mr)</option>
+            <option value="hr">Haryanvi (hr -&gt; hi)</option>
+            <option value="gu">Gujarati (gu)</option>
+            <option value="ta">Tamil (ta)</option>
+            <option value="te">Telugu (te)</option>
+            <option value="bn">Bengali (bn)</option>
+            <option value="kn">Kannada (kn)</option>
+            <option value="ml">Malayalam (ml)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="chunkSelect">Chunk Size (16 kHz PCM)</label>
+          <select id="chunkSelect">
+            <option value="8000">8000 samples (0.5s)</option>
+            <option value="16000">16000 samples (1.0s)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="authTimeoutInput">Auth Timeout (ms)</label>
+          <input id="authTimeoutInput" type="number" min="500" max="30000" step="250" value="2000" />
+        </div>
+        <div class="field">
+          <label for="commitTimeoutInput">Commit Timeout (ms)</label>
+          <input id="commitTimeoutInput" type="number" min="1000" max="60000" step="500" value="6000" />
+        </div>
+        <div class="field">
+          <label for="flowCodeInput">Access Code (X-Flow-Code, optional)</label>
+          <input id="flowCodeInput" type="password" placeholder="Optional venue passcode" autocomplete="off" />
+        </div>
+      </div>
+
       <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
-        <label for="langSelect">Language:</label>
-        <select id="langSelect">
-          <option value="hi">Hindi (hi)</option>
-          <option value="mr">Marathi (mr)</option>
-          <option value="hr">Haryanvi (hr -> hi)</option>
-          <option value="gu">Gujarati (gu)</option>
-          <option value="ta">Tamil (ta)</option>
-          <option value="te">Telugu (te)</option>
-          <option value="bn">Bengali (bn)</option>
-          <option value="kn">Kannada (kn)</option>
-          <option value="ml">Malayalam (ml)</option>
-        </select>
+        <button id="saveTunablesBtn" type="button" class="btn-blue">Save Tunables</button>
         <button id="checkTokenBtn" type="button">Check /api/flow/token</button>
         <button id="startBtn" type="button" class="btn-green">▶ Start Flow Stream</button>
         <button id="stopBtn" type="button" class="btn-red" disabled>⏹ Stop &amp; Commit</button>
+      </div>
+      <div class="tip">
+        URL override also supported: e.g. <code>?flow_chunk=16000&amp;flow_auth_timeout=4000&amp;flow_commit_timeout=10000</code>. Saved automatically to <code>localStorage</code>.
       </div>
       <div class="level-bg"><div id="levelFill" class="level-fill"></div></div>
     </div>
@@ -102,7 +159,7 @@
         <div id="wsState" class="stat-val">idle</div>
       </div>
       <div class="stat">
-        <div class="stat-label">Chunk Count (0.5s WAV)</div>
+        <div class="stat-label">Chunk Count</div>
         <div id="chunkCount" class="stat-val">0</div>
       </div>
       <div class="stat">
@@ -125,15 +182,26 @@
         <pre id="finalText">—</pre>
       </div>
       <div>
-        <div class="stat-label">Last Error / Info</div>
+        <div class="log-head">
+          <div class="stat-label">Live Message Log (Tokens &amp; Audio Payloads Redacted)</div>
+          <div style="display:flex; gap:6px;">
+            <button id="copyLogBtn" type="button">📋 Copy Log</button>
+            <button id="clearLogBtn" type="button">Clear</button>
+          </div>
+        </div>
+        <pre id="protocolLog">No frames yet.</pre>
+      </div>
+      <div>
+        <div class="stat-label">Last Status / Note</div>
         <pre id="errorLog">None</pre>
       </div>
     </div>
   </div>
 
-  <script src="/static/flow_asr.js?v=14"></script>
+  <script src="/static/flow_asr.js?v=15"></script>
   <script>
     (function () {
+      const friendlyEl = document.getElementById("friendlyStatus");
       const tokenEl = document.getElementById("tokenStatus");
       const wsEl = document.getElementById("wsState");
       const chunkEl = document.getElementById("chunkCount");
@@ -141,29 +209,119 @@
       const latEl = document.getElementById("latencyMs");
       const partialEl = document.getElementById("partialText");
       const finalEl = document.getElementById("finalText");
+      const logEl = document.getElementById("protocolLog");
       const errEl = document.getElementById("errorLog");
       const levelFill = document.getElementById("levelFill");
       const langSelect = document.getElementById("langSelect");
+      const chunkSelect = document.getElementById("chunkSelect");
+      const authTimeoutInput = document.getElementById("authTimeoutInput");
+      const commitTimeoutInput = document.getElementById("commitTimeoutInput");
+      const flowCodeInput = document.getElementById("flowCodeInput");
       const startBtn = document.getElementById("startBtn");
       const stopBtn = document.getElementById("stopBtn");
 
       let activeAsr = null;
       let chunkPoll = null;
+      const logEntries = [];
+
+      function appendLog(dir, payload) {
+        const line = `[${new Date().toISOString()}] ${String(dir).toUpperCase()} ${typeof payload === "string" ? payload : JSON.stringify(payload)}`;
+        logEntries.push(line);
+        if (logEntries.length > 100) logEntries.shift();
+        logEl.textContent = logEntries.join("\n");
+        logEl.scrollTop = logEl.scrollHeight;
+      }
+
+      function syncTunablesFromRuntime() {
+        const cfg = window.FlowASR.resolveConfig();
+        chunkSelect.value = String(cfg.chunkSamples);
+        authTimeoutInput.value = String(cfg.authTimeoutMs);
+        commitTimeoutInput.value = String(cfg.commitTimeoutMs);
+        try {
+          const savedCode = localStorage.getItem("vyaparFlowAccessCode") || "";
+          if (savedCode) flowCodeInput.value = savedCode;
+        } catch {}
+      }
+
+      function saveTunables() {
+        const chunkSamples = Number(chunkSelect.value) === 16000 ? 16000 : 8000;
+        const authTimeoutMs = Math.max(200, Number(authTimeoutInput.value) || 2000);
+        const commitTimeoutMs = Math.max(500, Number(commitTimeoutInput.value) || 6000);
+        const code = flowCodeInput.value.trim();
+        try {
+          localStorage.setItem("vyaparFlowChunkSamples", String(chunkSamples));
+          localStorage.setItem("vyaparFlowAuthTimeoutMs", String(authTimeoutMs));
+          localStorage.setItem("vyaparFlowCommitTimeoutMs", String(commitTimeoutMs));
+          if (code) localStorage.setItem("vyaparFlowAccessCode", code);
+          else localStorage.removeItem("vyaparFlowAccessCode");
+        } catch {}
+        appendLog("info", { event: "tunables_saved", chunkSamples, authTimeoutMs, commitTimeoutMs, hasAccessCode: Boolean(code) });
+        return { chunkSamples, authTimeoutMs, commitTimeoutMs, flowCode: code };
+      }
+
+      document.getElementById("saveTunablesBtn").addEventListener("click", () => {
+        saveTunables();
+        checkToken();
+      });
+
+      document.getElementById("copyLogBtn").addEventListener("click", async () => {
+        const text = logEl.textContent || "";
+        try {
+          await navigator.clipboard.writeText(text);
+          const btn = document.getElementById("copyLogBtn");
+          btn.textContent = "✅ Copied";
+          setTimeout(() => { btn.textContent = "📋 Copy Log"; }, 1800);
+        } catch {}
+      });
+
+      document.getElementById("clearLogBtn").addEventListener("click", () => {
+        logEntries.length = 0;
+        logEl.textContent = "No frames yet.";
+      });
 
       async function checkToken() {
         tokenEl.textContent = "Checking...";
+        const code = flowCodeInput.value.trim();
+        const headers = { "X-Device-Id": "flow-debug-console" };
+        if (code) headers["X-Flow-Code"] = code;
+
         try {
-          const res = await fetch("/api/flow/token", {
-            method: "POST",
-            headers: { "X-Device-Id": "flow-debug-console" },
-          });
+          const res = await fetch("/api/flow/token", { method: "POST", headers });
           const data = await res.json();
+          appendLog("recv", {
+            endpoint: "/api/flow/token",
+            status: res.status,
+            available: Boolean(data.available),
+            reason: data.reason || null,
+            expires_in: data.expires_in || null,
+            access_token: data.access_token ? "[REDACTED]" : null,
+          });
+          if (res.status === 403) {
+            friendlyEl.textContent = "Flow API: access code required (enter X-Flow-Code above).";
+            friendlyEl.classList.remove("is-ready");
+            tokenEl.textContent = "access code required (403)";
+            return;
+          }
           if (data.available) {
+            friendlyEl.textContent = `Flow API: key configured and ready (token lifetime ${data.expires_in}s)`;
+            friendlyEl.classList.add("is-ready");
             tokenEl.textContent = `available (expires_in=${data.expires_in}s)`;
+          } else if (data.reason === "cap") {
+            friendlyEl.textContent = "Flow API: daily token cap reached (using browser/Flow app)";
+            friendlyEl.classList.remove("is-ready");
+            tokenEl.textContent = "unavailable (daily cap reached)";
+          } else if (data.reason) {
+            friendlyEl.textContent = `Flow API: upstream unavailable (${data.reason}) — using browser/Flow app`;
+            friendlyEl.classList.remove("is-ready");
+            tokenEl.textContent = `unavailable (${data.reason})`;
           } else {
-            tokenEl.textContent = `unavailable (${data.reason || "no key set"})`;
+            friendlyEl.textContent = "Flow API: key not set (using browser/Flow app)";
+            friendlyEl.classList.remove("is-ready");
+            tokenEl.textContent = "key not set (using browser/Flow app)";
           }
         } catch (err) {
+          friendlyEl.textContent = "Flow API: offline / unreachable (using browser/Flow app)";
+          friendlyEl.classList.remove("is-ready");
           tokenEl.textContent = `error: ${err.message}`;
         }
       }
@@ -171,13 +329,20 @@
       document.getElementById("checkTokenBtn").addEventListener("click", checkToken);
 
       startBtn.addEventListener("click", async () => {
+        const tunables = saveTunables();
         errEl.textContent = "None";
         partialEl.textContent = "—";
         finalEl.textContent = "—";
         langEl.textContent = "—";
         latEl.textContent = "—";
         chunkEl.textContent = "0";
-        activeAsr = new window.FlowASR();
+
+        activeAsr = new window.FlowASR({
+          chunkSamples: tunables.chunkSamples,
+          authTimeoutMs: tunables.authTimeoutMs,
+          commitTimeoutMs: tunables.commitTimeoutMs,
+          onProtocolLog: (entry) => appendLog(entry.dir, entry.frame),
+        });
         startBtn.disabled = true;
         stopBtn.disabled = false;
 
@@ -189,6 +354,7 @@
           await activeAsr.start({
             lang: langSelect.value,
             deviceId: "flow-debug-console",
+            flowCode: tunables.flowCode,
             onState: (st) => { wsEl.textContent = st; },
             onLevel: (v) => { levelFill.style.width = `${Math.min(100, Math.max(5, Math.round(v * 450)))}%`; },
             onPartial: (text, dl) => {
@@ -203,7 +369,7 @@
         } catch (err) {
           clearInterval(chunkPoll);
           errEl.textContent = (err && (err.message || err.code)) || "Failed to start";
-          wsEl.textContent = "error";
+          wsEl.textContent = "idle (fallback ready)";
           startBtn.disabled = false;
           stopBtn.disabled = true;
         }
@@ -228,6 +394,7 @@
         }
       });
 
+      syncTunablesFromRuntime();
       checkToken();
     })();
   </script>

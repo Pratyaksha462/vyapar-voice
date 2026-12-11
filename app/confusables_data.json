@@ -1,0 +1,93 @@
+{
+  "_meta": {
+    "description": "Confusable number twin pairs for noisy workshop environments",
+    "indic_table_status": "needs native review"
+  },
+  "english_twins": [
+    {"low": 13, "high": 30, "low_words": ["thirteen"], "high_words": ["thirty"]},
+    {"low": 14, "high": 40, "low_words": ["fourteen"], "high_words": ["forty"]},
+    {"low": 15, "high": 50, "low_words": ["fifteen"], "high_words": ["fifty"]},
+    {"low": 16, "high": 60, "low_words": ["sixteen"], "high_words": ["sixty"]},
+    {"low": 17, "high": 70, "low_words": ["seventeen"], "high_words": ["seventy"]},
+    {"low": 18, "high": 80, "low_words": ["eighteen"], "high_words": ["eighty"]},
+    {"low": 19, "high": 90, "low_words": ["nineteen"], "high_words": ["ninety"]}
+  ],
+  "indic_twins": {
+    "_status": "needs native review",
+    "hi": [
+      {"low": 13, "high": 30, "low_word": "तेरह", "high_word": "तीस", "aliases": ["terah", "tees"]},
+      {"low": 14, "high": 40, "low_word": "चौदह", "high_word": "चालीस", "aliases": ["chaudah", "chalis", "chaalis"]},
+      {"low": 15, "high": 50, "low_word": "पंद्रह", "high_word": "पचास", "aliases": ["pandrah", "pandhra", "pandra", "pachas", "pachaas"]},
+      {"low": 16, "high": 60, "low_word": "सोलह", "high_word": "साठ", "aliases": ["solah", "saath"]},
+      {"low": 17, "high": 70, "low_word": "सत्रह", "high_word": "सत्तर", "aliases": ["satrah", "sattar"]},
+      {"low": 18, "high": 80, "low_word": "अठारह", "high_word": "अस्सी", "aliases": ["atharah", "assi"]},
+      {"low": 19, "high": 90, "low_word": "उन्नीस", "high_word": "नब्बे", "aliases": ["unnis", "nabbe"]}
+    ],
+    "hr": [
+      {"low": 13, "high": 30, "low_word": "तेरह", "high_word": "तीस", "aliases": ["terah", "tees"]},
+      {"low": 14, "high": 40, "low_word": "चौदह", "high_word": "चालीस", "aliases": ["chaudah", "chalis", "chaalis"]},
+      {"low": 15, "high": 50, "low_word": "पंद्रह", "high_word": "पचास", "aliases": ["pandrah", "pandhra", "pandra", "pachas", "pachaas"]},
+      {"low": 16, "high": 60, "low_word": "सोलह", "high_word": "साठ", "aliases": ["solah", "saath"]},
+      {"low": 17, "high": 70, "low_word": "सत्रह", "high_word": "सत्तर", "aliases": ["satrah", "sattar"]},
+      {"low": 18, "high": 80, "low_word": "अठारह", "high_word": "अस्सी", "aliases": ["atharah", "assi"]},
+      {"low": 19, "high": 90, "low_word": "उन्नीस", "high_word": "नब्बे", "aliases": ["unnis", "nabbe"]}
+    ],
+    "mr": [
+      {"low": 13, "high": 30, "low_word": "तेरा", "high_word": "तीस", "aliases": ["tera", "tees"]},
+      {"low": 14, "high": 40, "low_word": "चौदा", "high_word": "चाळीस", "aliases": ["chauda", "chalis"]},
+      {"low": 15, "high": 50, "low_word": "पंधरा", "high_word": "पन्नास", "aliases": ["pandhra", "pannas"]},
+      {"low": 16, "high": 60, "low_word": "सोळा", "high_word": "साठ", "aliases": ["sola", "sath"]},
+      {"low": 17, "high": 70, "low_word": "सतरा", "high_word": "सत्तर", "aliases": ["satra", "sattar"]},
+      {"low": 18, "high": 80, "low_word": "अठरा", "high_word": "ऐंशी", "aliases": ["athra", "ainshi"]},
+      {"low": 19, "high": 90, "low_word": "एकोणीस", "high_word": "नव्वद", "aliases": ["ekonis", "navvad"]}
+    ],
+    "gu": [
+      {"low": 13, "high": 30, "low_word": "તેર", "high_word": "ત્રીસ", "aliases": ["ter", "trees"]},
+      {"low": 14, "high": 40, "low_word": "ચૌદ", "high_word": "ચાલીસ", "aliases": ["chaud", "chalis"]},
+      {"low": 15, "high": 50, "low_word": "પંદર", "high_word": "પચાસ", "aliases": ["pandar", "pachas"]},
+      {"low": 16, "high": 60, "low_word": "સોળ", "high_word": "સાઠ", "aliases": ["sol", "sath"]},
+      {"low": 17, "high": 70, "low_word": "સત્તર", "high_word": "સિત્તેર", "aliases": ["sattar", "sitter"]},
+      {"low": 18, "high": 80, "low_word": "અઢાર", "high_word": "એંસી", "aliases": ["adhar", "ensi"]},
+      {"low": 19, "high": 90, "low_word": "ઓગણીસ", "high_word": "નેવું", "aliases": ["ognis", "nevu"]}
+    ]
+  },
+  "question_templates": {
+    "_status": "needs native review",
+    "hi": {
+      "or_word": "या",
+      "terms": {
+        "unit_price": "कीमत",
+        "quantity": "मात्रा",
+        "lead_time": "समय",
+        "order_total": "कुल रकम"
+      }
+    },
+    "mr": {
+      "or_word": "की",
+      "terms": {
+        "unit_price": "किंमत",
+        "quantity": "संख्या",
+        "lead_time": "वेळ",
+        "order_total": "एकूण रक्कम"
+      }
+    },
+    "hr": {
+      "or_word": "कै",
+      "terms": {
+        "unit_price": "भाव",
+        "quantity": "गिनती",
+        "lead_time": "टेम",
+        "order_total": "कुल रकम"
+      }
+    },
+    "gu": {
+      "or_word": "કે",
+      "terms": {
+        "unit_price": "ભાવ",
+        "quantity": "જથ્થો",
+        "lead_time": "સમય",
+        "order_total": "કુલ રકમ"
+      }
+    }
+  }
+}

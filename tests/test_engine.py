@@ -80,10 +80,11 @@ class TestTradeGlossaryAndCurrencies(unittest.TestCase):
 
 class TestNeverGuessesSafetyGate(unittest.TestCase):
     def test_slang_refusal(self):
-        res = _run(generate_b2b_draft("bhaiya woh jhakas wala patti bhej dena", "hi"))
-        self.assertTrue(res["needs_clarification"])
-        self.assertEqual(res["english_draft"], "")
-        self.assertEqual(res["highlights"], [])
+        for slang in ("bhaiya woh jhakas wala patti bhej dena", "ek number jhakas hai"):
+            res = _run(generate_b2b_draft(slang, "hi"))
+            self.assertTrue(res["needs_clarification"], slang)
+            self.assertEqual(res["english_draft"], "")
+            self.assertEqual(res["highlights"], [])
 
     def test_inaudible_marker_refusal(self):
         res = _run(generate_b2b_draft("silk saree [inaudible]", "hi"))
@@ -428,6 +429,112 @@ class TestHeadlineRiskReadback(unittest.TestCase):
         self.assertIsNone(res["entities"]["timeline"])
         self.assertIsNotNone(res["confidence_warning"])
         self.assertIn("lead time", res["confidence_warning"])
+
+    def test_flow_formatted_outputs_extract_cleanly(self):
+        cases = [
+            ("hi", "We can do 50 pieces at $15 each, delivery in 2 weeks.", "50 pieces", "$15", "2 weeks"),
+            ("hi", "50 pieces, 15 dollar per piece, 2 hafte mein delivery.", "50 pieces", "$15", "2 weeks"),
+            ("hi", "₹3,500 per piece, 100 pieces, 10 days", "100 pieces", "₹3500", "10 days"),
+            ("hi", "पचास पीस, पंद्रह डॉलर, दो हफ्ते।", "50 pieces", "$15", "2 weeks"),
+            ("hi", "50 pcs @ 15 USD", "50 pieces", "$15", None),
+            ("hi", "Hum 50 pieces banarasi saree de sakte hain, ₹1,500 per piece, 2 hafte mein delivery.", "50 pieces", "₹1500", "2 weeks"),
+            ("mr", "आम्ही ५० नग ₹३,५०० प्रति नग दराने २ आठवड्यांत देऊ शकतो.", "50 pieces", "₹3500", "2 weeks"),
+            ("gu", "૫૦ પીસ, ૧૫ ડૉલર પ્રતિ પીસ, ૨ અઠવાડિયામાં ડિલિવરી.", "50 pieces", "$15", "2 weeks"),
+        ]
+        for lang, spoken, exp_qty, exp_price, exp_time in cases:
+            res = _run(generate_b2b_draft(spoken, lang))
+            self.assertFalse(res["needs_clarification"], f"Clarification on: {spoken}")
+            self.assertEqual(res["entities"]["quantity"], exp_qty, f"Qty mismatch on: {spoken}")
+            self.assertEqual(res["entities"]["price"], exp_price, f"Price mismatch on: {spoken}")
+            self.assertEqual(res["entities"]["timeline"], exp_time, f"Time mismatch on: {spoken}")
+            self.assertFalse(re.search(r"[A-Za-z]", res["local_readback"]), f"Latin in readback: {spoken}")
+
+    def test_quote_wording_follows_statement_counter_accept_and_moq(self):
+        from app.verify import verify_terms
+
+        # 1. Supply statements across hi/mr/hr/gu: never say MOQ; use "We can supply X pieces at Y per piece, delivery in Z."
+        statements = {
+            "hi": "पचास पीस पंद्रह डॉलर दो हफ्ते",
+            "mr": "पन्नास नग पंधरा डॉलर दोन आठवडे",
+            "hr": "पचास पीस पंद्रह डॉलर दो हफ्ते",
+            "gu": "૫૦ પીસ ૧૫ ડૉલર ૨ અઠવાડિયા",
+        }
+        for lang, spoken in statements.items():
+            res = _run(generate_b2b_draft(spoken, lang))
+            self.assertIn(
+                "We can supply 50 pieces at $15 per piece, delivery in 2 weeks.",
+                res["english_draft"],
+                f"Missing supply wording in {lang}",
+            )
+            self.assertNotIn("MOQ", res["english_draft"])
+            self.assertNotIn("Minimum Order Quantity", res["english_draft"])
+            self.assertIn("Quantity: 50 pieces", res["english_draft"])
+            self.assertIn("50 pieces", res["highlights"])
+            self.assertIn("$15", res["highlights"])
+            self.assertIn("2 weeks", res["highlights"])
+            self.assertNotIn(LANG_PACKS[lang]["moq_qty"].split("{}")[0], res["local_readback"])
+            ver = verify_terms(spoken, res["english_draft"], res["local_readback"], lang)
+            self.assertTrue(ver["verified"], f"Verification failed in {lang}: {ver}")
+
+        # 2. Counter-offers across hi/mr/hr/gu: counter greeting, no MOQ label unless requested
+        counters = {
+            "hi": "50 पीस कम से कम 3800 रुपये लगेगा दो हफ्ते",
+            "mr": "50 नग कमीत कमी 3800 रुपये लागतील दोन आठवडे",
+            "hr": "50 पीस कम तै कम 3800 रुपये लागेंगे दो हफ्ते",
+            "gu": "50 પીસ 3800 રૂપિયા છેલ્લો ભાવ 2 અઠવાડિયા",
+        }
+        for lang, spoken in counters.items():
+            res = _run(generate_b2b_draft(spoken, lang))
+            self.assertEqual(res["entities"]["stance"], "counter", f"Counter stance missed in {lang}")
+            self.assertIn("best quote we can offer", res["english_draft"])
+            self.assertNotIn("Minimum Order Quantity (MOQ)", res["english_draft"])
+            self.assertIn("Quantity: 50 pieces", res["english_draft"])
+
+        # 3. Acceptances across hi/mr/hr/gu
+        accepts = {
+            "hi": "50 पीस 1500 रुपये 2 हफ्ते मंजूर है",
+            "mr": "50 नग 1500 रुपये 2 आठवडे मंजूर आहे",
+            "hr": "50 पीस 1500 रुपये 2 हफ्ते मंज़ूर सै",
+            "gu": "50 પીસ 1500 રૂપિયા 2 અઠવાડિયા મંજૂર છે",
+        }
+        for lang, spoken in accepts.items():
+            res = _run(generate_b2b_draft(spoken, lang))
+            self.assertEqual(res["entities"]["stance"], "accept", f"Accept stance missed in {lang}")
+            self.assertIn("pleased to accept these terms", res["english_draft"])
+            self.assertNotIn("Minimum Order Quantity (MOQ)", res["english_draft"])
+
+        # 4. Explicit MOQ / minimum order across hi/mr/hr/gu -> DOES label MOQ
+        moqs = {
+            "hi": "न्यूनतम ऑर्डर 50 पीस 1500 रुपये 2 हफ्ते",
+            "mr": "किमान ऑर्डर 50 नग 1500 रुपये 2 आठवडे",
+            "hr": "कम तै कम ऑर्डर 50 पीस 1500 रुपये 2 हफ्ते",
+            "gu": "ઓછામાં ઓછો ઓર્ડર 50 પીસ 1500 રૂપિયા 2 અઠવાડિયા",
+        }
+        for lang, spoken in moqs.items():
+            res = _run(generate_b2b_draft(spoken, lang))
+            self.assertTrue(res["entities"]["is_moq"], f"MOQ flag missed in {lang}")
+            self.assertIn("Minimum Order Quantity (MOQ): 50 pieces", res["english_draft"])
+            ver = verify_terms(spoken, res["english_draft"], res["local_readback"], lang)
+            self.assertTrue(ver["verified"], f"MOQ verification failed in {lang}: {ver}")
+
+    def test_total_price_lot_quote_does_not_multiply_as_unit_price(self):
+        from app.verify import verify_terms
+
+        spoken = "तीन साड़ियां का टोटल प्राइस ₹40000"
+        res = _run(generate_b2b_draft(spoken, "hi"))
+        self.assertFalse(res["needs_clarification"])
+        self.assertEqual(res["entities"]["product"], "saree")
+        self.assertEqual(res["entities"]["quantity"], "3 sarees")
+        self.assertEqual(res["entities"]["price_scope"], "total")
+        self.assertEqual(res["order_total"]["formatted_total"], "₹40,000")
+        self.assertIn("for a total price of ₹40,000", res["english_draft"])
+        self.assertIn("Total Order Price: ₹40,000", res["english_draft"])
+        self.assertNotIn("per piece", res["english_draft"])
+        self.assertNotIn("1,20,000", res["english_draft"])
+        self.assertIn("कुल ऑर्डर कीमत 40000 रुपये", res["local_readback"])
+        self.assertNotIn("प्रति पीस", res["local_readback"])
+        ver = verify_terms(spoken, res["english_draft"], res["local_readback"], "hi")
+        self.assertTrue(ver["verified"], f"Verification failed: {ver}")
 
 
 if __name__ == "__main__":

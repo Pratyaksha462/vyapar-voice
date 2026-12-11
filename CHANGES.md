@@ -47,12 +47,40 @@
 - **Files touched:** `app/main.py`, `docker-compose.yml`, `Makefile`, `.github/workflows/tests.yml`, `README.md`, `static/app.js`, `static/index.html`, `static/styles.css`, `static/sw.js`, `tests/test_api.py`, `tests/test_pages.py`.
 - **New endpoints:** `GET /api/health`.
 
-### F1–F5 — Wispr Flow Primary Speech Engine (`bf66fee`, `67dc3eb`, `2a3930b`, HEAD)
+### F1–F5 — Wispr Flow Primary Speech Engine (`bf66fee`, `67dc3eb`, `2a3930b`, `578c524`)
 - **F1 (Token broker & glossary):** Added `app/flow.py` (`WISPR_FLOW_API_KEY`, `WISPR_FLOW_BASE`), `POST /api/flow/token` (20/min per-IP rate limit, 3s timeout, org key never exposed or logged), `GET /api/glossary`, `flow: {configured}` on `/api/health`, `.env.example`, and `docker-compose.yml` pass-through. Tested with mocked `httpx` transport in `tests/test_flow.py`.
-- **F2 & F4 (Browser `FlowASR` & Desktop Dictation):** Added `static/flow_asr.js` (16 kHz mono int16 WAV resampling, equal-duration 0.5s chunks with zero-padded tail, `volumes` array, official `auth`/`append`/`commit` over `client_ws`, 2s auth / 6s commit timeouts, ISO 639-1 language list + glossary/buyer `context`), integrated **Auto | Wispr Flow | Browser** selector (`vyaparSpeechEngine`), telemetry chips (engine badge, `detected_language`, ms latency), silent fallback toast, half-duplex lock, `sw.js` `vyapar-voice-shell-v14`, and renamed desktop dictation mode to **Dictate with the Wispr Flow app** (no API involved).
-- **F3 (A/B Noise Benchmark):** Extended `/noise-test` (`static/noise-test.html`) to run Flow WebSocket streaming and Browser Web Speech in parallel per utterance across 20 prompts and `quiet`/`medium`/`loud` levels, scoring `"Numbers correct: Flow X/20 vs Browser Y/20"` with dual-engine CSV export.
-- **F5 (Debug Page, Docs & Offline Protocol Tests):** Added `GET /flow-test` (`static/flow-test.html`), `docs/WISPR_FLOW.md`, `tests/test_flow_asr.js` (fake Flow WebSocket + token endpoint), and updated `README.md` / `CHANGES.md` (50 tests total).
-- **New endpoints & fields:** `POST /api/flow/token`, `GET /api/glossary`, `GET /flow-test`, `GET /api/health -> flow.configured`.
+- **F2 & F4 (Browser `FlowASR` & Desktop Dictation):** Added `static/flow_asr.js` (16 kHz mono int16 WAV resampling, equal-duration chunks with zero-padded tail, `volumes` array, official `auth`/`append`/`commit` over `client_ws`, 2s auth / 6s commit timeouts, ISO 639-1 language list + glossary/buyer `context`), integrated **Auto | Wispr Flow | Browser** selector (`vyaparSpeechEngine`), telemetry chips (engine badge, `detected_language`, ms latency), silent fallback toast, half-duplex lock, and desktop dictation mode.
+- **F3 & F5 (Noise Test & Debug Console):** Added `GET /flow-test` (`static/flow-test.html`), `docs/WISPR_FLOW.md`, and `tests/test_flow_asr.js`.
+
+### G1–G8 — Zero-Key Hero Flow App, Phone UX, Guardrails & Demo Kit (`feat/wispr-flow-engine`)
+- **G1 (Hero Mode & Formatted Flow Output Parser):** Made **Speak with Wispr Flow (app)** the default hero mode (`localStorage` persisted, auto-focused large textarea, `lang` tracked per language, `autocapitalize="off"`, `autocorrect="off"`, hint `"Open Wispr Flow, set language to Hindi or Hinglish, click here, press your Flow shortcut"`). Hardened `app/engine.py` and `app/verify.py` for Flow-formatted text (`"We can do 50 pieces..."`, `"₹3,500"`, `"50 pcs @ 15 USD"`, Hinglish/Marathi/Gujarati punctuation & prefixes).
+- **G2 (Mobile `390×844` Keyboard Usability):** Enforced `>=16px` (`18px` textarea) to stop mobile zoom, `visualViewport`-aware scroll-into-view above soft keyboard, and added `docs/PHONE_FLOW.md`.
+- **G3 (`/noise-test` Without API):** Updated `/noise-test` to compare **(A) Browser mic live** vs **(B) Flow app dictation** (`Numbers correct: Browser X/20 vs Flow app Y/20` per level + CSV export) with **(C) Flow API** cleanly displaying `"not run – no key"` when unconfigured.
+- **G4 (Venue Switch-On Kit):** Made Flow chunk size (`8000` / `16000`) & auth/commit timeouts tunable via URL params (`?flow_chunk=16000`) and `localStorage`, added live redacted frame log + **Copy Log** and friendly `"Flow API: key not set (using browser/Flow app)"` status on `/flow-test`, and created `docs/FLOW_KEY_DAY_OF.md`.
+- **G5 (Token Abuse Guard):** Reduced Flow client token lifetime to `300s`, added `FLOW_TOKEN_DAILY_CAP` (default `200`/UTC day -> `{"available": false, "reason": "cap"}`) and constant-time `FLOW_ACCESS_CODE` (`X-Flow-Code` -> `403` when invalid/missing), plus `/api/health -> flow.access_code_required`.
+- **G6 (Honest Quote Wording):** Quantity labels no longer say `"Minimum Order Quantity (MOQ)"` unless the artisan spoke MOQ/minimum; supply statements use `"We can supply X pieces at Y per piece, delivery in Z."` while keeping highlights, totals, and 3-way verification identical across `hi/mr/hr/gu`.
+- **G7 (Language Honesty):** Primary selector shows only `hi`, `mr`, `hr`, `gu`; moved `ta`, `te`, `bn`, `kn`, `ml` under collapsible **More languages (beta)** with *"templates pending native review"*.
+- **G8 (Demo Kit & SW Bump):** Added `docs/DEMO_SCRIPT.md` and `docs/BACKUP_PLAN.md`, bumped `sw.js` to `vyapar-voice-shell-v15`, and verified all `59` tests (`50` host passed, `9` `TestClient` skipped outside Docker) + `tests/test_flow_asr.js`.
+- **New endpoints & fields:** `POST /api/flow/token`, `GET /api/glossary`, `GET /flow-test`, `GET /api/health -> flow.{configured, access_code_required}`.
+
+### H1–H3 — Confusable-Number Guard, Hands-Free Call Mode & Voice Receipt (`feat/wispr-flow-engine`)
+- **H1 (Confusable-Number Forced-Choice Confirmation):** Added `app/confusables.py` + `app/confusables_data.json` (English `13/30..19/90` teen/ty pairs + Indic word twins for `hi/mr/hr/gu` marked *"needs native review"*). Additive `confirm_choices` on `/api/draft` & `/api/edit` (at most 1 per draft; priority: `unit_price`, then `quantity`, then `lead_time`, then `order_total`; none for `12/100/200`), `careful_mode` toggle (default ON, `vyaparCarefulMode`), `POST /api/resolve-choice`, large digit tap buttons + spoken disambiguation keeping the Send Gate locked until resolved.
+- **H2 (Hands-Free Call Mode):** Added pure-JS zero-DOM state machine `static/call_flow.js` (`CallFlowMachine`) + `tests/test_call_flow.js` covering strict half-duplex (mic OFF while TTS plays), buyer -> reply -> readback -> forced choice -> send yes/no -> next buyer transitions, 8s silence re-prompts (ending after 2 re-prompts), and `"ruko/stop"` termination across `hi/mr/hr/gu`. Added **📞 Start Call** + animated status ring + live captions + text-mode switch hint in `static/index.html` / `static/app.js`, and bumped `sw.js` to `vyapar-voice-shell-v16`.
+- **H3 (Voice Receipt on Order Page):** Added `app/receipt.py` storing confirmation transcript, UTC & IST timestamps, engine used, one-way `device_id` SHA-256 hash, deterministic 8-char `receipt_ref`, and canonical terms SHA-256 fingerprint on `/api/confirm` + `/api/orders`. `/order/{id}` renders HTML-escaped `"Voice-confirmed by the artisan at HH:MM IST · receipt ref ab12cd34 · terms fingerprint …"` and `GET /api/orders/{id}/verify` detects any post-confirmation tampering.
+- **New endpoints & fields:** `DraftResponse.confirm_choices`, `DraftRequest.careful_mode`, `POST /api/resolve-choice`, `ConfirmRequest.{confirmation_transcript, engine_used}`, `GET /api/orders/{id}/verify`.
+
+### I1–I3 — Delivery Deadlines, Marathi/Gujarati Number Coverage & Voice-Confirm Fix
+- **I1 (Delivery deadlines — `app/deadlines.py`):** `"12 sarees 1 Jan tak chahiye"` now yields a `Delivery By: 1 January 2027` line instead of silently dropping the date (or, worse, reading its `1` as a quantity). A *deadline* (calendar date) is kept separate from a *lead time* (`"2 weeks lagega"`); either, both or neither may be present and nothing is invented. Handles: day+month in all 9 scripts (`1 Jan`, `1 जनवरी`, `१ जानेवारी`, `૧ જાન્યુઆરી`, Tamil/Telugu/Bengali/Kannada/Malayalam month names), `15/01/2027`, `15 तारीख तक`, `by the 20th`, `kal`/`parso`/`उद्या`/`tomorrow`/`today`, weekdays, `end of month`, vague (`next week`) and festival (`Diwali`) deadlines (kept as text and flagged to confirm), and urgency (`jaldi`/`urgent`/`ASAP` = priority, not a date). Year is inferred from IST today (`VYAPAR_TODAY=YYYY-MM-DD` pins it for tests/rehearsals); ambiguous readings (`kal`, a date that just passed, `3/4`, `31 Feb`) set `deadline_confirm` + a note instead of guessing.
+  - Wired through the engine (extraction first, so date digits are excluded from quantity/price/lead time; English draft, native read-back, highlights, edit-by-voice merge, buyer-context carry-over), the buyer-message reader ("They need this by 1 January 2027" in the artisan's language), `verify.py` (a fifth `Delivery Date` row checked spoken vs draft vs read-back, and date digits ignored by `extract_terms`), and orders/receipts (`orders.delivery_by`, added to the SHA-256 fingerprint only when present so older receipts still verify).
+  - **Feasibility check:** if the lead time cannot fit before the deadline the draft warns (`Deadline check: delivery is needed by 1 January 2027, which is only 22 days away, but production takes about 28 days.`).
+- **I2 (Marathi & Gujarati spoken numbers):** the Marathi table had ~20 number words and Gujarati ~30 (mostly round tens), so words such as `પચ્ચીસ` or `बावीस` were silently skipped and the price came out wrong (`સો સાડી પચ્ચીસ હજાર રૂપિયા કુલ` read as ₹1,000). Added complete 1–99 vocabularies (with spelling variants), fused hundreds (`દોઢસો`, `एकशे पन्नास`), Indian fractions (`સવા`, `દોઢ`, `અઢી`, `પોણા`, `सव्वा`, `दीड`, `अडीच`, `पावणे`, `साडे`; `सवा लाख`, `पौने दो लाख`), `एक सौ पचास` = 150, and Gujarati/Marathi minimum-order wording (`ઓછામાં ઓછી`, `कमीत कमी`).
+- **I3 (Voice confirm vs edit):** `handleVoiceConfirmation` treated *any* utterance containing a confirm word as a confirmation, so `"50 साड़ी भेज दो"` or Marathi `"दर १२ डॉलर हो"` (`हो` = yes/"be") confirmed the quote instead of editing it. Anything containing a number (in any script) or longer than 6 words is now an edit; extra Marathi/Gujarati confirm words added (`ओके`, `मान्य`, `ઓકે`, `પાક્કું`, `મંજૂર`, `સાચું`). Also fixed a doubled `और और` in the buyer-message summary.
+- **I4 (The buyer's deadline, kept for the whole negotiation):** the buyer's requirement is now separate from anything the artisan says (`entities.buyer_need`). Read from the buyer message as an exact date (`by 1 January`), a duration (`within 1 week` / `delivery in 10 days`, resolved to a **fixed** date the day the message is read so it does not drift), something vague (`next week`, `Diwali`) or `urgent`. Every artisan reply is then judged against it (`delivery_check`: `fits` / `late` by N days / `unknown` = "you have not said when" / `vague` / `urgent`), shown as a coloured status line, a screen warning, extra lines in the English quote (`Buyer's Requested Delivery`, `Our Estimated Ready Date`) and, importantly, **spoken to the artisan in their own language** (`आपका माल 21 दिन देर से तैयार होगा`). It persists across later buyer messages in the same deal (`POST /api/translate-buyer` carries it forward), is shown on the "Replying to buyer" pill, is re-checked after every voice edit, and the order/receipt records what was requested vs. what was offered (`Ready by 7 January 2027 (buyer requested 17 December 2026)`).
+  - **Bug fixed:** a buyer saying `delivery within 1 week` made the verifier treat 7 days as something the *artisan* had said, so a price-only reply was locked with "Lead Time does not match". The buyer's timeline/deadline is now never counted as an artisan-spoken term (`carried_for_verification`), and the buyer-requirement lines are ignored by verification (`ignore_snippets`). The buyer's date also no longer masquerades as the artisan's own `Delivery By` commitment.
+- **I5 (Offline voice fallback):** when the neural voice (`/api/tts`) is unavailable the browser fallback only set `utter.lang`, so a device with no Marathi/Gujarati voice read the text with its default **English** voice (Marathi "said in English"). `pickBrowserVoice` now picks a real matching voice, uses a Hindi voice for Marathi/Haryanvi (same script) with a one-time notice, and for languages with no installed voice (e.g. Gujarati) stays silent and says so instead of speaking garbage.
+- **Tests & evals:** `tests/test_deadlines.py` (41), `tests/test_indic_numbers.py` (18), `tests/test_buyer_deadline.py` (30) → **162** Python tests; `evals/` holds a hand-labelled negotiation dataset (`make eval`).
+- **New fields (I4):** `entities.buyer_need`, `entities.delivery_check`, `buyer_entities.buyer_need`.
+- **New fields:** `entities.{deadline_iso, deadline_label, deadline_kind, deadline_key, deadline_confirm, deadline_note, deadline_source, urgent}`, `verification.checks[key="deadline"]`, `orders.delivery_by`, `POST /api/orders -> delivery_by`.
 
 ---
 
@@ -77,29 +105,42 @@ All new strings below are strictly native script (zero Latin letters) and should
 3. **Noise Benchmark Prompts (`static/noise_prompts.json`, prompts #1–#20 across `hi`, `mr`, `hr`, `gu`):**
    - Spoken phrasing for `mr` (#6–#10), `hr` (#11–#15), and `gu` (#16–#20) *(needs native review)*.
 
+4. **Confusable Number Twins Table & Forced-Choice Prompts (`app/confusables_data.json` — `indic_twins`, `question_templates`):**
+   - Indic number-word twins (`13/30` through `19/90`) across `hi`, `mr`, `hr`, `gu` *(needs native review)*.
+   - Question templates in `hi` (`"कीमत/मात्रा: {heard} या {twin}?"`), `mr` (`"किंमत/संख्या: {heard} की {twin}?"`), `hr` (`"भाव/गिनती: {heard} कै {twin}?"`), and `gu` (`"ભાવ/જથ્થો: {heard} કે {twin}?"`) *(needs native review)*.
+
+5. **Hands-Free Call Mode Prompts (`static/call_flow.js` — `CALL_PROMPTS`):**
+   - Call loop prompts (`buyerFallback`, `reprompt`, `askSend`, `reaskEdit`, `sentNext`, `sentDone`, `endedSilence`, `endedStopped`, `clarifyRetry`) across `hi`, `mr`, `hr`, `gu` *(needs native review)*.
+
+6. **Delivery-Deadline Sentences & Month Names (also the buyer-deadline verdicts `NEED_SENTENCES` — `fits` / `late` / `unknown`) (`app/deadlines.py` — `DEADLINE_PACKS`, `_LOCAL_MONTHS`):** the spoken `date`, `vague`, `urgent`, `unclear`, `buyer_date`, `buyer_vague`, `pt_deadline` templates, the seven `when` phrases (`next_week`, `this_week`, `next_month`, `diwali`, `holi`, `eid`, `rakhi`) and the 12 month names for all 9 languages *(needs native review; ta/te/bn/kn/ml are beta)*. Example `hi`: `"डिलीवरी की अंतिम तारीख {date} है"`; `mr`: `"डिलिव्हरीची अंतिम तारीख {date} आहे"`; `gu`: `"ડિલિવરીની છેલ્લી તારીખ {date} છે"`.
+
+7. **Marathi & Gujarati Number Words (`app/languages.py` — `_MARATHI_NUMBER_WORDS`, `_GUJARATI_NUMBER_WORDS`):** all of 1–99 plus variants, written from standard dictionaries/grammar and round-trip tested, but *needs native review* (speech engines also differ in spelling, e.g. `પચીસ`/`પચ્ચીસ`).
+
 ---
 
 ## Known Limitations
 
-- **Wispr Flow mode** requires `WISPR_FLOW_API_KEY` on the server; when unset or unreachable, **Auto** silently falls back to the browser's Web Speech API (`SpeechRecognition` / `webkitSpeechRecognition`).
-- **Dictate with the Wispr Flow app** mode uses OS/desktop dictation into a focused textarea (no Wispr Flow API involved).
-- Offline mode serves cached app shells via `sw.js` (`vyapar-voice-shell-v14`) and falls back from `edge-tts` to browser `speechSynthesis` when disconnected.
-- Host Python without `fastapi` installed skips the 8 `TestClient` tests in `tests/test_api.py` (all 50 tests run and pass inside Docker and in CI).
+- **Speak with Wispr Flow (app)** mode uses OS/mobile Wispr Flow keyboard/hotkey dictation into the textarea (no Wispr Flow API involved).
+- **Wispr Flow API streaming** (`Auto` / `Wispr Flow`) requires `WISPR_FLOW_API_KEY` on the server (`300s` client JWT, `FLOW_TOKEN_DAILY_CAP` default `200`/UTC day, optional `FLOW_ACCESS_CODE`); when unset or unreachable, it silently falls back to the browser's Web Speech API.
+- Offline mode serves cached app shells via `sw.js` (`vyapar-voice-shell-v16`) and falls back from `edge-tts` to browser `speechSynthesis` when disconnected.
+- Host Python without `fastapi` installed skips the 11 `TestClient` tests in `tests/test_api.py` (`61` host unittest cases pass, including `tests/test_flow_asr.js` and `tests/test_call_flow.js`; all `72` run and pass inside Docker and in CI).
 
 ---
 
 ## Run Tests & Boot Docker
 
 ```bash
-# Run host unittest suite
+# Run host unittest suite + standalone Node suites
 python3 -m unittest discover -s tests -v
+node tests/test_flow_asr.js
+node tests/test_call_flow.js
 
 # Boot local Docker stack in zero-key demo mode
 DEMO_MODE=true docker compose up --build
 # or:
 make demo
 
-# Run full 50-test suite (including FastAPI endpoints) inside Docker
+# Run full 72-test suite (including FastAPI endpoints) inside Docker
 docker build -t vyapar-voice:test .
 docker run --rm -v "$(pwd)/tests:/app/tests" vyapar-voice:test python3 -m unittest discover -s tests -v
 ```

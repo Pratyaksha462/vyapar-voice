@@ -14,11 +14,12 @@
 
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
-button, a, input, .chip {
+button, a, input, select, textarea, .chip {
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
 }
 button { font-family: inherit; }
+input, select, textarea { font-size: max(16px, 1rem); }
 
 body {
   margin: 0;
@@ -103,12 +104,45 @@ h1 { margin: 0; font-size: 1.6rem; }
   margin-bottom: 16px;
 }
 
-/* Language switcher: 9 pan-India high-contrast pills (3x3 grid) */
+/* Language switcher: primary reviewed languages + collapsible beta languages */
 .lang-switch {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
+  margin: 0 0 10px;
+}
+.lang-switch-beta {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 8px 0 0;
+}
+.more-langs-details {
   margin: 0 0 14px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid var(--border);
+  text-align: left;
+}
+.more-langs-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #cbd5e1;
+  list-style: none;
+}
+.beta-review-tag {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(234, 179, 8, 0.16);
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  color: #fde68a;
 }
 
 .lang-pill {
@@ -260,6 +294,18 @@ h1 { margin: 0; font-size: 1.6rem; }
   font-size: 0.9rem;
 }
 .readback-box p { margin: 4px 0 0; }
+
+.delivery-check {
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  margin-bottom: 10px;
+  border: 1px solid transparent;
+}
+.delivery-check.is-ok { background: #052e16; border-color: #16a34a; color: #86efac; }
+.delivery-check.is-late { background: #450a0a; border-color: #dc2626; color: #fca5a5; }
+.delivery-check.is-open { background: #172554; border-color: #3b82f6; color: #bfdbfe; }
 
 .warning-banner {
   background: #422006;
@@ -477,11 +523,24 @@ h1 { margin: 0; font-size: 1.6rem; }
 
 .hidden { display: none !important; }
 
-/* Phones: stack primary actions full-width for big, easy tap targets */
+/* Phones (390x844 & narrow viewports): keep Flow keyboard input + actions reachable */
 @media (max-width: 480px) {
-  .lang-switch { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .lang-pill { font-size: 0.8rem; padding: 6px 4px; min-height: 44px; }
-  .voice-hub { padding: 20px 12px; }
+  .container {
+    padding:
+      calc(12px + env(safe-area-inset-top))
+      calc(12px + env(safe-area-inset-right))
+      calc(28px + env(safe-area-inset-bottom))
+      calc(12px + env(safe-area-inset-left));
+  }
+  .header { margin-bottom: 12px; }
+  h1 { font-size: 1.35rem; }
+  .app-tabs { margin-bottom: 12px; }
+  .lang-switch { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lang-pill { font-size: 0.84rem; padding: 8px 6px; min-height: 44px; }
+  .voice-hub { padding: 16px 12px; }
+  .mode-pill { font-size: 0.82rem; padding: 8px 6px; min-height: 46px; }
+  .dictate-textarea { min-height: 112px; font-size: 18px; padding: 12px; }
+  .dictate-submit { min-height: 48px; }
   .action-row .btn { flex: 1 1 100%; }
   .card-header .audio-row { width: 100%; }
   .audio-row .btn-small { flex: 1 1 140px; }
@@ -725,6 +784,48 @@ h1 { margin: 0; font-size: 1.6rem; }
 .verify-row-fail td { background: rgba(220, 38, 38, 0.14); color: #fecaca; }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
+.deal-bar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.careful-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #e2e8f0;
+  background: #0f172a;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.careful-toggle input { width: 15px; height: 15px; accent-color: #22c55e; margin: 0; }
+
+/* H1: Forced-Choice Number Twin Confirmation Card */
+.choice-card {
+  margin-bottom: 12px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 2px solid #f59e0b;
+  background: rgba(245, 158, 11, 0.14);
+  color: #fef3c7;
+  display: grid;
+  gap: 10px;
+}
+.choice-title { font-weight: 800; font-size: 0.92rem; color: #fde68a; }
+.choice-question { margin: 0; font-size: 1rem; font-weight: 700; color: #fff; }
+.choice-btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.btn-choice {
+  min-height: 58px;
+  font-size: 1.35rem;
+  font-weight: 800;
+  background: #1e293b;
+  color: #fde047;
+  border: 2px solid #facc15;
+  border-radius: 12px;
+}
+.btn-choice:hover { background: #2563eb; color: #fff; border-color: #60a5fa; }
+.btn-choice-mic { justify-self: start; }
+
 /* Phase 2: Amber Price Sanity Card */
 .price-check-card {
   margin-bottom: 10px;
@@ -775,6 +876,7 @@ h1 { margin: 0; font-size: 1.6rem; }
   display: grid;
   gap: 10px;
   text-align: left;
+  contain: layout style;
 }
 .dictate-hint {
   font-size: 0.85rem;
@@ -783,18 +885,25 @@ h1 { margin: 0; font-size: 1.6rem; }
 }
 .dictate-textarea {
   width: 100%;
+  min-height: 116px;
   padding: 14px;
   border-radius: 12px;
   border: 2px solid #3b82f6;
   background: #0f172a;
   color: #f8fafc;
   font-family: inherit;
-  font-size: 1.1rem;
+  font-size: 18px; /* >= 16px prevents iOS/Android auto-zoom on focus */
   line-height: 1.5;
   resize: vertical;
+  scroll-margin-top: 12px;
+  scroll-margin-bottom: 140px;
 }
 .dictate-textarea:focus { outline: 3px solid #60a5fa; outline-offset: 2px; }
-.dictate-submit { width: 100%; min-height: 50px; }
+.dictate-submit {
+  width: 100%;
+  min-height: 50px;
+  scroll-margin-bottom: 24px;
+}
 .dictate-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px; }
 .dictate-sub { font-size: 0.75rem; color: var(--muted); }
 
@@ -851,4 +960,76 @@ h1 { margin: 0; font-size: 1.6rem; }
   color: #fde68a;
   font-size: 0.78rem;
   text-align: left;
+}
+
+/* H2: Hands-Free Call Mode (Big Status Ring + Live Captions) */
+.call-bar { margin-top: 12px; display: flex; justify-content: center; }
+.btn-call-start {
+  width: 100%;
+  background: linear-gradient(135deg, #0f766e, #16a34a);
+  color: #ffffff;
+  border: 1px solid #34d399;
+  min-height: 48px;
+  font-size: 0.96rem;
+}
+.call-hint-banner {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(37, 99, 235, 0.16);
+  border: 1px solid rgba(96, 165, 250, 0.5);
+  color: #bfdbfe;
+  font-size: 0.84rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+}
+.call-panel {
+  margin-top: 12px;
+  padding: 16px;
+  border-radius: 14px;
+  background: #0f172a;
+  border: 2px solid #38bdf8;
+  display: grid;
+  gap: 12px;
+  text-align: left;
+}
+.call-ring-wrap { display: flex; align-items: center; gap: 14px; }
+.call-ring {
+  width: 72px;
+  height: 72px;
+  flex: 0 0 72px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 5px solid #475569;
+  background: #1e293b;
+  font-size: 1.8rem;
+}
+.call-ring.ring-speaking {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 6px rgba(59, 130, 246, 0.25);
+}
+.call-ring.ring-listening {
+  border-color: #22c55e;
+  animation: pulse 1.2s infinite;
+}
+.call-ring.ring-choice {
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.25);
+}
+.call-ring.ring-ended { border-color: #64748b; opacity: 0.8; }
+.call-meta { flex: 1; min-width: 0; display: grid; gap: 6px; }
+.call-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.call-caption { font-size: 0.94rem; font-weight: 700; color: #f8fafc; overflow-wrap: anywhere; }
+.call-heard { font-size: 0.82rem; color: #86efac; font-style: italic; overflow-wrap: anywhere; }
+.btn-call-end {
+  width: 100%;
+  min-height: 46px;
+  background: #dc2626;
+  color: #ffffff;
 }

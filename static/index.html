@@ -16,14 +16,14 @@
   <meta name="apple-mobile-web-app-title" content="VyaparVoice" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 
-  <link rel="stylesheet" href="/static/styles.css?v=14" />
+  <link rel="stylesheet" href="/static/styles.css?v=15" />
 </head>
 <body>
   <main class="container app-shell">
     <header class="header">
       <div>
         <h1>Vyapar-Voice</h1>
-        <p class="subtitle">Bolkar B2B deal finalize karein • 9 Indian languages</p>
+        <p class="subtitle">Bolkar B2B deal finalize karein • 4 primary + 5 beta languages</p>
       </div>
       <div class="header-badges">
         <button id="installAppBtn" type="button" class="badge badge-install hidden">📲 Install App</button>
@@ -82,6 +82,20 @@
             >
               Counter-Offer
             </button>
+            <button
+              type="button"
+              class="chip buyer-chip"
+              data-buyer-sample="Hi, we need 12 sarees by 1 January for our boutique. What is your price per piece in rupees?"
+            >
+              Buyer Deadline (1 Jan)
+            </button>
+            <button
+              type="button"
+              class="chip buyer-chip"
+              data-buyer-sample="Hello, we need 20 sarees delivered within 1 week. What is your price per piece in rupees?"
+            >
+              Buyer: Within 1 Week
+            </button>
           </div>
           <div id="buyerTranslationBox" class="readback-box buyer-result hidden">
             <strong id="buyerTranslationTitle">Buyer Message Summary:</strong>
@@ -95,21 +109,36 @@
       <section class="voice-hub">
         <div class="deal-bar">
           <span id="activeDealLabel" class="deal-badge">Active Deal: New Negotiation</span>
-          <button id="newDealBtn" type="button" class="btn-mini">+ New Deal</button>
+          <div class="deal-bar-actions">
+            <label class="careful-toggle" title="Ask forced-choice confirmation on confusable number twins like 15/50 or 14/40">
+              <input id="carefulModeToggle" type="checkbox" checked />
+              <span>🛡️ Careful mode</span>
+            </label>
+            <button id="newDealBtn" type="button" class="btn-mini">+ New Deal</button>
+          </div>
         </div>
 
-        <!-- 9 Pan-India Language Pills -->
-        <div class="lang-switch" role="radiogroup" aria-label="Language">
+        <!-- Primary Languages (reviewed read-back templates) -->
+        <div class="lang-switch lang-switch-primary" role="radiogroup" aria-label="Primary Language">
           <button type="button" class="lang-pill active" data-lang="hi" role="radio" aria-checked="true">हिंदी (HI)</button>
           <button type="button" class="lang-pill" data-lang="mr" role="radio" aria-checked="false">मराठी (MR)</button>
           <button type="button" class="lang-pill" data-lang="hr" role="radio" aria-checked="false">हरियाणवी (HR)</button>
           <button type="button" class="lang-pill" data-lang="gu" role="radio" aria-checked="false">ગુજરાતી (GU)</button>
-          <button type="button" class="lang-pill" data-lang="ta" role="radio" aria-checked="false">தமிழ் (TA)</button>
-          <button type="button" class="lang-pill" data-lang="te" role="radio" aria-checked="false">తెలుగు (TE)</button>
-          <button type="button" class="lang-pill" data-lang="bn" role="radio" aria-checked="false">বাংলা (BN)</button>
-          <button type="button" class="lang-pill" data-lang="kn" role="radio" aria-checked="false">ಕನ್ನಡ (KN)</button>
-          <button type="button" class="lang-pill" data-lang="ml" role="radio" aria-checked="false">മലയാളം (ML)</button>
         </div>
+
+        <details id="moreLangsDetails" class="more-langs-details">
+          <summary class="more-langs-summary">
+            <span>More languages (beta)</span>
+            <span class="beta-review-tag">templates pending native review</span>
+          </summary>
+          <div class="lang-switch lang-switch-beta" role="radiogroup" aria-label="More languages (beta)">
+            <button type="button" class="lang-pill" data-lang="ta" role="radio" aria-checked="false">தமிழ் (TA)</button>
+            <button type="button" class="lang-pill" data-lang="te" role="radio" aria-checked="false">తెలుగు (TE)</button>
+            <button type="button" class="lang-pill" data-lang="bn" role="radio" aria-checked="false">বাংলা (BN)</button>
+            <button type="button" class="lang-pill" data-lang="kn" role="radio" aria-checked="false">ಕನ್ನಡ (KN)</button>
+            <button type="button" class="lang-pill" data-lang="ml" role="radio" aria-checked="false">മലയാളം (ML)</button>
+          </div>
+        </details>
 
         <div id="buyerContextPill" class="buyer-context-pill hidden">
           <span id="buyerContextText"></span>
@@ -117,15 +146,39 @@
         </div>
 
         <div class="input-mode-toggle" role="radiogroup" aria-label="Input Mode">
-          <button id="modeSpeakBtn" type="button" class="mode-pill active" data-input-mode="speak" role="radio" aria-checked="true">
-            🎙️ Speak (voice)
+          <button id="modeDictateBtn" type="button" class="mode-pill active" data-input-mode="dictate" role="radio" aria-checked="true">
+            🎙️ Speak with Wispr Flow (app)
           </button>
-          <button id="modeDictateBtn" type="button" class="mode-pill" data-input-mode="dictate" role="radio" aria-checked="false">
-            ⌨️ Dictate with the Wispr Flow app
+          <button id="modeSpeakBtn" type="button" class="mode-pill" data-input-mode="speak" role="radio" aria-checked="false">
+            🎤 Live Mic (Browser / API)
           </button>
         </div>
 
-        <div id="speakModePanel">
+        <div id="dictateModePanel" class="dictate-panel">
+          <div class="dictate-head">
+            <label for="wisprDictateInput" class="dictate-hint">
+              Open Wispr Flow, set language to Hindi or Hinglish, click here, press your Flow shortcut
+            </label>
+            <span class="dictate-sub">Uses the free Wispr Flow app directly into this field (no Flow API key involved)</span>
+          </div>
+          <textarea
+            id="wisprDictateInput"
+            class="dictate-textarea"
+            rows="4"
+            lang="hi"
+            autocapitalize="off"
+            autocorrect="off"
+            autocomplete="off"
+            spellcheck="false"
+            autofocus
+            placeholder="Click here, then dictate with Wispr Flow... e.g. 'We can do 50 pieces at $15 each, delivery in 2 weeks.' or '50 pieces, 15 dollar per piece, 2 hafte mein delivery.'"
+          ></textarea>
+          <button id="wisprSubmitBtn" type="button" class="btn btn-primary dictate-submit">
+            Submit &amp; Draft Quote
+          </button>
+        </div>
+
+        <div id="speakModePanel" class="hidden">
           <div class="speech-engine-row">
             <div class="speech-engine-toggle" role="radiogroup" aria-label="Speech Engine">
               <button type="button" class="engine-pill active" data-speech-engine="auto" role="radio" aria-checked="true">Auto</button>
@@ -133,7 +186,7 @@
               <button type="button" class="engine-pill" data-speech-engine="browser" role="radio" aria-checked="false">Browser</button>
             </div>
             <div class="speech-chips">
-              <span id="activeSpeechBadge" class="telemetry-chip">Engine: Auto</span>
+              <span id="activeSpeechBadge" class="telemetry-chip">Browser</span>
               <span id="detectedLangChip" class="telemetry-chip hidden"></span>
               <span id="latencyChip" class="telemetry-chip hidden"></span>
             </div>
@@ -163,21 +216,33 @@
           </div>
         </div>
 
-        <div id="dictateModePanel" class="dictate-panel hidden">
-          <div class="dictate-head">
-            <label for="wisprDictateInput" class="dictate-hint">
-              Click here, then use your Wispr Flow shortcut
-            </label>
-            <span class="dictate-sub">Dictation via the Wispr Flow desktop app (no API involved)</span>
+        <div class="call-bar">
+          <button id="startCallBtn" type="button" class="btn btn-call-start">
+            📞 Start Call (Hands-Free)
+          </button>
+        </div>
+
+        <div id="callHintBanner" class="call-hint-banner hidden" role="status">
+          <span>Hands-free call needs Live Mic (Browser speech or Flow API). Switch engine to start calling.</span>
+          <button id="switchSpeakForCallBtn" type="button" class="btn-mini btn-primary">Switch to Live Mic</button>
+        </div>
+
+        <div id="callPanel" class="call-panel hidden" aria-live="polite">
+          <div class="call-ring-wrap">
+            <div id="callStatusRing" class="call-ring ring-idle">
+              <span id="callRingIcon" class="call-ring-icon">📞</span>
+            </div>
+            <div class="call-meta">
+              <div class="call-badges">
+                <span id="callStateBadge" class="telemetry-chip is-flow">READY</span>
+                <span id="callRetryBadge" class="telemetry-chip">Retries: 0/2</span>
+              </div>
+              <div id="callCaptionText" class="call-caption">Ready to start hands-free call...</div>
+              <div id="callHeardPreview" class="call-heard hidden"></div>
+            </div>
           </div>
-          <textarea
-            id="wisprDictateInput"
-            class="dictate-textarea"
-            rows="4"
-            placeholder="Dictate in Hindi, Marathi, Haryanvi, Gujarati, or Hinglish... e.g. 'पचास पीस पंद्रह डॉलर दो हफ्ते'"
-          ></textarea>
-          <button id="wisprSubmitBtn" type="button" class="btn btn-primary dictate-submit">
-            Submit &amp; Draft Quote
+          <button id="endCallBtn" type="button" class="btn btn-call-end">
+            ⏹ End Call (Stop / Ruko)
           </button>
         </div>
 
@@ -196,6 +261,12 @@
           </button>
           <button class="chip" data-sample="Buyer ko bolo 2 kodi zari silk saree hai, 1500 rupees per piece, 2 weeks lagega">
             Trade Jargon (2 Kodi Zari)
+          </button>
+          <button class="chip" data-sample="12 sarees 1 Jan tak chahiye">
+            Deadline: 1 Jan
+          </button>
+          <button class="chip chip-warn" data-sample="12 sarees 1500 rupees each 4 weeks, need it by tomorrow">
+            Deadline Too Tight
           </button>
           <button class="chip chip-warn" data-sample="bhaiya woh jhakas wala patti bhej dena">
             Unclear Slang Test
@@ -222,6 +293,7 @@
           </div>
         </div>
 
+        <div id="deliveryCheck" class="delivery-check hidden" role="status" aria-live="polite"></div>
         <div id="warningBanner" class="warning-banner hidden"></div>
         <div id="verificationBox" class="verify-check-box hidden">
           <div id="verifyBadge" class="verify-badge"></div>
@@ -259,6 +331,16 @@
         <div class="readback-box">
           <strong id="readbackTitle">Audio Read-Back (Hindi Verification):</strong>
           <p id="hindiReadback"></p>
+        </div>
+
+        <div id="confirmChoiceCard" class="choice-card hidden" role="alertdialog" aria-labelledby="confirmChoiceTitle">
+          <div id="confirmChoiceTitle" class="choice-title">🔢 Confirm Number (Tap or Speak)</div>
+          <p id="confirmChoiceQuestion" class="choice-question"></p>
+          <div class="choice-btn-row">
+            <button id="choiceOptABtn" type="button" class="btn btn-choice"></button>
+            <button id="choiceOptBBtn" type="button" class="btn btn-choice"></button>
+          </div>
+          <button id="choiceSpeakBtn" type="button" class="btn-small btn-choice-mic">🎙️ Speak Choice</button>
         </div>
 
         <!-- Verification Gate -->
@@ -385,7 +467,7 @@
           <thead>
             <tr>
               <th>Item / Specification</th>
-              <th>MOQ</th>
+              <th>Quantity</th>
               <th>Unit Price</th>
               <th>Total</th>
             </tr>
@@ -402,7 +484,8 @@
     </div>
   </div>
 
-  <script src="/static/flow_asr.js?v=14"></script>
-  <script src="/static/app.js?v=14"></script>
+  <script src="/static/flow_asr.js?v=16"></script>
+  <script src="/static/call_flow.js?v=16"></script>
+  <script src="/static/app.js?v=16"></script>
 </body>
 </html>

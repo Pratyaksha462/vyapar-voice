@@ -44,6 +44,7 @@ const I18N = {
     status_sent: "sent", status_replied: "replied (not confirmed)", status_quoted: "quoted",
     status_accepted: "accepted", status_declined: "declined", basedOnBrief: "quantity taken from your brief",
     simFailed: "The simulated reply did not pass verification, so it is not shown as a quote.",
+    noQuoteReply: "This reply has no price, so it is not a quote.",
     reasons: {},
   },
   hi: {
@@ -67,7 +68,7 @@ const I18N = {
     sent: "ब्रीफ भेज दिया।", tooMany: "अधिकतम 3 कारीगर चुनें।", pickSome: "कम से कम एक कारीगर चुनें।",
     commTitle: "जवाब और तुलना", waiting: "जवाब का इंतज़ार…", simulated: "नमूना (SIMULATED)", live: "लाइव",
     perPieceLbl: "प्रति पीस", totalLbl: "कुल", leadLbl: "तैयारी समय", fitsDeadline: "आख़िरी तारीख तक हो जाएगा",
-    lateBy: "देर से, दिन:", toSpare: "दिन बचेंगे", noDeadline: "ब्रीफ में पक्की तारीख नहीं है",
+    lateBy: "देर:", toSpare: "बचेंगे", noDeadline: "ब्रीफ में पक्की तारीख नहीं है",
     verifiedOk: "✓ शर्तें जाँची गईं", verifiedBad: "✗ शर्तें मेल नहीं खाईं", unverified: "अभी जाँच नहीं हुई",
     cheapest: "सबसे सस्ता", fastest: "सबसे तेज़", ask: "सवाल पूछें", accept: "मंज़ूर करें", decline: "मना करें",
     accepted: "मंज़ूर", declined: "मना किया", viewOrder: "ऑर्डर और रसीद देखें", reset: "डेमो साफ़ करें",
@@ -78,6 +79,7 @@ const I18N = {
     status_sent: "भेजा", status_replied: "जवाब आया (पक्का नहीं)", status_quoted: "भाव आया",
     status_accepted: "मंज़ूर", status_declined: "मना", basedOnBrief: "मात्रा आपके ब्रीफ से ली गई",
     simFailed: "नमूना जवाब जाँच में पास नहीं हुआ, इसलिए उसे भाव की तरह नहीं दिखाया।",
+    noQuoteReply: "इस जवाब में भाव नहीं है, इसलिए यह भाव नहीं माना गया।",
     reasons: {
       craft_match: "{craft} बनाते हैं, जैसा माँगा।", craft_mismatch: "{craft} बनाते हैं, {wanted} नहीं।",
       style_match: "{style} शैली में काम करते हैं।", style_missing: "{style} शैली की सूची में नहीं है।",
@@ -111,7 +113,7 @@ const I18N = {
     sent: "ब्रीफ पाठवले.", tooMany: "जास्तीत जास्त 3 कारागीर निवडा.", pickSome: "किमान एक कारागीर निवडा.",
     commTitle: "उत्तरे आणि तुलना", waiting: "उत्तराची वाट पाहत आहे…", simulated: "नमुना (SIMULATED)", live: "लाइव्ह",
     perPieceLbl: "प्रति नग", totalLbl: "एकूण", leadLbl: "तयारीचा कालावधी", fitsDeadline: "अंतिम तारखेपर्यंत होईल",
-    lateBy: "उशीर, दिवस:", toSpare: "दिवस शिल्लक", noDeadline: "ब्रीफमध्ये निश्चित तारीख नाही",
+    lateBy: "उशीर:", toSpare: "शिल्लक", noDeadline: "ब्रीफमध्ये निश्चित तारीख नाही",
     verifiedOk: "✓ अटी तपासल्या", verifiedBad: "✗ अटी जुळल्या नाहीत", unverified: "अजून तपासले नाही",
     cheapest: "सर्वात स्वस्त", fastest: "सर्वात जलद", ask: "प्रश्न विचारा", accept: "मान्य करा", decline: "नकार द्या",
     accepted: "मान्य", declined: "नकार", viewOrder: "ऑर्डर आणि पावती पहा", reset: "डेमो साफ करा",
@@ -122,6 +124,7 @@ const I18N = {
     status_sent: "पाठवले", status_replied: "उत्तर आले (पक्के नाही)", status_quoted: "भाव आला",
     status_accepted: "मान्य", status_declined: "नकार", basedOnBrief: "संख्या तुमच्या ब्रीफमधून घेतली",
     simFailed: "नमुना उत्तर तपासणीत पास झाले नाही, म्हणून भाव म्हणून दाखवले नाही.",
+    noQuoteReply: "या उत्तरात भाव नाही, म्हणून हा भाव मानला नाही.",
     reasons: {
       craft_match: "{craft} बनवतात, जसे मागितले.", craft_mismatch: "{craft} बनवतात, {wanted} नाही.",
       style_match: "{style} शैलीत काम करतात.", style_missing: "{style} शैली यादीत नाही.",
@@ -155,7 +158,7 @@ const I18N = {
     sent: "ब्रीफ भेज दिया।", tooMany: "ज्यादा तै ज्यादा 3 कारीगर चुण।", pickSome: "कम तै कम एक कारीगर चुण।",
     commTitle: "जवाब अर तुलना", waiting: "जवाब की उडीक…", simulated: "नमूना (SIMULATED)", live: "लाइव",
     perPieceLbl: "एक पीस का", totalLbl: "कुल", leadLbl: "तैयारी का टेम", fitsDeadline: "आखिरी तारीख तक होज्यागा",
-    lateBy: "देर तै, दिन:", toSpare: "दिन बचैंगे", noDeadline: "ब्रीफ मैं पक्की तारीख कोनी",
+    lateBy: "देर:", toSpare: "बचैंगे", noDeadline: "ब्रीफ मैं पक्की तारीख कोनी",
     verifiedOk: "✓ शर्त जाँच ली", verifiedBad: "✗ शर्त मेल कोनी खाई", unverified: "अभी जाँच कोनी होई",
     cheapest: "सबतै सस्ता", fastest: "सबतै तेज़", ask: "सवाल पूछ", accept: "मंज़ूर कर", decline: "ना कर",
     accepted: "मंज़ूर", declined: "ना करी", viewOrder: "ऑर्डर अर रसीद देख", reset: "डेमो साफ़ कर",
@@ -166,6 +169,7 @@ const I18N = {
     status_sent: "भेज्या", status_replied: "जवाब आया (पक्का कोनी)", status_quoted: "भाव आया",
     status_accepted: "मंज़ूर", status_declined: "ना", basedOnBrief: "गिनती तेरे ब्रीफ तै ली",
     simFailed: "नमूना जवाब जाँच मैं पास कोनी होया, इस खातर भाव की तरियां कोनी दिखाया।",
+    noQuoteReply: "इस जवाब मैं भाव कोनी, इस खातर इसनै भाव कोनी माण्या।",
     reasons: {
       craft_match: "{craft} बणावै सै, जियां माँग्या।", craft_mismatch: "{craft} बणावै सै, {wanted} कोनी।",
       style_match: "{style} शैली मैं काम करै सै।", style_missing: "{style} शैली सूची मैं कोनी।",
@@ -199,7 +203,7 @@ const I18N = {
     sent: "બ્રીફ મોકલ્યું.", tooMany: "વધુમાં વધુ 3 કારીગર પસંદ કરો.", pickSome: "ઓછામાં ઓછો એક કારીગર પસંદ કરો.",
     commTitle: "જવાબો અને સરખામણી", waiting: "જવાબની રાહ…", simulated: "નમૂના (SIMULATED)", live: "લાઇવ",
     perPieceLbl: "પ્રતિ નંગ", totalLbl: "કુલ", leadLbl: "તૈયારીનો સમય", fitsDeadline: "છેલ્લી તારીખ સુધી થઈ જશે",
-    lateBy: "મોડું, દિવસ:", toSpare: "દિવસ બાકી", noDeadline: "બ્રીફમાં પાક્કી તારીખ નથી",
+    lateBy: "મોડું:", toSpare: "બાકી", noDeadline: "બ્રીફમાં પાક્કી તારીખ નથી",
     verifiedOk: "✓ શરતો ચકાસી", verifiedBad: "✗ શરતો મળતી નથી", unverified: "હજી ચકાસ્યું નથી",
     cheapest: "સૌથી સસ્તું", fastest: "સૌથી ઝડપી", ask: "પ્રશ્ન પૂછો", accept: "મંજૂર કરો", decline: "ના પાડો",
     accepted: "મંજૂર", declined: "ના પાડી", viewOrder: "ઓર્ડર અને રસીદ જુઓ", reset: "ડેમો સાફ કરો",
@@ -210,6 +214,7 @@ const I18N = {
     status_sent: "મોકલ્યું", status_replied: "જવાબ આવ્યો (પાક્કો નથી)", status_quoted: "ભાવ આવ્યો",
     status_accepted: "મંજૂર", status_declined: "ના", basedOnBrief: "જથ્થો તમારા બ્રીફમાંથી લીધો",
     simFailed: "નમૂના જવાબ ચકાસણીમાં પાસ ન થયો, તેથી ભાવ તરીકે બતાવ્યો નથી.",
+    noQuoteReply: "આ જવાબમાં ભાવ નથી, તેથી તેને ભાવ ગણ્યો નથી.",
     reasons: {
       craft_match: "{craft} બનાવે છે, જેમ માંગ્યું.", craft_mismatch: "{craft} બનાવે છે, {wanted} નહીં.",
       style_match: "{style} શૈલીમાં કામ કરે છે.", style_missing: "{style} શૈલી યાદીમાં નથી.",
@@ -249,7 +254,16 @@ const state = {
   match: null,        // last /api/match payload
   recognition: null,
   listening: false,
+  picked: [],          // artisan ids ticked in the table (max 3)
+  threads: [],         // last /api/briefs/{id}/threads
+  poller: null,
+  liveThreadId: null,
+  liveFrame: null,
+  liveWindow: null,
+  simulating: new Set(),
+  notice: "",
 };
+const MAX_PICK = 3;
 
 const $ = (id) => document.getElementById(id);
 const tr = (key) => (I18N[state.ui] && I18N[state.ui][key]) || I18N.en[key] || key;
@@ -326,9 +340,10 @@ function applyLanguage(code) {
   set("excludedTitle", "notFit");
   const mic = $("micBtn");
   if (mic) mic.textContent = state.listening ? tr("stop") : tr("speak");
-  if (typeof applyThreadLanguage === "function") applyThreadLanguage();
+  applyThreadLanguage();
   if (state.brief) renderBrief(state.brief);
-  if (state.match) renderMatches(state.match);
+  if (state.match) { renderMatches(state.match); restorePicks(); }
+  renderThreads();
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -377,6 +392,8 @@ async function understandBrief() {
     const data = await api("/api/brief", { method: "POST", body: JSON.stringify({ text, lang: spokenChoiceLang() }) });
     state.brief = data;
     state.match = null;
+    resetThreadsUi();
+    rememberBrief(data.brief_id);
     setStatus("");
     renderBrief(data);
     await afterBrief();
@@ -477,7 +494,7 @@ async function loadMatches() {
   try {
     state.match = await api(`/api/match?brief_id=${encodeURIComponent(state.brief.brief_id)}`);
     renderMatches(state.match);
-    if (typeof onMatchesReady === "function") onMatchesReady();
+    onMatchesReady();
   } catch (err) {
     setStatus(tr("error"));
   }
@@ -516,7 +533,7 @@ function renderMatches(result) {
   (result.matches || []).forEach((m) => {
     const a = m.artisan;
     const pick = el("input", { type: "checkbox", class: "pick-box", "data-artisan": a.id, "aria-label": a.name });
-    pick.addEventListener("change", () => { if (typeof onPickChanged === "function") onPickChanged(pick); });
+    pick.addEventListener("change", () => onPickChanged(pick));
     body.appendChild(el("tr", null,
       el("td", { "data-label": "" }, pick),
       el("td", { "data-label": "#", text: String(m.rank) }),
@@ -541,6 +558,350 @@ function renderMatches(result) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// 3. Pick up to 3 artisans and send the brief
+// ---------------------------------------------------------------------------------------------
+function rememberBrief(id) {
+  try { sessionStorage.setItem("vyaparSourcingBrief", String(id)); } catch {}
+}
+
+function artisanName(id) {
+  const all = ((state.match && state.match.matches) || []).concat((state.match && state.match.excluded) || []);
+  const hit = all.find((m) => m.artisan.id === id);
+  return hit ? hit.artisan.name : id;
+}
+
+function restorePicks() {
+  document.querySelectorAll("#matchBody .pick-box").forEach((box) => {
+    box.checked = state.picked.includes(box.dataset.artisan);
+  });
+}
+
+function onPickChanged(box) {
+  const id = box.dataset.artisan;
+  if (box.checked) {
+    if (state.picked.length >= MAX_PICK) {
+      box.checked = false;
+      $("sendStatus").textContent = tr("tooMany");
+      return;
+    }
+    state.picked.push(id);
+  } else {
+    state.picked = state.picked.filter((x) => x !== id);
+  }
+  $("sendStatus").textContent = "";
+  renderSendCard();
+}
+
+function onMatchesReady() {
+  state.picked = state.picked.filter((id) => ((state.match && state.match.matches) || []).some((m) => m.artisan.id === id));
+  restorePicks();
+  $("sendCard").classList.toggle("hidden", !((state.match && state.match.matches) || []).length);
+  renderSendCard();
+}
+
+function renderSendCard() {
+  const select = $("liveSelect");
+  const previous = select.value;
+  clear(select);
+  select.appendChild(el("option", { value: "", text: tr("none") }));
+  state.picked.forEach((id) => select.appendChild(el("option", { value: id, text: artisanName(id) })));
+  select.value = state.picked.includes(previous) ? previous : "";
+  $("sendBtn").disabled = state.picked.length === 0;
+  $("pickHint").textContent = tr("pickHint");
+}
+
+async function sendBrief() {
+  if (!state.brief || !state.picked.length) { $("sendStatus").textContent = tr("pickSome"); return; }
+  const body = { artisan_ids: state.picked.slice(0, MAX_PICK) };
+  if ($("liveSelect").value) body.live_artisan_id = $("liveSelect").value;
+  $("sendBtn").disabled = true;
+  try {
+    const data = await api(`/api/briefs/${state.brief.brief_id}/send`, { method: "POST", body: JSON.stringify(body) });
+    $("sendStatus").textContent = tr("sent");
+    state.threads = data.threads;
+    $("threadsCard").classList.remove("hidden");
+    renderThreads();
+    startPolling();
+    autoSimulate(data.threads);
+    const live = data.threads.find((t) => t.mode === "live");
+    if (live) openLivePanel(live);
+  } catch (err) {
+    $("sendStatus").textContent = (err && err.message) || tr("error");
+  } finally {
+    renderSendCard();
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// 4. Replies, polled every 2 seconds
+// ---------------------------------------------------------------------------------------------
+function autoSimulate(threads) {
+  // The sample artisans answer one after another, so the comparison fills in the way real replies would.
+  threads.filter((t) => t.mode === "simulated" && t.status === "sent").forEach((t, i) => {
+    setTimeout(() => simulateThread(t.id), 900 + i * 1400);
+  });
+}
+
+async function simulateThread(id) {
+  if (state.simulating.has(id)) return;
+  state.simulating.add(id);
+  try {
+    await api(`/api/threads/${id}/simulate`, { method: "POST" });
+  } catch {
+    /* the next poll shows the real state */
+  } finally {
+    state.simulating.delete(id);
+    refreshThreads();
+  }
+}
+
+async function refreshThreads() {
+  if (!state.brief) return;
+  try {
+    const data = await api(`/api/briefs/${state.brief.brief_id}/threads`);
+    state.threads = data.threads;
+    if (state.threads.length) $("threadsCard").classList.remove("hidden");
+    renderThreads();
+  } catch (err) {
+    if (err && err.status === 404) stopPolling();
+  }
+}
+
+function startPolling() {
+  stopPolling();
+  state.poller = setInterval(() => { if (!document.hidden) refreshThreads(); }, 2000);
+}
+
+function stopPolling() {
+  if (state.poller) clearInterval(state.poller);
+  state.poller = null;
+}
+
+function applyThreadLanguage() {
+  const set = (id, key) => { const node = $(id); if (node) node.textContent = tr(key); };
+  set("sendTitle", "send"); set("sendBtn", "send"); set("commTitle", "commTitle");
+  set("liveLabel", "liveLabel"); set("resetBtn", "reset"); set("pickHint", "pickHint");
+  set("livePanelTitle", "liveFor");
+}
+
+// ---------------------------------------------------------------------------------------------
+// The comparison view
+// ---------------------------------------------------------------------------------------------
+function money(symbol, value) {
+  return `${symbol || "₹"}${Number(value).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+}
+
+function deliveryChip(norm) {
+  const d = norm && norm.delivery;
+  if (!d) return el("span", { class: "lead-chip unknown", text: tr("noDeadline") });
+  if (d.status === "fits") {
+    const spare = d.slack_days > 0 ? `, ${d.slack_days} ${tr("days")} ${tr("toSpare")}` : "";
+    return el("span", { class: "lead-chip fits", text: `✓ ${tr("fitsDeadline")} (${d.need_label})${spare}` });
+  }
+  if (d.status === "late") {
+    return el("span", { class: "lead-chip late", text: `✗ ${tr("lateBy")} ${d.late_days} ${tr("days")} (${d.need_label})` });
+  }
+  return el("span", { class: "lead-chip unknown", text: d.status === "unknown" ? `${tr("leadLbl")}: ?` : tr("noDeadline") });
+}
+
+function verificationBadge(q) {
+  const v = q && q.verification;
+  if (!v) return el("span", { class: "verify-badge", text: tr("unverified") });
+  return v.verified === false
+    ? el("span", { class: "verify-badge bad", text: tr("verifiedBad") })
+    : el("span", { class: "verify-badge ok", text: `${tr("verifiedOk")} (${v.matched_count}/${v.total_checks})` });
+}
+
+function replyNote(t) {
+  const last = (t.messages || []).filter((m) => m.kind === "reply_note").pop();
+  if (!last) return null;
+  const failed = String(last.note || "").startsWith("verification_failed");
+  return el("div", { class: "price-sub" },
+    el("div", { text: `“${last.text}”` }),
+    el("div", { text: failed ? tr("simFailed") : tr("noQuoteReply") }));
+}
+
+function threadCard(t) {
+  const q = t.quote;
+  const norm = t.normalised;
+  const isSim = t.mode === "simulated";
+  const card = el("article", { class: `thread-card${t.status === "accepted" ? " is-accepted" : ""}${t.status === "declined" ? " is-declined" : ""}`,
+    "data-thread": String(t.id) });
+  card.appendChild(el("div", { class: "thread-head" },
+    el("div", null, el("span", { class: "artisan-name", text: t.artisan.name }), " ",
+      el("span", { class: "sample-tag", text: "SAMPLE" }), " ",
+      el("span", { class: `sample-tag ${isSim ? "sim-tag" : "live-tag"}`, text: isSim ? tr("simulated") : tr("live") })),
+    el("span", { class: "thread-status", text: tr(`status_${t.status}`) })));
+  if ((t.tags || []).length) {
+    card.appendChild(el("div", null, t.tags.map((tag) => el("span", { class: "badge-tag", text: tr(tag) }))));
+  }
+  if (q && norm) {
+    const sym = norm.symbol || "₹";
+    card.appendChild(el("div", { class: "price-line" },
+      norm.per_piece !== null ? `${money(sym, norm.per_piece)} ` : "—", el("span", { class: "price-sub", text: tr("perPieceLbl") })));
+    card.appendChild(el("div", { class: "price-line" },
+      norm.total !== null ? `${money(sym, norm.total)} ` : "—", el("span", { class: "price-sub", text: `${tr("totalLbl")}${norm.quantity ? ` (${norm.quantity} ${tr("pieces")})` : ""}` })));
+    if (norm.quantity_from_brief) card.appendChild(el("div", { class: "price-sub", text: tr("basedOnBrief") }));
+    card.appendChild(el("div", { class: "price-sub" },
+      `${tr("leadLbl")}: ${norm.lead_days !== null ? `${norm.lead_days} ${tr("days")}` : "?"} `, deliveryChip(norm)));
+    card.appendChild(verificationBadge(q));
+    card.appendChild(el("div", { class: "price-sub", text: `Receipt ref ${q.receipt_ref} · ${isSim ? "SIMULATED" : "artisan-confirmed"}` }));
+    if (q.english_draft) {
+      card.appendChild(el("details", null, el("summary", { text: "English quote" }), el("pre", { class: "draft-box", text: q.english_draft })));
+    }
+  } else if (t.status === "replied") {
+    const note = replyNote(t);
+    if (note) card.appendChild(note);
+  } else if (t.status === "sent") {
+    card.appendChild(el("div", { class: "price-sub", text: tr("waiting") }));
+  }
+  const questions = (t.messages || []).filter((m) => m.kind === "question");
+  questions.forEach((m) => card.appendChild(el("div", { class: "price-sub", text: `❓ ${m.text}` })));
+
+  const actions = el("div", { class: "thread-actions" });
+  if (t.status === "accepted" && q && q.order) {
+    card.appendChild(el("a", { class: "order-link", href: q.order.order_url, target: "_blank", rel: "noopener",
+      text: `${tr("viewOrder")} (${q.order.receipt_ref})` }));
+  } else if (t.status !== "declined") {
+    if (t.status === "quoted") {
+      actions.appendChild(button(tr("accept"), "btn btn-confirm", () => decide(t.id, "accept")));
+    }
+    actions.appendChild(button(tr("ask"), "btn btn-secondary", () => askQuestion(t)));
+    actions.appendChild(button(tr("decline"), "btn btn-danger", () => decide(t.id, "decline")));
+    if (t.mode === "live") actions.appendChild(button(tr("openLive"), "btn btn-secondary", () => openLivePanel(t)));
+    if (isSim && (t.status === "sent" || t.status === "replied")) {
+      actions.appendChild(button(tr("simulateBtn"), "btn btn-secondary", () => simulateThread(t.id)));
+    }
+  }
+  if (actions.childNodes.length) card.appendChild(actions);
+  return card;
+}
+
+function button(label, cls, handler) {
+  const b = el("button", { type: "button", class: cls, text: label });
+  b.addEventListener("click", handler);
+  return b;
+}
+
+function renderThreads() {
+  const grid = $("threadGrid");
+  if (!grid) return;
+  clear(grid);
+  state.threads.forEach((t) => grid.appendChild(threadCard(t)));
+  $("threadsCard").classList.toggle("hidden", !state.threads.length);
+}
+
+async function decide(threadId, action) {
+  try {
+    await api(`/api/threads/${threadId}/${action}`, { method: "POST" });
+  } catch (err) {
+    $("sendStatus").textContent = (err && err.message) || tr("error");
+  }
+  refreshThreads();
+}
+
+async function askQuestion(t) {
+  if (t.mode !== "live") { $("sendStatus").textContent = tr("sampleCantAnswer"); return; }
+  const text = (window.prompt(tr("questionPrompt")) || "").trim();
+  if (text.length < 2) return;
+  try {
+    await api(`/api/threads/${t.id}/question`, { method: "POST", body: JSON.stringify({ text }) });
+    $("sendStatus").textContent = tr("questionSaved");
+  } catch (err) {
+    $("sendStatus").textContent = (err && err.message) || tr("error");
+  }
+  refreshThreads();
+}
+
+// ---------------------------------------------------------------------------------------------
+// The live artisan's desk: the normal app, opened with ?thread=ID in a frame of OUR OWN origin
+// ---------------------------------------------------------------------------------------------
+function openLivePanel(t) {
+  state.liveThreadId = t.id;
+  const host = $("liveFrameHost");
+  clear(host);
+  const url = `/?thread=${encodeURIComponent(t.id)}&embedded=1`;
+  const frame = el("iframe", { src: url, title: `${tr("liveFor")} ${t.artisan.name}` });
+  frame.setAttribute("allow", "microphone");
+  host.appendChild(frame);
+  state.liveFrame = frame;
+  $("livePanelTitle").textContent = `${tr("liveFor")} ${t.artisan.name}`;
+  $("liveNewTab").href = `/?thread=${encodeURIComponent(t.id)}`;
+  $("liveNewTab").addEventListener("click", () => { state.liveWindow = null; }, { once: true });
+  $("livePanel").classList.remove("hidden");
+}
+
+// Only our own origin AND our own live-artisan frame may tell us a quote arrived (anything else is ignored).
+window.addEventListener("message", (event) => {
+  if (event.origin !== window.location.origin) return;
+  if (!state.liveFrame || event.source !== state.liveFrame.contentWindow) return;
+  const data = event.data;
+  if (!data || typeof data !== "object" || data.type !== "thread_quote") return;
+  if (Number(data.thread_id) !== Number(state.liveThreadId)) return;
+  refreshThreads();
+});
+
+// ---------------------------------------------------------------------------------------------
+// Reset demo and resume
+// ---------------------------------------------------------------------------------------------
+function resetThreadsUi() {
+  stopPolling();
+  state.picked = [];
+  state.threads = [];
+  state.liveThreadId = null;
+  state.liveFrame = null;
+  state.simulating = new Set();
+  const host = $("liveFrameHost");
+  if (host) clear(host);
+  ["sendCard", "threadsCard", "livePanel"].forEach((id) => $(id) && $(id).classList.add("hidden"));
+  const grid = $("threadGrid");
+  if (grid) clear(grid);
+  const status = $("sendStatus");
+  if (status) status.textContent = "";
+}
+
+async function resetDemo() {
+  if (!window.confirm(tr("resetAsk"))) return;
+  try {
+    await api("/api/sourcing/reset", { method: "POST" });
+  } catch {
+    setStatus(tr("error"));
+    return;
+  }
+  try { sessionStorage.removeItem("vyaparSourcingBrief"); } catch {}
+  resetThreadsUi();
+  state.brief = null;
+  state.match = null;
+  ["briefCard", "matchCard", "srcChoiceCard"].forEach((id) => $(id).classList.add("hidden"));
+  $("briefText").value = "";
+  setStatus(tr("resetDone"));
+}
+
+async function resumeBrief() {
+  let id = null;
+  try { id = sessionStorage.getItem("vyaparSourcingBrief"); } catch {}
+  if (!id) return;
+  try {
+    const data = await api(`/api/briefs/${encodeURIComponent(id)}?lang=${spokenChoiceLang()}`);
+    state.brief = data;
+    $("briefText").value = data.text || "";
+    renderBrief(data);
+    if (!(data.confirm_choices || []).length) await loadMatches();
+    await refreshThreads();
+    if (state.threads.length) startPolling();
+  } catch {
+    try { sessionStorage.removeItem("vyaparSourcingBrief"); } catch {}
+  }
+}
+
+function initThreads() {
+  $("sendBtn").addEventListener("click", sendBrief);
+  $("resetBtn").addEventListener("click", resetDemo);
+  applyThreadLanguage();
+  resumeBrief();
+}
+
+// ---------------------------------------------------------------------------------------------
 // Wiring
 // ---------------------------------------------------------------------------------------------
 function init() {
@@ -561,7 +922,7 @@ function init() {
       understandBrief();
     });
   });
-  if (typeof initThreads === "function") initThreads();
+  initThreads();
 }
 
 document.addEventListener("DOMContentLoaded", init);

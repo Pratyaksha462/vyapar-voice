@@ -16,7 +16,7 @@
   <meta name="apple-mobile-web-app-title" content="VyaparVoice" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 
-  <link rel="stylesheet" href="/static/styles.css?v=20" />
+  <link rel="stylesheet" href="/static/styles.css?v=21" />
 </head>
 <body>
   <main class="container app-shell">
@@ -42,6 +42,13 @@
 
     <!-- TAB 1: NEGOTIATE WORKSPACE -->
     <section id="tab-negotiate" class="tab-panel">
+      <!-- Shown only when the desk is opened as /?thread=ID from the buyer's /sourcing page -->
+      <div id="threadBanner" class="thread-banner hidden" role="status">
+        <div id="threadBannerTitle" class="thread-banner-title"></div>
+        <div id="threadBannerBrief" class="thread-banner-brief"></div>
+        <ul id="threadBannerQuestions" class="thread-banner-questions"></ul>
+        <div id="threadBannerStatus" class="thread-banner-status" aria-live="polite"></div>
+      </div>
       <!-- Incoming Buyer Message (English -> Local Audio Summary) -->
       <details class="card buyer-card" open>
         <summary class="buyer-summary">
@@ -539,8 +546,8 @@
     </div>
   </div>
 
-  <script src="/static/flow_asr.js?v=20"></script>
-  <script src="/static/call_flow.js?v=20"></script>
-  <script src="/static/app.js?v=20"></script>
+  <script src="/static/flow_asr.js?v=21"></script>
+  <script src="/static/call_flow.js?v=21"></script>
+  <script src="/static/app.js?v=21"></script>
 </body>
 </html>

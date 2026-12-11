@@ -331,7 +331,7 @@ def buyer_message_en(brief: Dict[str, Any]) -> str:
         if budget["basis"] == "per_unit":
             parts.append(f"Our budget is {amount} per piece.")
         elif budget["basis"] == "total":
-            parts.append(f"Our total budget is {amount}.")
+            parts.append(f"Our budget is {amount} in total for all {qty['value']} pieces." if qty else f"Our budget is {amount} in total.")
         else:
             parts.append(f"Our budget is {amount}.")
     deadline = brief.get("deadline")
@@ -345,8 +345,25 @@ def buyer_message_en(brief: Dict[str, Any]) -> str:
     uses = [u["label"] for u in brief.get("use_cases") or []]
     if uses:
         parts.append(f"It is for {', '.join(uses)}.")
-    parts.append("Please share your price per piece and lead time.")
+    parts.append("Please share your price and lead time.")  # no "per piece" here: it would override a total budget
     return " ".join(parts)
+
+
+def budget_summary(brief: Dict[str, Any], entities: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The buyer's budget stated BOTH ways (per piece and total) when the basis is known; None otherwise.
+    This is shown to the artisan as plain facts, so a budget is never misread as per piece or total."""
+    b = budget_with_basis(brief, entities)
+    qty = (brief.get("quantity") or {}).get("value")
+    if not b or b["basis"] == "unknown":
+        return None
+    value = float(b["value"])
+    per_piece = value if b["basis"] == "per_unit" else (value / qty if qty else None)
+    total = value if b["basis"] == "total" else (value * qty if qty else None)
+    return {
+        "currency": b["currency"], "symbol": _CURRENCY_SYMBOL.get(b["currency"], "₹"), "basis": b["basis"],
+        "per_piece": None if per_piece is None else round(per_piece, 2),
+        "total": None if total is None else round(total, 2), "quantity": qty,
+    }
 
 
 # ---------------------------------------------------------------------------------------------

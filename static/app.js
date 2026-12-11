@@ -2159,6 +2159,7 @@ async function confirmDraft(spokenConfirmation = "") {
   }
   setPhase("CONFIRMED", "Verified! Message is ready to copy, WhatsApp, or export as PDF Quote Sheet.");
   speakLocal(LANGS[state.lang].thanks);
+  await submitThreadQuote(); // sourcing: the confirmed quote goes back to the buyer (no-op outside ?thread=ID)
   loadHistory();
   loadDeals();
 }
@@ -3032,6 +3033,85 @@ window.addEventListener("message", (event) => {
   }
 });
 
+// --- thread mode (K3) ---
+// The desk opened as /?thread=ID (with &embedded=1 inside the buyer's /sourcing page). The buyer's brief is read
+// by the same buyer reader as a pasted message, in the artisan's language; when the artisan confirms, the quote
+// goes back to the buyer. Everything that came from the buyer is put on the page as text, never as HTML.
+const threadParams = new URLSearchParams(window.location.search);
+const THREAD_ID = /^\d+$/.test(threadParams.get("thread") || "") ? Number(threadParams.get("thread")) : null;
+if (threadParams.get("embedded") === "1") document.body.classList.add("embedded");
+
+function threadBanner(text, kind) {
+  const box = document.getElementById("threadBanner");
+  const line = document.getElementById("threadBannerStatus");
+  if (!box || !line) return;
+  box.classList.remove("hidden", "is-ok", "is-bad");
+  if (kind) box.classList.add(kind === "ok" ? "is-ok" : "is-bad");
+  line.textContent = text || "";
+}
+
+async function initThreadMode() {
+  if (!THREAD_ID) return;
+  state.thread = { id: THREAD_ID };
+  try {
+    const res = await fetch(`/api/threads/${THREAD_ID}`, { headers: { "X-Device-Id": state.deviceId } });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    state.thread = { id: THREAD_ID, briefId: data.brief_id, status: data.status, mode: data.mode };
+    document.getElementById("threadBannerTitle").textContent = `Sourcing request · ${data.artisan.name} (SAMPLE) · ${data.label}`;
+    const bud = data.brief.budget_summary;
+    const money = (v) => `${bud.symbol}${Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+    const budgetLine = bud
+      ? ` · Buyer's budget: ${bud.per_piece !== null ? `${money(bud.per_piece)} per piece` : ""}${bud.per_piece !== null && bud.total !== null ? " = " : ""}${bud.total !== null ? `${money(bud.total)} in total${bud.quantity ? ` for ${bud.quantity} pieces` : ""}` : ""}`
+      : "";
+    document.getElementById("threadBannerBrief").textContent = `${data.brief.text}${budgetLine}`;
+    const list = document.getElementById("threadBannerQuestions");
+    list.textContent = "";
+    (data.messages || []).filter((m) => m.kind === "question").forEach((m) => {
+      const li = document.createElement("li");
+      li.textContent = `❓ ${m.text}`;
+      list.appendChild(li);
+    });
+    threadBanner("Reply by voice or with your Flow app text, then confirm to send your quote to the buyer.");
+    switchTab("negotiate");
+    if (els.buyerMsgInput) els.buyerMsgInput.value = data.brief.buyer_message_en;
+    await translateBuyerMessage(data.brief.buyer_message_en, { speak: false });
+  } catch {
+    state.thread = null;
+    threadBanner("This sourcing request was not found on this device.", "bad");
+  }
+}
+
+async function submitThreadQuote() {
+  if (!state.thread || !state.currentDraftId) return;
+  try {
+    const res = await fetch(`/api/threads/${state.thread.id}/quote`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Device-Id": state.deviceId },
+      body: JSON.stringify({ draft_id: state.currentDraftId }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      threadBanner(`Quote not sent: ${body.detail || `HTTP ${res.status}`}`, "bad");
+      return;
+    }
+    threadBanner("✅ Quote sent to the buyer.", "ok");
+    notifyThreadParent(state.thread.id, state.currentDraftId);
+  } catch {
+    threadBanner("Quote not sent: could not reach the server.", "bad");
+  }
+}
+
+// Tell the buyer's page (the frame we sit in, or the window that opened us) that a quote arrived.
+// The target origin is always our own origin, never "any".
+function notifyThreadParent(threadId, draftId) {
+  const message = { type: "thread_quote", thread_id: threadId, draft_id: draftId };
+  const origin = window.location.origin;
+  try { if (window.parent && window.parent !== window) window.parent.postMessage(message, origin); } catch {}
+  try { if (window.opener && !window.opener.closed) window.opener.postMessage(message, origin); } catch {}
+}
+// --- end thread mode ---
+
 // 9. PWA: register service worker & boot workspace
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
@@ -3056,3 +3136,4 @@ if (state.currentDealId) {
 } else {
   updateActiveDealBadge("New Negotiation");
 }
+initThreadMode();

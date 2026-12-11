@@ -24,7 +24,8 @@ try:
 except ImportError:
     sys.modules["httpx"] = types.ModuleType("httpx")
 
-from app.brief import apply_basis_answer, buyer_message_en, match_artisans, parse_brief  # noqa: E402
+from app.brief import apply_basis_answer, budget_summary, buyer_message_en, match_artisans, parse_brief  # noqa: E402
+from app.engine import translate_buyer_message  # noqa: E402
 
 try:
     from fastapi.testclient import TestClient
@@ -300,11 +301,41 @@ class TestBuyerMessage(PinnedToday):
         text = buyer_message_en(b)
         self.assertIn("50 pieces of Madhubani painting", text)
         self.assertIn("A3", text)
-        self.assertIn("Our total budget is ₹40000.", text)
+        self.assertIn("Our budget is ₹40000 in total for all 50 pieces.", text)
+        self.assertNotIn("per piece", text)                                      # a "per piece" cue would override a total budget
         self.assertIn("by 15 January 2027", text)
         bare = buyer_message_en(parse("Madhubani")["brief"])
         self.assertNotIn("budget", bare.lower())
         self.assertNotIn("delivery", bare.lower())
+
+    def test_the_artisan_is_told_per_piece_or_total_and_never_the_wrong_one(self):
+        import asyncio
+
+        def said(text, lang):
+            msg = buyer_message_en(parse(text)["brief"])
+            return asyncio.run(translate_buyer_message(msg, lang))["translated_text"]
+
+        per_piece = "20 Madhubani paintings A3 size, budget 1500 rupees each, 15 jan tak"
+        total = "20 Madhubani paintings A3 size, total budget 30000, 15 jan tak"
+        self.assertIn("प्रति पीस 1500 रुपये", said(per_piece, "hi"))
+        self.assertIn("प्रति नग 1500 रुपये", said(per_piece, "mr"))
+        self.assertIn("પ્રતિ નંગ 1500 રૂપિયા", said(per_piece, "gu"))
+        self.assertIn("पूरे ऑर्डर के लिए 30000 रुपये", said(total, "hi"))
+        self.assertIn("संपूर्ण ऑर्डरसाठी 30000 रुपये", said(total, "mr"))
+        self.assertNotIn("प्रति पीस", said(total, "hi"))
+        # the old wording is untouched for a buyer who did not say per piece
+        old = asyncio.run(translate_buyer_message("Hi, I can pay 800 rupees for 50 pieces, delivery in 2 weeks", "hi"))["translated_text"]
+        self.assertIn("ऑर्डर के लिए 800 रुपये", old)
+
+    def test_budget_is_stated_both_ways_only_when_the_basis_is_known(self):
+        each = parse("20 Madhubani paintings A3 budget 1500 rupees each")
+        self.assertEqual(budget_summary(each["brief"], each["entities"]),
+                         {"currency": "INR", "symbol": "₹", "basis": "per_unit", "per_piece": 1500.0, "total": 30000.0, "quantity": 20})
+        tot = parse("20 Madhubani paintings A3 total budget 30000")
+        self.assertEqual((budget_summary(tot["brief"], tot["entities"])["per_piece"], budget_summary(tot["brief"], tot["entities"])["total"]), (1500.0, 30000.0))
+        unknown = parse("20 Madhubani paintings A3 budget 30000")
+        self.assertIsNone(budget_summary(unknown["brief"], unknown["entities"]))
+        self.assertIsNone(budget_summary(parse("Madhubani")["brief"], {}))
 
 
 @unittest.skipUnless(HAS_FASTAPI, "fastapi/testclient not installed")

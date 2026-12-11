@@ -1214,3 +1214,19 @@ _CRAFT_PRODUCT_NAMES: Dict[str, Dict[str, str]] = {
 }
 for _lang, _names in _CRAFT_PRODUCT_NAMES.items():
     LANG_PACKS[_lang]["products"].update(_names)
+
+
+# "They will pay ₹X PER PIECE" (the buyer said per piece / each). Needs native review (see CHANGES.md).
+_PAY_UNIT_PHRASES: Dict[str, Dict[str, str]] = {
+    "hi": {"pay_unit": "वे प्रति पीस {amount} देने को तैयार हैं", "pt_pay_unit": "प्रति पीस देने को तैयार: {amount}"},
+    "mr": {"pay_unit": "ते प्रति नग {amount} देण्यास तयार आहेत", "pt_pay_unit": "प्रति नग देण्यास तयार: {amount}"},
+    "hr": {"pay_unit": "वे एक पीस का {amount} देण नै तैयार सैं", "pt_pay_unit": "एक पीस का देण नै तैयार: {amount}"},
+    "gu": {"pay_unit": "તેઓ પ્રતિ નંગ {amount} ચૂકવવા તૈયાર છે", "pt_pay_unit": "પ્રતિ નંગ ચૂકવવા તૈયાર: {amount}"},
+    "ta": {"pay_unit": "ஒரு பீஸுக்கு {amount} செலுத்தத் தயார்", "pt_pay_unit": "ஒரு பீஸுக்கு செலுத்தத் தயார்: {amount}"},
+    "te": {"pay_unit": "ఒక్క పీస్‌కు {amount} చెల్లించడానికి సిద్ధం", "pt_pay_unit": "ఒక్క పీస్‌కు చెల్లించడానికి సిద్ధం: {amount}"},
+    "bn": {"pay_unit": "প্রতি পিসে {amount} দিতে প্রস্তুত", "pt_pay_unit": "প্রতি পিসে দিতে প্রস্তুত: {amount}"},
+    "kn": {"pay_unit": "ಪ್ರತಿ ಪೀಸ್‌ಗೆ {amount} ಪಾವತಿಸಲು ಸಿದ್ಧರಿದ್ದಾರೆ", "pt_pay_unit": "ಪ್ರತಿ ಪೀಸ್‌ಗೆ ಪಾವತಿಗೆ ಸಿದ್ಧ: {amount}"},
+    "ml": {"pay_unit": "ഓരോ പീസിനും {amount} നൽകാൻ തയ്യാറാണ്", "pt_pay_unit": "ഓരോ പീസിനും നൽകാൻ തയ്യാറാണ്: {amount}"},
+}
+for _lang, _phrases in _PAY_UNIT_PHRASES.items():
+    BUYER_PACKS[_lang].update(_phrases)

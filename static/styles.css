@@ -1058,3 +1058,15 @@ h1 { margin: 0; font-size: 1.6rem; }
 .floor-list.hidden { display: none; }
 .floor-item { display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 999px; background: #1e293b; border: 1px solid #475569; color: #e2e8f0; font-size: 0.9rem; }
 .floor-remove { min-width: 32px; min-height: 32px; border: 0; border-radius: 50%; background: #7f1d1d; color: #fee2e2; font-size: 0.9rem; cursor: pointer; }
+
+/* Sourcing thread mode (K3): the artisan desk opened as /?thread=ID */
+.thread-banner { margin: 0 0 14px; padding: 12px 14px; border-radius: 12px; background: #172554; border: 1px solid #3b82f6; }
+.thread-banner.is-ok { background: #14532d; border-color: #22c55e; }
+.thread-banner.is-bad { background: #450a0a; border-color: #ef4444; }
+.thread-banner-title { font-weight: 800; margin-bottom: 4px; overflow-wrap: anywhere; }
+.thread-banner-brief { font-size: 0.9rem; color: #dbeafe; font-style: italic; overflow-wrap: anywhere; }
+.thread-banner-questions { margin: 6px 0 0; padding-left: 1.2em; color: #fde68a; font-size: 0.9rem; overflow-wrap: anywhere; }
+.thread-banner-questions:empty { display: none; }
+.thread-banner-status { margin-top: 6px; font-weight: 700; font-size: 0.9rem; }
+body.embedded .header, body.embedded .app-tabs, body.embedded .demo-bar { display: none; }
+body.embedded .container { padding-top: 8px; }

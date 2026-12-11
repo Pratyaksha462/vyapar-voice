@@ -1902,8 +1902,12 @@ def _local_translate_buyer_message(message: str, lang: str) -> Dict[str, Any]:
             clauses.append(bp["propose_price"].format(amount=amount_local))
             points.append(bp["pt_price"].format(amount=amount_local))
         else:
-            clauses.append((bp["pay_total"] if is_total_order else bp["pay_order"]).format(amount=amount_local))
-            points.append((bp["pt_pay_total"] if is_total_order else bp["pt_pay_order"]).format(amount=amount_local))
+            # "₹1500 per piece" must not be read out as "₹1500 for the order": say per piece when the buyer did.
+            kind = "pay_total" if is_total_order else (
+                "pay_unit" if price_basis_cue(lower) == "unit" and "pay_unit" in bp else "pay_order"
+            )
+            clauses.append(bp[kind].format(amount=amount_local))
+            points.append(bp[kind.replace("pay_", "pt_pay_")].format(amount=amount_local))
     elif entities["price"]:
         price_local = _localize_price(entities["price"], pack)
         if is_counter_offer and not is_agreed:

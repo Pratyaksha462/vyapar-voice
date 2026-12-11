@@ -8,8 +8,8 @@
   <title>Vyapar-Voice — Sourcing (sample data)</title>
   <link rel="manifest" href="/static/manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png" />
-  <link rel="stylesheet" href="/static/styles.css?v=20" />
-  <link rel="stylesheet" href="/static/sourcing.css?v=20" />
+  <link rel="stylesheet" href="/static/styles.css?v=21" />
+  <link rel="stylesheet" href="/static/sourcing.css?v=21" />
 </head>
 <body>
   <main class="container sourcing-shell">
@@ -103,7 +103,41 @@
         <ul id="excludedList" class="excluded-list"></ul>
       </details>
     </section>
+
+    <!-- 3. Send the brief to up to 3 sample artisans -->
+    <section class="card hidden" id="sendCard">
+      <div class="card-label" id="sendTitle">Send the brief</div>
+      <p class="edit-hint" id="pickHint">Tick up to 3 artisans, then send the brief.</p>
+      <div class="live-pick">
+        <label for="liveSelect" id="liveLabel">Live artisan (a human answers by voice):</label>
+        <select id="liveSelect" class="src-select"></select>
+      </div>
+      <div class="send-bar">
+        <button id="sendBtn" type="button" class="btn btn-primary" disabled>Send brief to selected artisans</button>
+      </div>
+      <p id="sendStatus" class="edit-hint" aria-live="polite"></p>
+    </section>
+
+    <!-- 4. Replies and the comparison (polled every 2 seconds) -->
+    <section class="card hidden" id="threadsCard" aria-live="polite">
+      <div class="card-header">
+        <div class="card-label" id="commTitle">Replies and comparison</div>
+        <span class="sample-tag">SAMPLE DATA</span>
+      </div>
+      <div id="threadGrid" class="thread-grid"></div>
+      <div id="livePanel" class="live-panel hidden">
+        <div class="live-panel-head">
+          <span id="livePanelTitle">Live artisan desk</span>
+          <a id="liveNewTab" class="order-link" href="#" target="_blank" rel="noopener">↗</a>
+        </div>
+        <div id="liveFrameHost"></div>
+      </div>
+    </section>
+
+    <div class="reset-row">
+      <button id="resetBtn" type="button" class="btn btn-ghost">Reset demo</button>
+    </div>
   </main>
-  <script src="/static/sourcing.js?v=20"></script>
+  <script src="/static/sourcing.js?v=21"></script>
 </body>
 </html>

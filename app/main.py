@@ -24,9 +24,11 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.brief import (
+    ID_LABELS,
     SAMPLE_LABEL,
     apply_basis_answer,
     brief_choices,
+    budget_summary,
     buyer_message_en,
     match_artisans,
     parse_brief,
@@ -70,6 +72,16 @@ from app.receipt import (
     verify_order_fingerprint,
 )
 from app.reply import REPLY_PACKS, compose_reply, resolve_reply_lang
+from app.refdata import load_sample_artisans
+from app.threads import (
+    MAX_THREADS_PER_SEND,
+    SIMULATED_ENGINE,
+    compute_tags,
+    engine_context,
+    mode_label,
+    normalise_quote,
+    simulated_reply_script,
+)
 from app.verify import extract_terms, verify_terms
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
@@ -181,6 +193,22 @@ def init_db() -> None:
             """
         )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_briefs_device ON briefs(device_id, id DESC)")
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS threads (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                brief_id INTEGER NOT NULL,
+                artisan_id TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'sent' CHECK (status IN ('sent', 'replied', 'quoted', 'accepted', 'declined')),
+                mode TEXT NOT NULL DEFAULT 'simulated' CHECK (mode IN ('live', 'simulated')),
+                quote_json TEXT,
+                messages_json TEXT NOT NULL DEFAULT '[]',
+                updated_at TEXT NOT NULL,
+                UNIQUE (brief_id, artisan_id)
+            )
+            """
+        )
 
         conn.execute(
             """
@@ -1547,7 +1575,12 @@ def create_order(
     device_id = _clean_device_id(x_device_id)
     if not device_id:
         raise HTTPException(status_code=400, detail="Missing X-Device-Id header")
+    return _create_order_from_draft(device_id, req.draft_id, req.deal_id, str(request.base_url).rstrip("/"))
 
+
+def _create_order_from_draft(device_id: str, draft_id: int, deal_id: Optional[int], base_url: str) -> Dict[str, Any]:
+    """The one place an order, its fingerprint and its receipt reference are made (used by /api/orders and
+    by accepting a quote in a sourcing thread)."""
     with sqlite3.connect(DB_PATH) as conn:
         conn.row_factory = sqlite3.Row
         row = conn.execute(
@@ -1558,7 +1591,7 @@ def create_order(
             FROM drafts
             WHERE id = ? AND device_id = ?
             """,
-            (req.draft_id, device_id),
+            (draft_id, device_id),
         ).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Confirmed quote not found for this device")
@@ -1658,7 +1691,7 @@ def create_order(
         )
         terms_fingerprint = compute_terms_fingerprint(canonical_terms)
         receipt_ref = compute_receipt_ref(order_id, terms_fingerprint)
-        target_deal_id = req.deal_id or row["deal_id"]
+        target_deal_id = deal_id or row["deal_id"]
 
         conn.execute(
             """
@@ -1673,7 +1706,7 @@ def create_order(
             (
                 order_id,
                 device_id,
-                req.draft_id,
+                draft_id,
                 target_deal_id,
                 product,
                 quantity,
@@ -1702,7 +1735,6 @@ def create_order(
             )
         conn.commit()
 
-    base_url = str(request.base_url).rstrip("/")
     order_url = f"/order/{order_id}"
     full_order_url = f"{base_url}{order_url}"
     sym = "$" if currency == "USD" else ("€" if currency == "EUR" else ("£" if currency == "GBP" else "₹"))
@@ -1801,6 +1833,11 @@ def get_order_confirmation_page(order_id: str, request: Request) -> HTMLResponse
     receipt_ref = str(row_dict["receipt_ref"] or row_dict["order_id"][:8])
     verify_res = verify_order_fingerprint(row_dict)
     receipt_blocks = render_receipt_stamp_and_box(row_dict, verify_res)
+    sub_line = (
+        "SIMULATED demo record: a sample artisan's scripted reply, not a real trade"
+        if str(row_dict.get("engine_used") or "").upper().startswith("SIMULATED")
+        else "Vyapar-Voice Verified B2B Trade Record"
+    )
 
     base_url = str(request.base_url).rstrip("/")
     full_url = f"{base_url}/order/{row_dict['order_id']}"
@@ -1912,7 +1949,7 @@ def get_order_confirmation_page(order_id: str, request: Request) -> HTMLResponse
     <div class="head">
       <div>
         <h1>PROFORMA ORDER CONFIRMATION</h1>
-        <p class="sub">Vyapar-Voice Verified B2B Trade Record</p>
+        <p class="sub">{esc(sub_line)}</p>
       </div>
       <div class="meta">
         <div><strong>Order ID:</strong> {esc(row_dict['order_id'])}</div>
@@ -2084,6 +2121,438 @@ def match_brief(
     rec = _load_brief(_brief_device(x_device_id), brief_id)
     result = match_artisans(rec["brief"], rec["entities"], today_ist())
     return {"brief_id": brief_id, "brief": rec["brief"], **result}
+
+
+# ---------------------------------------------------------------------------
+# Threads (K3): a brief sent to artisans, their quotes, and the comparison
+# ---------------------------------------------------------------------------
+def _sample_artisan(artisan_id: str) -> Optional[Dict[str, Any]]:
+    return next((a for a in load_sample_artisans()["artisans"] if a["id"] == artisan_id), None)
+
+
+def _thread_artisan_view(artisan_id: str) -> Dict[str, Any]:
+    a = _sample_artisan(artisan_id) or {"id": artisan_id, "name": artisan_id, "craft": ""}
+    declared = [f"{ID_LABELS[k]} (self-declared)" for k, v in (a.get("self_declared_ids") or {}).items() if v and k in ID_LABELS]
+    return {
+        "id": a["id"], "name": a["name"], "sample": True, "craft": a.get("craft"), "styles": list(a.get("styles") or []),
+        "usual_lead_days": a.get("usual_lead_days"), "declared_ids": declared,
+    }
+
+
+def _load_thread(device_id: str, thread_id: int) -> Dict[str, Any]:
+    """A thread plus its brief, only if the brief belongs to this device (else 404)."""
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            """
+            SELECT t.id, t.brief_id, t.artisan_id, t.status, t.mode, t.quote_json, t.messages_json, t.updated_at
+            FROM threads t JOIN briefs b ON b.id = t.brief_id
+            WHERE t.id = ? AND b.device_id = ?
+            """,
+            (thread_id, device_id),
+        ).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Thread not found for this device")
+    try:
+        quote = json.loads(row["quote_json"]) if row["quote_json"] else None
+    except (TypeError, ValueError):
+        quote = None
+    try:
+        messages = json.loads(row["messages_json"] or "[]")
+    except (TypeError, ValueError):
+        messages = []
+    return {
+        "id": row["id"], "brief_id": row["brief_id"], "artisan_id": row["artisan_id"], "status": row["status"],
+        "mode": row["mode"], "quote": quote, "messages": messages if isinstance(messages, list) else [],
+        "updated_at": row["updated_at"], "brief": _load_brief(device_id, row["brief_id"]),
+    }
+
+
+def _save_thread(thread_id: int, *, status: Optional[str] = None, quote: Any = "__keep__",
+                 messages: Optional[List[Dict[str, Any]]] = None) -> None:
+    sets, params = ["updated_at = ?"], [_now_iso()]
+    if status is not None:
+        sets.append("status = ?")
+        params.append(status)
+    if quote != "__keep__":
+        sets.append("quote_json = ?")
+        params.append(json.dumps(quote, ensure_ascii=False) if quote is not None else None)
+    if messages is not None:
+        sets.append("messages_json = ?")
+        params.append(json.dumps(messages, ensure_ascii=False))
+    params.append(thread_id)
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.execute(f"UPDATE threads SET {', '.join(sets)} WHERE id = ?", params)
+        conn.commit()
+
+
+def _thread_dto(th: Dict[str, Any]) -> Dict[str, Any]:
+    quote = th["quote"]
+    brief_rec = th["brief"]
+    normalised = None
+    if quote:
+        normalised = normalise_quote(quote.get("entities") or {}, brief_rec["brief"], brief_rec["entities"], today_ist())
+    return {
+        "id": th["id"],
+        "brief_id": th["brief_id"],
+        "artisan": _thread_artisan_view(th["artisan_id"]),
+        "status": th["status"],
+        "mode": th["mode"],
+        "label": mode_label(th["mode"]),
+        "simulated": th["mode"] == "simulated",
+        "sample_data": True,
+        "quote": quote,
+        "normalised": normalised,
+        "messages": th["messages"],
+        "tags": [],
+        "updated_at": th["updated_at"],
+    }
+
+
+def _threads_for_brief(device_id: str, brief_id: int) -> List[Dict[str, Any]]:
+    with sqlite3.connect(DB_PATH) as conn:
+        ids = [r[0] for r in conn.execute(
+            "SELECT t.id FROM threads t JOIN briefs b ON b.id = t.brief_id WHERE t.brief_id = ? AND b.device_id = ? ORDER BY t.id",
+            (brief_id, device_id),
+        ).fetchall()]
+    dtos = [_thread_dto(_load_thread(device_id, tid)) for tid in ids]
+    tags = compute_tags(dtos)
+    for dto in dtos:
+        dto["tags"] = tags.get(dto["id"], [])
+    return dtos
+
+
+def _insert_thread_draft(
+    device_id: str, transcript: str, result: Dict[str, Any], engine_label: str, confirmation_text: str
+) -> int:
+    """Store a draft for a sourcing quote that is ALREADY confirmed (by the human artisan's gate, or labelled
+    SIMULATED for a sample artisan). No deal is created, so the artisan's Deals tab is not polluted."""
+    ts = utc_and_ist_timestamps()
+    entities_json = json.dumps(result.get("entities") or {}, ensure_ascii=False)
+    qty_val, qty_unit, unit_price, currency, product_kw, lead_days = _structured_terms_from_result(result)
+    with sqlite3.connect(DB_PATH) as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO drafts (
+                transcript, english_draft, hindi_readback, confirmed, mode, created_at, lang, entities, device_id, deal_id,
+                qty_value, qty_unit, unit_price, currency, product_keyword, lead_time_days,
+                confirmation_transcript, confirmation_engine, confirmed_at_utc, confirmed_at_ist
+            )
+            VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                transcript, result["english_draft"], result["local_readback"], result["mode"], ts["utc"], result["lang"],
+                entities_json, device_id, qty_val, qty_unit, unit_price, currency, product_kw, lead_days,
+                confirmation_text, engine_label, ts["utc"], ts["ist"],
+            ),
+        )
+        conn.commit()
+        return int(cur.lastrowid)
+
+
+def _build_quote(
+    thread: Dict[str, Any], draft_id: int, entities: Dict[str, Any], english_draft: str, verification: Dict[str, Any],
+    *, source: str, engine: str, confirmed_at_utc: str, script: Optional[str] = None,
+) -> Dict[str, Any]:
+    brief_rec = thread["brief"]
+    norm = normalise_quote(entities, brief_rec["brief"], brief_rec["entities"], today_ist())
+    symbol = norm.get("symbol") or "₹"
+    total_text = f"{symbol}{int(norm['total']) if norm['total'] is not None and float(norm['total']).is_integer() else norm['total']}" if norm["total"] is not None else ""
+    terms = canonical_order_terms(
+        product=str(entities.get("product") or ""),
+        quantity=str(entities.get("quantity") or (f"{norm['quantity']} pieces" if norm["quantity"] else "")),
+        price=norm["per_piece"],
+        currency=norm["currency"] or "INR",
+        lead_time=str(entities.get("timeline") or ""),
+        total=total_text,
+    )
+    fingerprint = compute_terms_fingerprint(terms)
+    previous = thread.get("quote") or {}
+    return {
+        "draft_id": draft_id,
+        "entities": entities,
+        "english_draft": english_draft,
+        "verification": verification,
+        "terms_fingerprint": fingerprint,
+        "receipt_ref": compute_receipt_ref(f"thread-{thread['id']}-{draft_id}", fingerprint),
+        "source": source,
+        "engine": engine,
+        "confirmed_at_utc": confirmed_at_utc,
+        "script": script,
+        "revision": int(previous.get("revision") or 0) + 1,
+    }
+
+
+class SendBriefRequest(BaseModel):
+    artisan_ids: List[str] = Field(..., min_length=1, max_length=MAX_THREADS_PER_SEND)
+    live_artisan_id: Optional[str] = None
+
+
+class ThreadQuoteRequest(BaseModel):
+    draft_id: int
+
+
+class ThreadQuestionRequest(BaseModel):
+    text: str = Field(..., min_length=2, max_length=500)
+
+
+@app.post("/api/briefs/{brief_id}/send")
+def send_brief(
+    brief_id: int,
+    req: SendBriefRequest,
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
+    """One thread per chosen sample artisan. At most one is `live` (a human answers by voice); the rest are
+    `simulated` and are answered by POST /api/threads/{id}/simulate."""
+    _enforce_rate_limit(request, "general")
+    device_id = _brief_device(x_device_id)
+    rec = _load_brief(device_id, brief_id)
+    if rec["entities"].get("needs_price_basis"):
+        raise HTTPException(status_code=409, detail="Answer 'per piece or total?' for the budget before sending the brief")
+    wanted = list(dict.fromkeys(req.artisan_ids))
+    unknown = [a for a in wanted if not _sample_artisan(a)]
+    if unknown:
+        raise HTTPException(status_code=400, detail=f"Unknown sample artisan: {', '.join(unknown)}")
+    live_id = req.live_artisan_id
+    if live_id is not None and live_id not in wanted:
+        raise HTTPException(status_code=400, detail="live_artisan_id must be one of artisan_ids")
+    now = _now_iso()
+    with sqlite3.connect(DB_PATH) as conn:
+        existing = {
+            r[0]: (r[1], r[2], r[3])
+            for r in conn.execute("SELECT artisan_id, id, mode, status FROM threads WHERE brief_id = ?", (brief_id,)).fetchall()
+        }
+        other_live = [a for a, (_, mode, status) in existing.items() if mode == "live" and status in ("sent", "replied", "quoted") and a != live_id]
+        if live_id and other_live:
+            raise HTTPException(status_code=409, detail="This brief already has a live artisan")
+        for artisan_id in wanted:
+            mode = "live" if artisan_id == live_id else "simulated"
+            if artisan_id in existing:
+                if existing[artisan_id][2] == "sent":
+                    conn.execute("UPDATE threads SET mode = ?, updated_at = ? WHERE id = ?", (mode, now, existing[artisan_id][0]))
+                continue
+            conn.execute(
+                "INSERT INTO threads (brief_id, artisan_id, status, mode, quote_json, messages_json, updated_at) VALUES (?, ?, 'sent', ?, NULL, '[]', ?)",
+                (brief_id, artisan_id, mode, now),
+            )
+        conn.commit()
+    threads = [t for t in _threads_for_brief(device_id, brief_id) if t["artisan"]["id"] in wanted]
+    return {"brief_id": brief_id, "sample_data": True, "label": SAMPLE_LABEL, "threads": threads}
+
+
+@app.get("/api/briefs/{brief_id}/threads")
+def list_threads(
+    brief_id: int,
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
+    """Statuses and quotes for the comparison view (the page polls this every 2 seconds)."""
+    _enforce_rate_limit(request, "general")
+    device_id = _brief_device(x_device_id)
+    _load_brief(device_id, brief_id)
+    return {"brief_id": brief_id, "sample_data": True, "label": SAMPLE_LABEL, "threads": _threads_for_brief(device_id, brief_id)}
+
+
+@app.get("/api/threads/{thread_id}")
+def get_thread(
+    thread_id: int,
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
+    """One thread and its brief: what the artisan's desk shows when opened with ?thread=ID."""
+    _enforce_rate_limit(request, "general")
+    th = _load_thread(_brief_device(x_device_id), thread_id)
+    brief_rec = th["brief"]
+    return {
+        **_thread_dto(th),
+        "brief": {
+            "brief_id": brief_rec["id"], "text": brief_rec["text"], "lang": brief_rec["lang"], "brief": brief_rec["brief"],
+            "buyer_message_en": brief_rec.get("buyer_message_en") or buyer_message_en(brief_rec["brief"]),
+            "budget_summary": budget_summary(brief_rec["brief"], brief_rec["entities"]),
+        },
+    }
+
+
+@app.post("/api/threads/{thread_id}/quote")
+def post_thread_quote(
+    thread_id: int,
+    req: ThreadQuoteRequest,
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
+    """The live artisan's quote, accepted ONLY from a draft that passed the confirm gate (confirmed by the
+    artisan, price basis answered, floor respected, terms verified)."""
+    _enforce_rate_limit(request, "general")
+    device_id = _brief_device(x_device_id)
+    th = _load_thread(device_id, thread_id)
+    if th["mode"] != "live":
+        raise HTTPException(status_code=409, detail="A simulated thread gets its quote from POST /api/threads/{id}/simulate")
+    if th["status"] in ("accepted", "declined"):
+        raise HTTPException(status_code=409, detail=f"This thread is already {th['status']}")
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        draft = conn.execute(
+            """
+            SELECT id, confirmed, english_draft, hindi_readback, lang, entities, confirmation_engine, confirmed_at_utc
+            FROM drafts WHERE id = ? AND device_id = ?
+            """,
+            (req.draft_id, device_id),
+        ).fetchone()
+    if not draft:
+        raise HTTPException(status_code=404, detail="Draft not found for this device")
+    if int(draft["confirmed"] or 0) != 1:
+        raise HTTPException(status_code=409, detail="The artisan has not confirmed this draft yet")
+    try:
+        entities = json.loads(draft["entities"] or "{}")
+    except (TypeError, ValueError):
+        entities = {}
+    if not isinstance(entities, dict) or not entities.get("price"):
+        raise HTTPException(status_code=409, detail="This draft has no price, so it is not a quote")
+    if entities.get("needs_price_basis"):
+        raise HTTPException(status_code=409, detail="Answer 'per piece or total?' before sending this quote")
+    if (entities.get("floor_check") or {}).get("needs_confirm"):
+        raise HTTPException(status_code=409, detail="This price is below the artisan's floor and was not confirmed")
+    lang = draft["lang"] if draft["lang"] in SUPPORTED_LANGS else "hi"
+    verification = verify_terms(
+        canonical_terms_text(entities), draft["english_draft"], draft["hindi_readback"], lang,
+        ignore_snippets=verification_ignore_snippets(entities, lang),
+    )
+    if verification.get("verified") is False:
+        raise HTTPException(status_code=409, detail=f"The terms do not verify: {verification.get('summary') or 'mismatch'}")
+    quote = _build_quote(
+        th, int(draft["id"]), entities, draft["english_draft"], verification,
+        source="live", engine=str(draft["confirmation_engine"] or "tap"), confirmed_at_utc=str(draft["confirmed_at_utc"] or ""),
+    )
+    _save_thread(thread_id, status="quoted", quote=quote)
+    return _thread_dto(_load_thread(device_id, thread_id))
+
+
+@app.post("/api/threads/{thread_id}/simulate")
+async def simulate_thread(
+    thread_id: int,
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
+    """A scripted but realistic reply from a SAMPLE artisan. The script is only the input text: it goes through
+    the same draft engine and the same 3-way verification as a human's reply, and the quote is whatever that
+    pipeline read. Labelled SIMULATED everywhere, including the receipt."""
+    _enforce_rate_limit(request, "llm")
+    device_id = _brief_device(x_device_id)
+    th = _load_thread(device_id, thread_id)
+    if th["mode"] != "simulated":
+        raise HTTPException(status_code=409, detail="Only a simulated thread can be answered by a sample artisan")
+    if th["status"] != "sent" and th["status"] != "replied":
+        return _thread_dto(th)  # already quoted / accepted / declined: never regenerate over a decision
+    artisan = _sample_artisan(th["artisan_id"])
+    if not artisan:
+        raise HTTPException(status_code=404, detail="Sample artisan not found")
+    brief_rec = th["brief"]
+    script = simulated_reply_script(artisan, brief_rec["brief"])
+    ctx = engine_context(brief_rec["brief"], brief_rec["entities"])
+    result = await generate_b2b_draft(script["text"], "hi", buyer_context=ctx)
+    messages = list(th["messages"])
+
+    def reply_without_quote(note: str) -> Dict[str, Any]:
+        messages.append({"role": "artisan", "kind": "reply_note", "text": script["text"], "note": note, "at": _now_iso()})
+        _save_thread(thread_id, status="replied", quote=None, messages=messages)
+        return _thread_dto(_load_thread(device_id, thread_id))
+
+    if result["needs_clarification"]:
+        return reply_without_quote(f"no_quote:{script['reason'] or 'unclear'}")
+    entities = result["entities"]
+    if entities.get("needs_price_basis"):
+        return reply_without_quote("price_basis_unclear")
+    verification = verify_terms(
+        script["text"], result["english_draft"], result["local_readback"], result["lang"],
+        carried_terms=carried_for_verification(ctx, entities),
+        ignore_snippets=verification_ignore_snippets(entities, result["lang"]),
+    )
+    if verification.get("verified") is False:
+        return reply_without_quote(f"verification_failed:{verification.get('summary') or 'mismatch'}")
+    draft_id = _insert_thread_draft(device_id, script["text"], result, SIMULATED_ENGINE, script["text"])
+    quote = _build_quote(
+        th, draft_id, entities, result["english_draft"], verification,
+        source="simulated", engine=SIMULATED_ENGINE, confirmed_at_utc=utc_and_ist_timestamps()["utc"], script=script["text"],
+    )
+    _save_thread(thread_id, status="quoted", quote=quote)
+    return _thread_dto(_load_thread(device_id, thread_id))
+
+
+@app.post("/api/threads/{thread_id}/accept")
+def accept_thread(
+    thread_id: int,
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
+    """Accepting a quote creates the order through the existing order and receipt flow."""
+    _enforce_rate_limit(request, "general")
+    device_id = _brief_device(x_device_id)
+    th = _load_thread(device_id, thread_id)
+    if th["status"] != "quoted" or not th["quote"]:
+        raise HTTPException(status_code=409, detail="Only a quoted thread can be accepted")
+    order = _create_order_from_draft(device_id, int(th["quote"]["draft_id"]), None, str(request.base_url).rstrip("/"))
+    quote = dict(th["quote"])
+    quote["order"] = {
+        "order_id": order["order_id"], "order_url": order["order_url"], "receipt_ref": order["receipt_ref"],
+        "terms_fingerprint": order["terms_fingerprint"], "formatted_total": order["formatted_total"],
+        "engine_used": order["engine_used"], "simulated": th["mode"] == "simulated",
+    }
+    _save_thread(thread_id, status="accepted", quote=quote)
+    return {**_thread_dto(_load_thread(device_id, thread_id)), "order": order}
+
+
+@app.post("/api/threads/{thread_id}/decline")
+def decline_thread(
+    thread_id: int,
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
+    _enforce_rate_limit(request, "general")
+    device_id = _brief_device(x_device_id)
+    th = _load_thread(device_id, thread_id)
+    if th["status"] in ("accepted", "declined"):
+        raise HTTPException(status_code=409, detail=f"This thread is already {th['status']}")
+    _save_thread(thread_id, status="declined")
+    return _thread_dto(_load_thread(device_id, thread_id))
+
+
+@app.post("/api/threads/{thread_id}/question")
+def ask_thread_question(
+    thread_id: int,
+    req: ThreadQuestionRequest,
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
+    """The buyer's question for the live artisan (shown on the artisan's desk). Sample artisans cannot answer."""
+    _enforce_rate_limit(request, "general")
+    device_id = _brief_device(x_device_id)
+    th = _load_thread(device_id, thread_id)
+    if th["mode"] != "live":
+        raise HTTPException(status_code=409, detail="Sample artisans cannot answer questions; ask the live artisan")
+    if th["status"] in ("accepted", "declined"):
+        raise HTTPException(status_code=409, detail=f"This thread is already {th['status']}")
+    messages = list(th["messages"])
+    messages.append({"role": "buyer", "kind": "question", "text": req.text.strip(), "at": _now_iso()})
+    _save_thread(thread_id, messages=messages)
+    return _thread_dto(_load_thread(device_id, thread_id))
+
+
+@app.post("/api/sourcing/reset")
+def reset_sourcing(
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
+    """"Reset demo": clear THIS device's briefs and threads (orders and receipts already made are kept)."""
+    _enforce_rate_limit(request, "general")
+    device_id = _brief_device(x_device_id)
+    with sqlite3.connect(DB_PATH) as conn:
+        threads = conn.execute(
+            "DELETE FROM threads WHERE brief_id IN (SELECT id FROM briefs WHERE device_id = ?)", (device_id,)
+        ).rowcount
+        briefs = conn.execute("DELETE FROM briefs WHERE device_id = ?", (device_id,)).rowcount
+        conn.commit()
+    return {"cleared": True, "briefs": briefs, "threads": threads}
 
 
 @app.get("/sourcing", include_in_schema=False)

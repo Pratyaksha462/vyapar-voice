@@ -134,14 +134,23 @@ def render_receipt_stamp_and_box(row_dict: Dict[str, Any], verify_res: Dict[str,
     engine_used = str(row_dict.get("engine_used") or "Artisan Desk").strip()
     dev_hash = str(row_dict.get("device_id_hash") or "").strip()
 
-    stamp_text = (
-        f"✓ Terms confirmed by the artisan by voice · Voice-confirmed by the artisan at {hhmm_ist} · "
-        f"receipt ref {receipt_ref} · terms fingerprint {short_fp}"
-    )
+    simulated = engine_used.upper().startswith("SIMULATED")
+    if simulated:
+        # A sample artisan's scripted reply: say so, never "confirmed by the artisan by voice".
+        stamp_text = (
+            f"SIMULATED · a sample artisan's scripted reply (demo data), not a real voice confirmation · "
+            f"receipt ref {receipt_ref} · terms fingerprint {short_fp}"
+        )
+    else:
+        stamp_text = (
+            f"✓ Terms confirmed by the artisan by voice · Voice-confirmed by the artisan at {hhmm_ist} · "
+            f"receipt ref {receipt_ref} · terms fingerprint {short_fp}"
+        )
     integrity_label = "Fingerprint Verified ✓" if verify_res.get("matches") else "⚠️ Terms Modified After Confirmation"
+    box_title = "SIMULATED Receipt (demo data, not a voice confirmation)" if simulated else "Voice Confirmation Receipt"
     box_html = (
         f'<div class="receipt-box">\n'
-        f'      <strong>Voice Confirmation Receipt ({esc(integrity_label)})</strong><br />\n'
+        f'      <strong>{esc(box_title)} ({esc(integrity_label)})</strong><br />\n'
         f'      <strong>Confirmed at (UTC / IST):</strong> {esc(created_raw)} / {esc(str(row_dict.get("confirmed_at_ist") or hhmm_ist))}<br />\n'
         f'      <strong>Engine Used:</strong> {esc(engine_used)} · <strong>Device Hash:</strong> <code>{esc(dev_hash[:16])}</code><br />\n'
         f'      <strong>Confirmation Transcript:</strong> &ldquo;{esc(conf_transcript)}&rdquo;<br />\n'

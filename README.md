@@ -105,7 +105,9 @@ flowchart LR
 ## 🧪 Automated Tests
 
 ```bash
-make eval                      # hand-labelled negotiation dataset (evals/negotiation_cases.jsonl): per-tag scores + failures
+make test                      # EVERYTHING CI runs: Python tests + Node tests + the dataset gate
+make eval                      # the dataset gate alone: exits 1 if wrong-total or silent-guess on dataset/negotiation_gold.jsonl exceeds 2%
+make eval-cases                # hand-labelled negotiation cases (evals/negotiation_cases.jsonl): informational per-tag scores
 python3 -m unittest discover -s tests -v
 node tests/test_flow_asr.js
 node tests/test_call_flow.js

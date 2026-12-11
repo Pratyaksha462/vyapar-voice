@@ -1,8 +1,11 @@
 name: CI
 
+# One workflow. It runs exactly what `make test` runs locally, so CI and your laptop cannot disagree:
+#   1. Python unit + API tests   2. Node tests (Wispr Flow client, hands-free call machine)
+#   3. the dataset gate (wrong-total and silent-guess must stay <= 2% on dataset/negotiation_gold.jsonl)
 on:
   push:
-    branches: [main]
+    branches: ["**"]
   pull_request:
     branches: [main]
 
@@ -11,14 +14,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: pip
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
       - name: Install dependencies
         run: pip install -r requirements.txt
+
       - name: Syntax check
-        run: python -m py_compile app/engine.py app/main.py tests/test_engine.py tests/test_api.py
-      - name: Run unit and API tests
-        run: python -m unittest discover -s tests -v
-      - name: Dataset gate (wrong-total and silent-guess must stay <= 2%)
-        run: make eval
+        run: python -m compileall -q app tests dataset evals
+
+      - name: Python tests, Node tests and dataset gate
+        run: make test

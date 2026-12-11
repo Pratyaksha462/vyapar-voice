@@ -23,6 +23,14 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Streamin
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from app.brief import (
+    SAMPLE_LABEL,
+    apply_basis_answer,
+    brief_choices,
+    buyer_message_en,
+    match_artisans,
+    parse_brief,
+)
 from app.confusables import apply_chosen_term, canonical_terms_text, find_confirm_choices
 from app.engine import (
     SUPPORTED_LANGS,
@@ -49,6 +57,7 @@ from app.flow import (
     is_flow_configured,
     verify_flow_access_code,
 )
+from app.deadlines import today_ist
 from app.languages import VOICE_MAP
 from app.pricing import evaluate_price_sanity
 from app.receipt import (
@@ -158,6 +167,20 @@ def init_db() -> None:
             )
             """
         )
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS briefs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                device_id TEXT NOT NULL,
+                text TEXT NOT NULL,
+                lang TEXT NOT NULL DEFAULT 'hi',
+                entities_json TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_briefs_device ON briefs(device_id, id DESC)")
 
         conn.execute(
             """
@@ -314,6 +337,16 @@ class FloorRequest(BaseModel):
     product: str = Field(default=FLOOR_ALL_PRODUCTS, max_length=80)  # "*" = every product
     amount: float = Field(..., gt=0.0, le=10_000_000.0)
     currency: Literal["INR", "USD"] = "INR"
+    lang: str = "hi"
+
+
+class BriefRequest(BaseModel):
+    text: str = Field(..., min_length=3, max_length=2000)
+    lang: str = "hi"
+
+
+class BriefChoiceRequest(BaseModel):
+    chosen_option: Literal["unit", "total"]
     lang: str = "hi"
 
 
@@ -1929,6 +1962,133 @@ def get_order_confirmation_page(order_id: str, request: Request) -> HTMLResponse
 </body>
 </html>"""
     return HTMLResponse(content=body, headers={"Cache-Control": "no-store"})
+
+
+# ---------------------------------------------------------------------------
+# Sourcing (K2): a buyer's brief, understood and matched against SAMPLE artisans
+# ---------------------------------------------------------------------------
+def _brief_device(x_device_id: Optional[str]) -> str:
+    device_id = _clean_device_id(x_device_id)
+    if not device_id:
+        raise HTTPException(status_code=400, detail="Missing X-Device-Id header")
+    return device_id
+
+
+def _load_brief(device_id: str, brief_id: int) -> Dict[str, Any]:
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            "SELECT id, text, lang, entities_json, created_at FROM briefs WHERE id = ? AND device_id = ?",
+            (brief_id, device_id),
+        ).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Brief not found for this device")
+    try:
+        stored = json.loads(row["entities_json"] or "{}")
+    except (TypeError, ValueError):
+        stored = {}
+    return {"id": row["id"], "text": row["text"], "lang": row["lang"], "created_at": row["created_at"], **stored}
+
+
+def _brief_payload(rec: Dict[str, Any], lang: Optional[str] = None) -> Dict[str, Any]:
+    use_lang = lang if lang in SUPPORTED_LANGS else (rec["lang"] if rec["lang"] in SUPPORTED_LANGS else "hi")
+    return {
+        "brief_id": rec["id"],
+        "text": rec["text"],
+        "lang": rec["lang"],
+        "created_at": rec["created_at"],
+        "sample_data": True,
+        "label": SAMPLE_LABEL,
+        "brief": rec["brief"],
+        "entities": rec["entities"],
+        "buyer_message_en": rec.get("buyer_message_en") or buyer_message_en(rec["brief"]),
+        "confirm_choices": brief_choices(rec["entities"], use_lang),
+    }
+
+
+@app.post("/api/brief")
+def create_brief(
+    req: BriefRequest,
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
+    """Read a buyer brief (hi / en / hinglish / mr / gu text) into craft, size, quantity, budget, deadline.
+
+    A budget for several pieces with no "each" / "total" comes back as a forced-choice question
+    (`confirm_choices`) instead of a guess; answer it with POST /api/briefs/{id}/resolve-choice.
+    """
+    _enforce_rate_limit(request, "general")
+    device_id = _brief_device(x_device_id)
+    text = req.text.strip()
+    if len(text) < 3:
+        raise HTTPException(status_code=400, detail="Empty brief")
+    lang = req.lang if req.lang in SUPPORTED_LANGS else "hi"
+    parsed = parse_brief(text, lang, today_ist())
+    stored = {"brief": parsed["brief"], "entities": parsed["entities"], "buyer_message_en": buyer_message_en(parsed["brief"])}
+    now = _now_iso()
+    with sqlite3.connect(DB_PATH) as conn:
+        cur = conn.execute(
+            "INSERT INTO briefs (device_id, text, lang, entities_json, created_at) VALUES (?, ?, ?, ?, ?)",
+            (device_id, text, lang, json.dumps(stored, ensure_ascii=False), now),
+        )
+        brief_id = cur.lastrowid
+        conn.commit()
+    return _brief_payload({"id": brief_id, "text": text, "lang": lang, "created_at": now, **stored}, lang)
+
+
+@app.get("/api/briefs/{brief_id}")
+def get_brief(
+    brief_id: int,
+    request: Request,
+    lang: Optional[str] = None,
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
+    _enforce_rate_limit(request, "general")
+    return _brief_payload(_load_brief(_brief_device(x_device_id), brief_id), lang)
+
+
+@app.post("/api/briefs/{brief_id}/resolve-choice")
+def resolve_brief_choice(
+    brief_id: int,
+    req: BriefChoiceRequest,
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
+    """Answer "per piece, or total?" for a brief's budget (the engine's own price-basis logic)."""
+    _enforce_rate_limit(request, "general")
+    device_id = _brief_device(x_device_id)
+    rec = _load_brief(device_id, brief_id)
+    entities = apply_basis_answer(rec["entities"], req.chosen_option)
+    brief = dict(rec["brief"])
+    if brief.get("budget"):
+        brief["budget"] = {**brief["budget"], "basis": "total" if req.chosen_option == "total" else "per_unit"}
+    brief["needs_price_basis"] = False
+    stored = {"brief": brief, "entities": entities, "buyer_message_en": buyer_message_en(brief)}
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.execute(
+            "UPDATE briefs SET entities_json = ? WHERE id = ? AND device_id = ?",
+            (json.dumps(stored, ensure_ascii=False), brief_id, device_id),
+        )
+        conn.commit()
+    return _brief_payload({**rec, **stored}, req.lang)
+
+
+@app.get("/api/match")
+def match_brief(
+    request: Request,
+    brief_id: int,
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
+    """Rank the SAMPLE artisans for a brief: deterministic, every score explained, nothing invented."""
+    _enforce_rate_limit(request, "general")
+    rec = _load_brief(_brief_device(x_device_id), brief_id)
+    result = match_artisans(rec["brief"], rec["entities"], today_ist())
+    return {"brief_id": brief_id, "brief": rec["brief"], **result}
+
+
+@app.get("/sourcing", include_in_schema=False)
+def serve_sourcing() -> FileResponse:
+    return FileResponse(STATIC_DIR / "sourcing.html", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/demo", include_in_schema=False)

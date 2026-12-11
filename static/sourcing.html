@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="description" content="Describe what you need; Vyapar-Voice reads the brief and ranks sample artisans. Sample data only." />
+  <title>Vyapar-Voice — Sourcing (sample data)</title>
+  <link rel="manifest" href="/static/manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png" />
+  <link rel="stylesheet" href="/static/styles.css?v=20" />
+  <link rel="stylesheet" href="/static/sourcing.css?v=20" />
+</head>
+<body>
+  <main class="container sourcing-shell">
+    <header class="header">
+      <div>
+        <h1 id="srcTitle">Sourcing</h1>
+        <p class="subtitle" id="srcSubtitle">Brief to artisans to comparison</p>
+      </div>
+      <div class="header-badges">
+        <a class="badge" id="srcBack" href="/">← Artisan desk</a>
+        <label class="sr-only" for="srcLang">Language</label>
+        <select id="srcLang" class="src-select" aria-label="Language">
+          <option value="en">English</option>
+          <option value="hi">हिंदी</option>
+          <option value="mr">मराठी</option>
+          <option value="hr">हरियाणवी</option>
+          <option value="gu">ગુજરાતી</option>
+        </select>
+      </div>
+    </header>
+
+    <div class="sample-banner" role="note">
+      <span class="sample-tag">SAMPLE DATA</span>
+      <span id="srcSampleNote">The artisans on this page are fictional, made up for this demo. IDs are self-declared, never verified.</span>
+    </div>
+
+    <!-- 1. The brief -->
+    <section class="card" id="briefInputCard">
+      <label class="card-label" for="briefText" id="briefLabel">Describe what you need</label>
+      <textarea id="briefText" rows="4" maxlength="2000" placeholder="e.g. 50 Madhubani paintings, A3 size, budget ₹40,000, by 15 January, for wedding gifts"></textarea>
+      <p class="edit-hint" id="flowHint">Using the Wispr Flow app? Click the box and dictate with your Flow shortcut. Or type, or tap the mic.</p>
+      <div class="src-row">
+        <button id="micBtn" type="button" class="btn btn-secondary">🎙️ Speak</button>
+        <label class="sr-only" for="micLang">Speech language</label>
+        <select id="micLang" class="src-select" aria-label="Speech language">
+          <option value="hi-IN">हिंदी (hi-IN)</option>
+          <option value="en-IN">English (en-IN)</option>
+          <option value="mr-IN">मराठी (mr-IN)</option>
+          <option value="gu-IN">ગુજરાતી (gu-IN)</option>
+        </select>
+        <button id="understandBtn" type="button" class="btn btn-primary">Understand brief</button>
+      </div>
+      <p id="micStatus" class="edit-hint" aria-live="polite"></p>
+      <div class="demo-bar">
+        <span class="demo-title" id="chipsTitle">Try a sample brief:</span>
+        <button type="button" class="chip" data-brief="मुझे 50 मधुबनी पेंटिंग चाहिए, A3 साइज़ में, बजट 40000 रुपये, 15 जनवरी तक, शादी के गिफ्ट के लिए" data-lang="hi">Hindi brief</button>
+        <button type="button" class="chip" data-brief="I need 20 Sikki baskets, medium size, ₹500 each, by 20 January for corporate gifting" data-lang="en">English brief</button>
+        <button type="button" class="chip" data-brief="Mujhe 30 madhubani painting chahiye A3 size, budget 1500 rupees per piece, 20 jan tak" data-lang="hi">Hinglish brief</button>
+      </div>
+    </section>
+
+    <section class="card hidden" id="briefCard" aria-live="polite">
+      <div class="card-label" id="briefCardTitle">What I understood</div>
+      <dl class="brief-fields" id="briefFields"></dl>
+      <p class="edit-hint hidden" id="briefMissing"></p>
+    </section>
+
+    <!-- Forced choice: per piece, or total? -->
+    <section id="srcChoiceCard" class="choice-card is-basis hidden" role="alertdialog" aria-labelledby="srcChoiceTitle">
+      <div id="srcChoiceTitle" class="choice-title">💰 Per piece, or total?</div>
+      <p id="srcChoiceQuestion" class="choice-question"></p>
+      <p id="srcChoiceLocal" class="choice-hint hidden"></p>
+      <div class="choice-btn-row">
+        <button id="srcChoiceUnit" type="button" class="btn btn-choice"></button>
+        <button id="srcChoiceTotal" type="button" class="btn btn-choice"></button>
+      </div>
+    </section>
+
+    <!-- 2. Ranked matches -->
+    <section class="card hidden" id="matchCard">
+      <div class="card-header">
+        <div class="card-label" id="matchTitle">Best matches</div>
+        <span class="sample-tag">SAMPLE DATA</span>
+      </div>
+      <p class="edit-hint" id="matchNote"></p>
+      <table class="match-table" id="matchTable">
+        <thead>
+          <tr>
+            <th scope="col" id="thPick"></th>
+            <th scope="col" id="thRank">#</th>
+            <th scope="col" id="thArtisan">Artisan</th>
+            <th scope="col" id="thFit">Fit</th>
+            <th scope="col" id="thLead">Lead</th>
+            <th scope="col" id="thWhy">Why</th>
+          </tr>
+        </thead>
+        <tbody id="matchBody"></tbody>
+      </table>
+      <details id="excludedBox" class="hidden">
+        <summary id="excludedTitle">Not a fit</summary>
+        <ul id="excludedList" class="excluded-list"></ul>
+      </details>
+    </section>
+  </main>
+  <script src="/static/sourcing.js?v=20"></script>
+</body>
+</html>

@@ -88,9 +88,11 @@ def find_confirm_choices(
     careful_mode: bool = True,
     resolved_terms: Optional[List[str]] = None,
     ask_price_basis: bool = False,
+    ask_floor_guard: bool = False,
 ) -> List[Dict[str, Any]]:
     """Return at most ONE forced-choice item: a confusable-number twin (careful mode) first, then, when
-    `ask_price_basis` is on and the engine could not tell, "per piece or total?"."""
+    `ask_price_basis` is on and the engine could not tell, "per piece or total?", then, when
+    `ask_floor_guard` is on and the price is under the artisan's floor, "sell below your floor?"."""
     if not result or result.get("needs_clarification"):
         return []
     entities = result.get("entities") or {}
@@ -101,6 +103,11 @@ def find_confirm_choices(
         from app.engine import build_price_basis_choice  # lazy: engine does not import this module
 
         choice = build_price_basis_choice(entities, lang)
+        return [choice] if choice else []
+    if ask_floor_guard and (entities.get("floor_check") or {}).get("needs_confirm"):
+        from app.engine import build_floor_choice  # lazy: engine does not import this module
+
+        choice = build_floor_choice(entities, lang)
         return [choice] if choice else []
     return []
 
@@ -145,7 +152,13 @@ def apply_chosen_term(
     updated = dict(entities or {})
     val_str = str(int(chosen_value or 0))
 
-    if chosen_term == "price_basis":
+    if chosen_term == "floor_guard":
+        # Only an explicit "yes, sell at this price" confirms; "edit" leaves the question open.
+        if str(chosen_option or "").lower() == "override":
+            fc = updated.get("floor_check") or {}
+            if fc.get("price") is not None:
+                updated["floor_confirmed_price"] = fc["price"]
+    elif chosen_term == "price_basis":
         option = "total" if str(chosen_option or "").lower() == "total" else "unit"
         updated["price_scope"] = "total" if option == "total" else "unit"
         updated["price_basis_cue"] = option

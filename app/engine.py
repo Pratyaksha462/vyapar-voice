@@ -35,6 +35,15 @@ from app.deadlines import (
     timeline_to_days,
     today_ist,
 )
+from app.floor import (
+    english_warning as floor_english_warning,
+    evaluate_floor,
+    floor_pack,
+    money_text as floor_money_text,
+    norm_product as floor_norm_product,
+    strip_floor_command,
+    ALL_PRODUCTS as FLOOR_ALL_PRODUCTS,
+)
 from app.languages import (  # noqa: F401
     BENGALI_TOKENS,
     BUYER_PACKS as _BUYER_PACKS,
@@ -756,6 +765,8 @@ def _with_defaults(entities: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         "buyer_lang_code": None,        # en | hi | mr | gu | ... (what "reply in the buyer's language" resolves to)
         **DEADLINE_DEFAULTS,
         "buyer_need": None,  # what the BUYER requires (date / duration / urgent): never the artisan's own promise
+        "floor_check": None,            # set when the unit price is under the artisan's floor (app/floor.py)
+        "floor_confirmed_price": None,  # the unit price the artisan explicitly agreed to sell below the floor
     }
     base.update({k: v for k, v in (entities or {}).items() if k in base})
     if not isinstance(base["specs"], list):
@@ -1002,6 +1013,116 @@ def build_price_basis_choice(entities: Optional[Dict[str, Any]], lang: str = DEF
     }
 
 
+def _plain_amount(value: float) -> str:
+    return str(int(value)) if float(value).is_integer() else f"{float(value):.2f}"
+
+
+def _evaluate_entity_floor(
+    e: Dict[str, Any], floors: Optional[List[Dict[str, Any]]], pending: bool, is_lot_total: bool
+) -> Optional[Dict[str, Any]]:
+    """The floor facts when this quote's UNIT price is under the artisan's floor (None otherwise).
+
+    A lot total is divided by the quantity first; while "per piece or total?" is still open nothing is
+    compared (the question comes first), so a floor warning is never based on a guess.
+    """
+    if not floors or pending:
+        return None
+    pm = re.match(r"([₹$])\s*(\d+(?:\.\d+)?)", str(e.get("price") or ""))
+    if not pm:
+        return None
+    symbol, amount, derived = pm.group(1), float(pm.group(2)), False
+    if is_lot_total:
+        qm = re.match(r"\d+(?:\.\d+)?", str(e.get("quantity") or ""))
+        qty = float(qm.group(0)) if qm else 0.0
+        if qty < 1:
+            return None
+        amount, derived = amount / qty, qty > 1
+    info = evaluate_floor(floors, e.get("product"), "INR" if symbol == "₹" else "USD", amount, e.get("floor_confirmed_price"))
+    if info:
+        info.update({"symbol": symbol, "derived": derived})
+    return info
+
+
+def floor_warning_sentence(entities: Optional[Dict[str, Any]], lang: str = DEFAULT_LANG) -> str:
+    """The spoken floor warning ("careful! ₹600 is under your ₹650 minimum"); empty when nothing to confirm."""
+    fc = (entities or {}).get("floor_check")
+    if not fc or not fc.get("needs_confirm"):
+        return ""
+    lang = _normalize_lang(lang)
+    pack, fp = LANG_PACKS[lang], floor_pack(lang)
+    sym = fc.get("symbol") or ("₹" if fc.get("currency") == "INR" else "$")
+    return fp["warn"].format(
+        price=_localize_price(f"{sym}{_plain_amount(fc['price'])}", pack),
+        floor=_localize_price(f"{sym}{_plain_amount(fc['floor'])}", pack),
+    )
+
+
+def build_floor_choice(entities: Optional[Dict[str, Any]], lang: str = DEFAULT_LANG) -> Optional[Dict[str, Any]]:
+    """The forced choice for a below-floor price: sell anyway (explicit yes) or change the price."""
+    fc = (entities or {}).get("floor_check")
+    if not fc or not fc.get("needs_confirm"):
+        return None
+    lang = _normalize_lang(lang)
+    pack, fp = LANG_PACKS[lang], floor_pack(lang)
+    sym = fc.get("symbol") or ("₹" if fc.get("currency") == "INR" else "$")
+    price_local = _localize_price(f"{sym}{_plain_amount(fc['price'])}", pack)
+    price_en, floor_en = floor_money_text(sym, fc["price"]), floor_money_text(sym, fc["floor"])
+    return {
+        "term": "floor_guard",
+        "kind": "floor_guard",
+        "heard_value": fc["price"],
+        "twin_value": fc["floor"],
+        "spoken_question": f"{floor_warning_sentence(entities, lang)} {fp['ask']}",
+        "question_en": f"{price_en} is below your {floor_en} floor. Sell at this price anyway?",
+        "options": [
+            {"value": "override", "label": fp["opt_override"].format(price=price_local), "label_en": f"Yes, sell at {price_en}"},
+            {"value": "edit", "label": fp["opt_edit"], "label_en": "No, I will change the price"},
+        ],
+    }
+
+
+def floor_snippets(entities: Optional[Dict[str, Any]], lang: str = DEFAULT_LANG) -> List[str]:
+    """The floor warning sentence mentions the artisan's own floor: verification must not read it as a quote term."""
+    line = floor_warning_sentence(entities, lang)
+    return [line] if line else []
+
+
+def floor_saved_text(product: Optional[str], amount: float, currency: str, lang: str = DEFAULT_LANG) -> Dict[str, str]:
+    """Spoken + English confirmation that a floor was stored."""
+    lang = _normalize_lang(lang)
+    pack, fp = LANG_PACKS[lang], floor_pack(lang)
+    key = floor_norm_product(product)
+    sym = "$" if currency.upper() == "USD" else "₹"
+    name_local = fp["all"] if key == FLOOR_ALL_PRODUCTS else pack["products"].get(key, key)
+    spoken = fp["saved"].format(product=name_local, floor=_localize_price(f"{sym}{_plain_amount(amount)}", pack))
+    name_en = "all products" if key == FLOOR_ALL_PRODUCTS else key
+    return {"spoken": spoken, "english": f"Floor saved: never below {floor_money_text(sym, amount)} for {name_en}."}
+
+
+def split_floor_command(text: str) -> Optional[Dict[str, Any]]:
+    """Detect "never below 650" / "650 se kam nahi" BEFORE normal parsing (otherwise 650 reads as a quantity).
+
+    Returns None when the text is not a floor command, else the amount/currency, the product named in the
+    command (or None), the text left over, and whether that leftover is itself a quote or an edit.
+    """
+    processed, _ = _preprocess_transcript(text)
+    cmd, rest = strip_floor_command(processed)
+    if not cmd:
+        return None
+    ents = _extract_entities(rest) if rest else None
+    has_terms = bool(
+        ents and (ents["quantity"] or ents["price"] or ents["timeline"] or ents.get("deadline_kind") or ents.get("stance"))
+    )
+    product = ents["product"] if ents and ents["product"] != DEFAULT_PRODUCT else None
+    return {
+        "amount": cmd["amount"],
+        "currency": cmd["currency"],
+        "product": product,
+        "rest": rest,
+        "has_terms": has_terms,
+    }
+
+
 def _build_readback(entities: Dict[str, Any], lang: str, gst_percent: float = 0.0) -> str:
     """Spoken verification read-back in the artisan's native script (including order total)."""
     pack = LANG_PACKS[_normalize_lang(lang)]
@@ -1050,6 +1171,9 @@ def _build_readback(entities: Dict[str, Any], lang: str, gst_percent: float = 0.
         )
         if verdict:
             parts.append(verdict)
+    floor_line = floor_warning_sentence(e, lang)
+    if floor_line:
+        parts.append(floor_line)
 
     if not parts:
         return pack["no_parts"]
@@ -1165,6 +1289,10 @@ def _compose_from_entities(
         gst_percent=gst_percent,
         price_scope="total" if is_lot_total else "unit",
     )
+
+    # Floor price guard: a unit price under the artisan's own minimum must be confirmed, never sent silently.
+    floor_info = _evaluate_entity_floor(entities, profile.get("floors"), needs_basis, is_lot_total)
+    entities["floor_check"] = floor_info
 
     if stance == "accept":
         greeting = "Hello,\n\nThank you for confirming. We are pleased to accept these terms and proceed with your order."
@@ -1318,6 +1446,12 @@ def _compose_from_entities(
         warnings.append(
             f"Price basis unclear: is {price} per piece, or the total for {quantity}? "
             "Answer the question first; the quote cannot be sent until you do."
+        )
+    if floor_info:
+        warnings.append(
+            floor_english_warning(
+                floor_info, floor_info["symbol"], " (worked out from the lot total)" if floor_info["derived"] else ""
+            )
         )
     if missing:
         joined = missing[0] if len(missing) == 1 else f"{', '.join(missing[:-1])} and {missing[-1]}"
@@ -1998,7 +2132,7 @@ def buyer_need_snippets(entities: Optional[Dict[str, Any]], lang: str = DEFAULT_
 def verification_ignore_snippets(entities: Optional[Dict[str, Any]], lang: str = DEFAULT_LANG) -> List[str]:
     """Everything in the draft / read-back that verification must not treat as something the artisan said:
     the buyer's requested dates and the numbers the app derived itself."""
-    return buyer_need_snippets(entities, lang) + basis_snippets(entities, lang)
+    return buyer_need_snippets(entities, lang) + basis_snippets(entities, lang) + floor_snippets(entities, lang)
 
 
 def carried_for_verification(buyer_context: Optional[Dict[str, Any]], entities: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:

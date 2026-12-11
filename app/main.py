@@ -31,14 +31,17 @@ from app.engine import (
     carried_for_verification,
     verification_ignore_snippets,
     delivery_terms_for_order,
+    floor_saved_text,
     generate_b2b_draft,
     highlights_for,
     recover_history_context,
     regenerate_draft_from_entities,
     render_readback,
+    split_floor_command,
     transcribe_audio_bytes,
     translate_buyer_message,
 )
+from app.floor import ALL_PRODUCTS as FLOOR_ALL_PRODUCTS, norm_product as floor_norm_product
 from app.flow import (
     generate_client_token,
     get_trade_glossary_terms,
@@ -138,6 +141,20 @@ def init_db() -> None:
                 gstin TEXT NOT NULL DEFAULT '',
                 gst_percent REAL NOT NULL DEFAULT 0,
                 updated_at TEXT NOT NULL
+            )
+            """
+        )
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS price_floors (
+                device_id TEXT NOT NULL,
+                product TEXT NOT NULL,
+                currency TEXT NOT NULL DEFAULT 'INR',
+                amount REAL NOT NULL,
+                source TEXT NOT NULL DEFAULT 'voice',
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (device_id, product, currency)
             )
             """
         )
@@ -289,6 +306,15 @@ class ShopProfileRequest(BaseModel):
     upi_id: str = Field(default="", max_length=80)
     gstin: str = Field(default="", max_length=32)
     gst_percent: float = Field(default=0.0, ge=0.0, le=28.0)
+    # Default floor (INR, per piece, all products). None = leave as is; 0 = remove it.
+    price_floor: Optional[float] = Field(default=None, ge=0.0, le=10_000_000.0)
+
+
+class FloorRequest(BaseModel):
+    product: str = Field(default=FLOOR_ALL_PRODUCTS, max_length=80)  # "*" = every product
+    amount: float = Field(..., gt=0.0, le=10_000_000.0)
+    currency: Literal["INR", "USD"] = "INR"
+    lang: str = "hi"
 
 
 class NewDealRequest(BaseModel):
@@ -323,6 +349,8 @@ class DraftResponse(BaseModel):
     reply_draft: Optional[str] = None
     reply_highlights: List[str] = Field(default_factory=list)
     verification_reply: Optional[Dict[str, Any]] = None
+    # Set when this message was (or contained) a floor command: "650 se kam nahi" stored a floor.
+    floor_saved: Optional[Dict[str, Any]] = None
 
 
 class TTSRequest(BaseModel):
@@ -421,6 +449,89 @@ def _get_shop_profile(device_id: str) -> Dict[str, Any]:
             (device_id,),
         ).fetchone()
     return dict(row) if row else empty
+
+
+def _get_floors(device_id: str) -> List[Dict[str, Any]]:
+    """All price floors stored for this device (one per product + currency; "*" = every product)."""
+    if not device_id:
+        return []
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            "SELECT product, currency, amount, source, updated_at FROM price_floors WHERE device_id = ? "
+            "ORDER BY CASE WHEN product = '*' THEN 0 ELSE 1 END, product",
+            (device_id,),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def _set_floor(device_id: str, product: Optional[str], currency: str, amount: float, source: str) -> Dict[str, Any]:
+    key = floor_norm_product(product)
+    cur = "USD" if str(currency).upper() == "USD" else "INR"
+    now = _now_iso()
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.execute(
+            """
+            INSERT INTO price_floors (device_id, product, currency, amount, source, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(device_id, product, currency) DO UPDATE SET
+                amount = excluded.amount, source = excluded.source, updated_at = excluded.updated_at
+            """,
+            (device_id, key, cur, float(amount), source, now),
+        )
+        conn.commit()
+    return {"product": key, "currency": cur, "amount": float(amount), "source": source, "updated_at": now}
+
+
+def _delete_floor(device_id: str, product: Optional[str], currency: str) -> int:
+    with sqlite3.connect(DB_PATH) as conn:
+        cur = conn.execute(
+            "DELETE FROM price_floors WHERE device_id = ? AND product = ? AND currency = ?",
+            (device_id, floor_norm_product(product), "USD" if str(currency).upper() == "USD" else "INR"),
+        )
+        conn.commit()
+        return cur.rowcount
+
+
+def _profile_for_compose(device_id: str) -> Dict[str, Any]:
+    """Shop profile plus the price floors: what every draft/edit/choice is composed against."""
+    return {**_get_shop_profile(device_id), "floors": _get_floors(device_id)}
+
+
+def _apply_floor_command(
+    device_id: str, cmd: Dict[str, Any], fallback_product: Optional[str], lang: str
+) -> Dict[str, Any]:
+    """Store the floor the artisan just spoke and describe it (spoken in their language + English)."""
+    if not device_id:
+        raise HTTPException(status_code=400, detail="Missing X-Device-Id header")
+    product = cmd.get("product") or (fallback_product if fallback_product and fallback_product != "handcrafted order" else None)
+    saved = _set_floor(device_id, product, cmd["currency"], cmd["amount"], "voice")
+    said = floor_saved_text(saved["product"], saved["amount"], saved["currency"], lang)
+    return {**saved, "spoken": said["spoken"], "english": said["english"]}
+
+
+def _floor_only_response(saved: Dict[str, Any], lang: str, deal_id: Optional[int]) -> Dict[str, Any]:
+    """A message that only set a floor: no quote is drafted; the app just says what it stored."""
+    lang = lang if lang in SUPPORTED_LANGS else "hi"
+    return {
+        "english_draft": "",
+        "local_readback": saved["spoken"],
+        "hindi_readback": saved["spoken"],
+        "highlights": [],
+        "entities": {},
+        "order_total": None,
+        "confidence_warning": saved["english"],
+        "mode": "local_fallback",
+        "glossary_applied": [],
+        "needs_clarification": True,
+        "lang": lang,
+        "draft_id": None,
+        "deal_id": deal_id,
+        "verification": None,
+        "price_check": None,
+        "confirm_choices": [],
+        "floor_saved": saved,
+    }
 
 
 def _deal_title_from_entities(entities: Optional[Dict[str, Any]], fallback: str = "Buyer Negotiation") -> str:
@@ -598,6 +709,12 @@ def get_status() -> Dict[str, Any]:
     }
 
 
+def _profile_response(device_id: str) -> Dict[str, Any]:
+    floors = _get_floors(device_id)
+    default = next((f for f in floors if f["product"] == FLOOR_ALL_PRODUCTS and f["currency"] == "INR"), None)
+    return {**_get_shop_profile(device_id), "price_floor": float(default["amount"]) if default else 0.0, "price_floors": floors}
+
+
 @app.get("/api/profile")
 def get_profile(
     request: Request,
@@ -605,7 +722,7 @@ def get_profile(
 ) -> Dict[str, Any]:
     _enforce_rate_limit(request, "general")
     device_id = _clean_device_id(x_device_id)
-    return _get_shop_profile(device_id)
+    return _profile_response(device_id)
 
 
 @app.put("/api/profile")
@@ -645,7 +762,53 @@ def update_profile(
             ),
         )
         conn.commit()
-    return _get_shop_profile(device_id)
+    if req.price_floor is not None:
+        if req.price_floor > 0:
+            _set_floor(device_id, FLOOR_ALL_PRODUCTS, "INR", req.price_floor, "profile")
+        else:
+            _delete_floor(device_id, FLOOR_ALL_PRODUCTS, "INR")
+    return _profile_response(device_id)
+
+
+@app.get("/api/floors")
+def list_floors(
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
+    _enforce_rate_limit(request, "general")
+    return {"floors": _get_floors(_clean_device_id(x_device_id))}
+
+
+@app.post("/api/floors")
+def save_floor(
+    req: FloorRequest,
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
+    """Set "never below X" for one product (or "*" for all) from the Shop Profile or a script."""
+    _enforce_rate_limit(request, "general")
+    device_id = _clean_device_id(x_device_id)
+    if not device_id:
+        raise HTTPException(status_code=400, detail="Missing X-Device-Id header")
+    saved = _set_floor(device_id, req.product, req.currency, req.amount, "profile")
+    lang = req.lang if req.lang in SUPPORTED_LANGS else "hi"
+    said = floor_saved_text(saved["product"], saved["amount"], saved["currency"], lang)
+    return {"saved": {**saved, "spoken": said["spoken"], "english": said["english"]}, "floors": _get_floors(device_id)}
+
+
+@app.delete("/api/floors")
+def remove_floor(
+    request: Request,
+    product: str = FLOOR_ALL_PRODUCTS,
+    currency: str = "INR",
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
+    _enforce_rate_limit(request, "general")
+    device_id = _clean_device_id(x_device_id)
+    if not device_id:
+        raise HTTPException(status_code=400, detail="Missing X-Device-Id header")
+    removed = _delete_floor(device_id, product, currency)
+    return {"removed": removed, "floors": _get_floors(device_id)}
 
 
 def _structured_terms_from_result(result: Dict[str, Any]) -> Tuple[Optional[float], Optional[str], Optional[float], Optional[str], str, Optional[float]]:
@@ -794,7 +957,15 @@ async def create_draft(
         raise HTTPException(status_code=400, detail="Empty transcript")
 
     device_id = _clean_device_id(x_device_id)
-    profile = _get_shop_profile(device_id)
+    # "650 se kam nahi" is a floor, not a quantity of 650: store it before any quote parsing.
+    floor_saved: Optional[Dict[str, Any]] = None
+    floor_cmd = split_floor_command(transcript)
+    if floor_cmd:
+        floor_saved = _apply_floor_command(device_id, floor_cmd, None, req.lang)
+        if not floor_cmd["has_terms"]:
+            return _floor_only_response(floor_saved, req.lang, req.deal_id)
+        transcript = floor_cmd["rest"]
+    profile = _profile_for_compose(device_id)
     result = await generate_b2b_draft(
         transcript,
         req.lang,
@@ -831,6 +1002,7 @@ async def create_draft(
             result["lang"],
             careful_mode=req.careful_mode,
             ask_price_basis=True,
+            ask_floor_guard=True,
         )
         _attach_reply(result, req.reply_lang, profile, transcript, carried_for_verification(req.buyer_context, result["entities"]))
         draft_id, resolved_deal_id = _save_draft_and_deal(
@@ -838,6 +1010,7 @@ async def create_draft(
         )
         result["draft_id"] = draft_id
         result["deal_id"] = resolved_deal_id
+    result["floor_saved"] = floor_saved
     return result
 
 
@@ -850,7 +1023,24 @@ async def edit_draft(
     _enforce_rate_limit(request, "llm")
     instruction = req.instruction.strip()
     device_id = _clean_device_id(x_device_id)
-    profile = _get_shop_profile(device_id)
+    floor_saved: Optional[Dict[str, Any]] = None
+    floor_cmd = split_floor_command(instruction)
+    if floor_cmd:
+        # "never below 650" while editing a quote: the floor applies to THIS quote's product (else all products).
+        floor_saved = _apply_floor_command(device_id, floor_cmd, (req.previous_entities or {}).get("product"), req.lang)
+        if not floor_cmd["has_terms"]:
+            return _regenerate_response(
+                req.previous_entities,
+                lang=req.lang,
+                reply_lang=req.reply_lang,
+                deal_id=req.deal_id,
+                device_id=device_id,
+                profile=_profile_for_compose(device_id),
+                save_label=f"[FLOOR:{floor_saved['product']}={floor_saved['amount']:g}]",
+                floor_saved=floor_saved,
+            )
+        instruction = floor_cmd["rest"]
+    profile = _profile_for_compose(device_id)
     result = await apply_voice_edit(
         instruction,
         req.previous_entities,
@@ -888,6 +1078,7 @@ async def edit_draft(
             result["lang"],
             careful_mode=req.careful_mode,
             ask_price_basis=True,
+            ask_floor_guard=True,
         )
         _attach_reply(result, req.reply_lang, profile, instruction, req.previous_entities)
         draft_id, resolved_deal_id = _save_draft_and_deal(
@@ -895,28 +1086,24 @@ async def edit_draft(
         )
         result["draft_id"] = draft_id
         result["deal_id"] = resolved_deal_id
+    result["floor_saved"] = floor_saved
     return result
 
 
-@app.post("/api/resolve-choice", response_model=DraftResponse)
-def resolve_choice(
-    req: ResolveChoiceRequest,
-    request: Request,
-    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+def _regenerate_response(
+    entities: Dict[str, Any],
+    *,
+    lang: str,
+    reply_lang: str,
+    deal_id: Optional[int],
+    device_id: str,
+    profile: Dict[str, Any],
+    save_label: str,
+    floor_saved: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Resolve a confusable-number forced choice and regenerate draft, readback, and verification."""
-    _enforce_rate_limit(request, "general")
-    device_id = _clean_device_id(x_device_id)
-    profile = _get_shop_profile(device_id)
-
-    updated_entities = apply_chosen_term(req.entities, req.chosen_term, req.chosen_value, req.chosen_option)
-    canon_spoken = canonical_terms_text(updated_entities)
-    result = regenerate_draft_from_entities(
-        updated_entities,
-        raw_transcript=canon_spoken,
-        lang=req.lang,
-        shop_profile=profile,
-    )
+    """Re-compose the SAME terms (nothing re-parsed) with all checks: used after a forced choice or a new floor."""
+    canon_spoken = canonical_terms_text(entities)
+    result = regenerate_draft_from_entities(entities, raw_transcript=canon_spoken, lang=lang, shop_profile=profile)
     result["verification"] = verify_terms(
         canon_spoken,
         result["english_draft"],
@@ -933,19 +1120,43 @@ def resolve_choice(
         currency=currency,
         lang=result["lang"],
     )
-    # Answering a confusable twin must not re-ask other twins, but the price basis still has to be answered.
-    result["confirm_choices"] = find_confirm_choices(result, result["lang"], careful_mode=False, ask_price_basis=True)
-    _attach_reply(result, req.reply_lang, profile, canon_spoken)
+    # Answering a confusable twin must not re-ask other twins, but the price basis and the floor still have to be answered.
+    result["confirm_choices"] = find_confirm_choices(
+        result, result["lang"], careful_mode=False, ask_price_basis=True, ask_floor_guard=True
+    )
+    _attach_reply(result, reply_lang, profile, canon_spoken)
     draft_id, resolved_deal_id = _save_draft_and_deal(
-        f"[CHOICE:{req.chosen_term}={req.chosen_option or req.chosen_value}] {canon_spoken}",
+        f"{save_label} {canon_spoken}",
         result,
         device_id=device_id,
-        deal_id=req.deal_id,
+        deal_id=deal_id,
         is_edit=True,
     )
     result["draft_id"] = draft_id
     result["deal_id"] = resolved_deal_id
+    result["floor_saved"] = floor_saved
     return result
+
+
+@app.post("/api/resolve-choice", response_model=DraftResponse)
+def resolve_choice(
+    req: ResolveChoiceRequest,
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
+    """Resolve a confusable-number forced choice and regenerate draft, readback, and verification."""
+    _enforce_rate_limit(request, "general")
+    device_id = _clean_device_id(x_device_id)
+    updated_entities = apply_chosen_term(req.entities, req.chosen_term, req.chosen_value, req.chosen_option)
+    return _regenerate_response(
+        updated_entities,
+        lang=req.lang,
+        reply_lang=req.reply_lang,
+        deal_id=req.deal_id,
+        device_id=device_id,
+        profile=_profile_for_compose(device_id),
+        save_label=f"[CHOICE:{req.chosen_term}={req.chosen_option or req.chosen_value}]",
+    )
 
 
 @app.post("/api/reply")
@@ -1045,6 +1256,22 @@ def confirm_draft(
 ) -> Dict[str, Any]:
     _enforce_rate_limit(request, "general")
     device_id = _clean_device_id(x_device_id)
+    if device_id:
+        # Server-side guard behind the locked Confirm button: a quote under the artisan's own floor
+        # is never confirmed until they have explicitly said "yes, sell at this price".
+        with sqlite3.connect(DB_PATH) as guard_conn:
+            guard_row = guard_conn.execute(
+                "SELECT entities FROM drafts WHERE id = ? AND device_id = ?", (req.draft_id, device_id)
+            ).fetchone()
+        try:
+            guard_ent = json.loads(guard_row[0]) if guard_row and guard_row[0] else {}
+        except (TypeError, ValueError):
+            guard_ent = {}
+        if isinstance(guard_ent, dict) and (guard_ent.get("floor_check") or {}).get("needs_confirm"):
+            raise HTTPException(
+                status_code=409,
+                detail="This price is below your floor price. Confirm 'sell anyway' or change the price first.",
+            )
     ts = utc_and_ist_timestamps()
     conf_transcript = (req.confirmation_transcript or "").strip()
     conf_engine = (req.engine_used or "").strip() or "tap"
@@ -1319,6 +1546,12 @@ def create_order(
             raise HTTPException(
                 status_code=400,
                 detail="Answer 'per piece or total?' for this quote before creating the order",
+            )
+
+        if (ent.get("floor_check") or {}).get("needs_confirm"):
+            raise HTTPException(
+                status_code=400,
+                detail="This quote is below your floor price and was never confirmed as 'sell anyway'",
             )
 
         product = str(ent.get("product") or row["product_keyword"] or "Handcrafted Order").strip()

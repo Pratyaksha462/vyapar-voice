@@ -1050,3 +1050,11 @@ h1 { margin: 0; font-size: 1.6rem; }
 .reply-draft-wrap { margin-bottom: 6px; }
 .reply-draft-title { font-size: 0.8rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: #93c5fd; margin: 4px 0; }
 .english-copy-title { color: #94a3b8; margin-top: 12px; }
+
+/* Floor price guard (J2) */
+.choice-card.is-floor { border-color: #ef4444; background: #3b0d0d; box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.28); }
+.choice-card.is-floor .choice-title { color: #fecaca; }
+.floor-list { list-style: none; margin: 4px 0 12px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.floor-list.hidden { display: none; }
+.floor-item { display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 999px; background: #1e293b; border: 1px solid #475569; color: #e2e8f0; font-size: 0.9rem; }
+.floor-remove { min-width: 32px; min-height: 32px; border: 0; border-radius: 50%; background: #7f1d1d; color: #fee2e2; font-size: 0.9rem; cursor: pointer; }

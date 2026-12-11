@@ -16,7 +16,7 @@
   <meta name="apple-mobile-web-app-title" content="VyaparVoice" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 
-  <link rel="stylesheet" href="/static/styles.css?v=18" />
+  <link rel="stylesheet" href="/static/styles.css?v=19" />
 </head>
 <body>
   <main class="container app-shell">
@@ -300,6 +300,9 @@
           <button class="chip" data-sample="12 sarees 1 Jan tak chahiye">
             Deadline: 1 Jan
           </button>
+          <button class="chip chip-warn" data-floor-cmd="banarasi saree 1500 se kam nahi" data-sample="banarasi saree 20 pieces 1200 rupees each 2 weeks">
+            Floor Guard (₹1500 min)
+          </button>
           <button class="chip chip-warn" data-sample="12 sarees 1500 rupees each 4 weeks, need it by tomorrow">
             Deadline Too Tight
           </button>
@@ -481,6 +484,16 @@
               </select>
             </label>
           </div>
+          <label class="field-label">
+            Never go below (₹ per piece, all products)
+            <input id="shopPriceFloorInput" type="number" inputmode="decimal" min="0" max="10000000" step="1" placeholder="e.g. 650 (leave empty for none)" />
+          </label>
+          <p class="edit-hint">
+            You can also say it: <strong>"650 se kam nahi"</strong> or <strong>"never below 650"</strong>
+            (say a product first, like "banarasi saree 1500 se kam nahi", to set it for that product only).
+            Any reply or accepted offer under your floor needs your explicit OK.
+          </p>
+          <ul id="floorList" class="floor-list hidden"></ul>
           <div class="action-row">
             <button type="submit" class="btn btn-primary">💾 Save Shop Profile</button>
           </div>
@@ -525,8 +538,8 @@
     </div>
   </div>
 
-  <script src="/static/flow_asr.js?v=18"></script>
-  <script src="/static/call_flow.js?v=18"></script>
-  <script src="/static/app.js?v=18"></script>
+  <script src="/static/flow_asr.js?v=19"></script>
+  <script src="/static/call_flow.js?v=19"></script>
+  <script src="/static/app.js?v=19"></script>
 </body>
 </html>

@@ -336,6 +336,8 @@ const els = {
   shopUpiInput: document.getElementById("shopUpiInput"),
   shopGstinInput: document.getElementById("shopGstinInput"),
   shopGstSelect: document.getElementById("shopGstSelect"),
+  shopPriceFloorInput: document.getElementById("shopPriceFloorInput"),
+  floorList: document.getElementById("floorList"),
   profileSaveStatus: document.getElementById("profileSaveStatus"),
   quoteModal: document.getElementById("quoteModal"),
   qsShopLine: document.getElementById("qsShopLine"),
@@ -456,7 +458,45 @@ async function loadShopProfile() {
     if (els.shopUpiInput) els.shopUpiInput.value = data.upi_id || "";
     if (els.shopGstinInput) els.shopGstinInput.value = data.gstin || "";
     if (els.shopGstSelect) els.shopGstSelect.value = String(Math.round(Number(data.gst_percent || 0)));
+    if (els.shopPriceFloorInput) els.shopPriceFloorInput.value = Number(data.price_floor || 0) > 0 ? String(data.price_floor) : "";
+    renderFloorList(data.price_floors || []);
   } catch {}
+}
+
+// Price floors (J2): "never below 650", stored per product. Product floors are listed; the default is the input above.
+function renderFloorList(floors) {
+  if (!els.floorList) return;
+  els.floorList.innerHTML = "";
+  const list = Array.isArray(floors) ? floors : [];
+  els.floorList.classList.toggle("hidden", list.length === 0);
+  list.forEach((f) => {
+    const li = document.createElement("li");
+    li.className = "floor-item";
+    const sym = f.currency === "USD" ? "$" : "₹";
+    const label = document.createElement("span");
+    label.textContent = `${f.product === "*" ? "All products" : f.product}: never below ${sym}${Number(f.amount).toLocaleString("en-IN")}`;
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "floor-remove";
+    del.setAttribute("aria-label", `Remove floor for ${f.product === "*" ? "all products" : f.product}`);
+    del.textContent = "✕";
+    del.addEventListener("click", () => removeFloor(f.product, f.currency));
+    li.append(label, del);
+    els.floorList.appendChild(li);
+  });
+}
+
+async function removeFloor(product, currency) {
+  try {
+    const res = await fetch(`/api/floors?product=${encodeURIComponent(product)}&currency=${encodeURIComponent(currency)}`, {
+      method: "DELETE",
+      headers: { "X-Device-Id": state.deviceId },
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    loadShopProfile();
+  } catch {
+    if (els.profileSaveStatus) els.profileSaveStatus.textContent = "Could not remove that floor price.";
+  }
 }
 
 if (els.shopProfileForm) {
@@ -469,6 +509,7 @@ if (els.shopProfileForm) {
       upi_id: (els.shopUpiInput.value || "").trim(),
       gstin: (els.shopGstinInput.value || "").trim().toUpperCase(),
       gst_percent: Number(els.shopGstSelect.value || 0),
+      price_floor: Math.max(0, Number(els.shopPriceFloorInput ? els.shopPriceFloorInput.value : 0) || 0),
     };
     try {
       const res = await fetch("/api/profile", {
@@ -478,6 +519,7 @@ if (els.shopProfileForm) {
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       state.shopProfile = await res.json();
+      renderFloorList(state.shopProfile.price_floors || []);
       if (els.profileSaveStatus) {
         els.profileSaveStatus.textContent = "✅ Shop profile saved! All new B2B replies & Quote Sheets will include it.";
       }
@@ -1440,9 +1482,51 @@ function matchSpokenChoiceNumber(spoken, valA, valB) {
   return null;
 }
 
+// Yes / no for the below-floor question (hi / hinglish / mr / gu / en). "No" must beat a stray "ok".
+const SPOKEN_NO_WORDS = [
+  "nahi", "nahin", "nahee", "no", "nope", "mat", "nako", "naahi", "badlo", "change", "edit",
+  "नहीं", "नही", "मत", "नाही", "नको", "बदलो", "बदलूँगा", "बदल", "ना", "નહીં", "નહિ", "ના", "બદલ",
+];
+function spokenYesNo(spoken) {
+  const tokens = String(spoken || "").toLowerCase().split(/[\s,.!?।"'()]+/).filter(Boolean);
+  if (tokens.some((w) => SPOKEN_NO_WORDS.includes(w))) return "no";
+  if (tokens.some((w) => CONFIRM_WORDS.includes(w))) return "yes";
+  return null;
+}
+
+function choicePhaseText(choice) {
+  if (choice.kind === "price_basis") return `💰 ${choice.question_en || choice.spoken_question}`;
+  if (choice.kind === "floor_guard") return `⚠️ ${choice.question_en || choice.spoken_question}`;
+  return `🔢 Confirm number: ${choice.spoken_question}`;
+}
+
+// "No, I will change the price": open Edit by Voice straight away (the question stays open until the price is fixed).
+function startFloorPriceEdit() {
+  setPhase("VERIFYING", "✏️ Say the new price (for example: price 1600), or tap Edit by Voice.");
+  if (els.voiceEditBtn) els.voiceEditBtn.click();
+}
+
 function handleVoiceConfirmation(spoken) {
   if (state.confirmChoices && state.confirmChoices.length > 0) {
     const choice = state.confirmChoices[0];
+    if (choice.kind === "floor_guard") {
+      // A number means a new price ("1600 kar do"): treat it as an edit. Otherwise it is a plain yes / no.
+      if (SPOKEN_DIGIT_RE.test(spoken)) {
+        state.editMode = true;
+        processTranscript(spoken);
+        return;
+      }
+      const answer = spokenYesNo(spoken);
+      if (answer === "yes") {
+        resolveForcedChoice(choice.term, 0, "override");
+      } else if (answer === "no") {
+        startFloorPriceEdit();
+      } else {
+        setPhase("VERIFYING", choicePhaseText(choice));
+        speakLocal(choice.spoken_question);
+      }
+      return;
+    }
     if (choice.kind === "price_basis") {
       const option = spokenBasisChoice(spoken);
       if (option) {
@@ -1526,6 +1610,15 @@ async function processTranscript(transcript) {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
 
+    if (data.floor_saved) loadShopProfile(); // keep the My Shop floor list in step with what was just said
+    if (data.needs_clarification && data.floor_saved) {
+      // "650 se kam nahi": a floor was stored, no quote was drafted. Say what was saved, in the artisan's language.
+      state.editMode = false;
+      const stillVerifying = !els.draftCard.classList.contains("hidden") && !els.verifyGate.classList.contains("hidden");
+      setPhase(stillVerifying ? "VERIFYING" : "IDLE", `✅ ${data.floor_saved.english}`);
+      speakLocal(data.floor_saved.spoken);
+      return;
+    }
     if (data.needs_clarification) {
       state.editMode = false;
       const hasDraft = !els.draftCard.classList.contains("hidden");
@@ -1580,15 +1673,16 @@ async function processTranscript(transcript) {
     } else if (state.confirmChoices.length > 0) {
       const first = state.confirmChoices[0];
       const q = first.spoken_question;
-      setPhase("VERIFYING", first.kind === "price_basis" ? `💰 ${first.question_en || q}` : `🔢 Confirm number: ${q}`);
+      const saved = data.floor_saved ? `✅ ${data.floor_saved.english} ` : "";
+      setPhase("VERIFYING", `${saved}${choicePhaseText(first)}`);
       speakLocal(q);
     } else if (data.price_check && data.price_check.status === "unusual") {
       const qSpeech = data.price_check.spoken_question || readback;
       setPhase("VERIFYING", "⚠️ Unusual price vs your past deals. Confirm price before unlocking.");
       speakLocal(qSpeech);
     } else {
-      setPhase("VERIFYING", "Reading back the details in your language for confirmation...");
-      speakLocal(readback);
+      setPhase("VERIFYING", data.floor_saved ? `✅ ${data.floor_saved.english}` : "Reading back the details in your language for confirmation...");
+      speakLocal(data.floor_saved ? `${data.floor_saved.spoken} ${readback}` : readback);
     }
   } catch {
     setPhase("IDLE", "Error reaching backend. Check that server is running.");
@@ -1749,11 +1843,17 @@ function renderConfirmChoiceCard(choices) {
     return;
   }
   const c = list[0];
-  const isBasis = c.kind === "price_basis" && Array.isArray(c.options) && c.options.length === 2;
+  const isFloor = c.kind === "floor_guard" && Array.isArray(c.options) && c.options.length === 2;
+  const isBasis = (c.kind === "price_basis" || isFloor) && Array.isArray(c.options) && c.options.length === 2; // two labelled answers
   els.confirmChoiceCard.classList.remove("hidden");
   els.confirmChoiceCard.classList.toggle("is-basis", isBasis);
+  els.confirmChoiceCard.classList.toggle("is-floor", isFloor);
   const title = document.getElementById("confirmChoiceTitle");
-  if (title) title.textContent = isBasis ? "💰 Per piece, or total? (Tap or Speak)" : "🔢 Confirm Number (Tap or Speak)";
+  if (title) {
+    title.textContent = isFloor
+      ? "⚠️ Below your floor price (Tap or Speak)"
+      : isBasis ? "💰 Per piece, or total? (Tap or Speak)" : "🔢 Confirm Number (Tap or Speak)";
+  }
   if (els.confirmChoiceQuestion) els.confirmChoiceQuestion.textContent = c.spoken_question || "";
   const hint = document.getElementById("confirmChoiceHint");
   if (hint) {
@@ -1792,7 +1892,7 @@ function spokenBasisChoice(spoken) {
 
 async function resolveForcedChoice(term, chosenValue, chosenOption = null) {
   if (!state.currentEntities) return;
-  setPhase("PROCESSING", term === "price_basis" ? "Saving your answer..." : `Updating ${term} to ${chosenValue}...`);
+  setPhase("PROCESSING", term === "price_basis" || term === "floor_guard" ? "Saving your answer..." : `Updating ${term} to ${chosenValue}...`);
   try {
     const res = await fetch("/api/resolve-choice", {
       method: "POST",
@@ -1831,7 +1931,7 @@ async function resolveForcedChoice(term, chosenValue, chosenOption = null) {
     loadDeals();
     if (state.confirmChoices.length > 0) {
       const next = state.confirmChoices[0];
-      setPhase("VERIFYING", `${next.kind === "price_basis" ? "💰" : "🔢"} ${next.question_en || next.spoken_question}`);
+      setPhase("VERIFYING", choicePhaseText(next));
       speakLocal(next.spoken_question);
     } else if (data.price_check && data.price_check.status === "unusual") {
       setPhase("VERIFYING", "⚠️ Unusual price vs your past deals. Confirm price before unlocking.");
@@ -1995,7 +2095,7 @@ function _currentConfirmEngineLabel() {
 async function confirmDraft(spokenConfirmation = "") {
   if (state.confirmChoices && state.confirmChoices.length > 0) {
     const c = state.confirmChoices[0];
-    setPhase("VERIFYING", `${c.kind === "price_basis" ? "💰 Answer first" : "🔢 Confirm number first"}: ${c.question_en || c.spoken_question}`);
+    setPhase("VERIFYING", `${c.kind === "price_basis" ? "💰 Answer first" : c.kind === "floor_guard" ? "⚠️ Answer first" : "🔢 Confirm number first"}: ${c.question_en || c.spoken_question}`);
     speakLocal(c.spoken_question);
     return;
   }
@@ -2014,7 +2114,7 @@ async function confirmDraft(spokenConfirmation = "") {
     return;
   }
   if (state.currentDraftId) {
-    await fetch("/api/confirm", {
+    const confirmRes = await fetch("/api/confirm", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -2027,6 +2127,11 @@ async function confirmDraft(spokenConfirmation = "") {
         engine_used: _currentConfirmEngineLabel(),
       }),
     });
+    if (confirmRes.status === 409) {
+      // The server's own guard: the price is under the artisan's floor and "sell anyway" was never said.
+      setPhase("VERIFYING", "⚠️ This price is below your floor price. Say or tap 'sell anyway', or change the price.");
+      return;
+    }
   }
 
   state.verifiedAt = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -2376,16 +2481,15 @@ els.micBtn.addEventListener("click", () => {
 
 els.confirmBtn.addEventListener("click", () => confirmDraft("Tap Confirm"));
 if (els.priceAckBtn) els.priceAckBtn.addEventListener("click", acknowledgeUnusualPrice);
-if (els.choiceOptABtn) {
-  els.choiceOptABtn.addEventListener("click", () => {
-    resolveForcedChoice(els.choiceOptABtn.dataset.term, els.choiceOptABtn.dataset.val, els.choiceOptABtn.dataset.option);
-  });
+function onChoiceButton(btn) {
+  if (btn.dataset.term === "floor_guard" && btn.dataset.option === "edit") {
+    startFloorPriceEdit();
+    return;
+  }
+  resolveForcedChoice(btn.dataset.term, btn.dataset.val, btn.dataset.option);
 }
-if (els.choiceOptBBtn) {
-  els.choiceOptBBtn.addEventListener("click", () => {
-    resolveForcedChoice(els.choiceOptBBtn.dataset.term, els.choiceOptBBtn.dataset.val, els.choiceOptBBtn.dataset.option);
-  });
-}
+if (els.choiceOptABtn) els.choiceOptABtn.addEventListener("click", () => onChoiceButton(els.choiceOptABtn));
+if (els.choiceOptBBtn) els.choiceOptBBtn.addEventListener("click", () => onChoiceButton(els.choiceOptBBtn));
 if (els.choiceSpeakBtn) {
   els.choiceSpeakBtn.addEventListener("click", () => startListening(true));
 }
@@ -2395,8 +2499,9 @@ if (els.carefulModeToggle) {
     state.carefulMode = Boolean(els.carefulModeToggle.checked);
     try { localStorage.setItem("vyaparCarefulMode", String(state.carefulMode)); } catch {}
     if (!state.carefulMode) {
-      state.confirmChoices = [];
-      renderConfirmChoiceCard([]);
+      // Careful mode only governs the confusable-number twins; "per piece or total?" and the floor guard stay.
+      state.confirmChoices = (state.confirmChoices || []).filter((c) => c.kind === "price_basis" || c.kind === "floor_guard");
+      renderConfirmChoiceCard(state.confirmChoices);
       updateSendGateState();
     }
   });
@@ -2454,11 +2559,22 @@ if (els.clearThreadBtn) {
 
 els.noiseTestBtn.addEventListener("click", triggerNoiseWarning);
 
-document.querySelectorAll(".chip[data-sample]").forEach((btn) => {
+document.querySelectorAll(".chip[data-sample]:not([data-floor-cmd])").forEach((btn) => {
   btn.addEventListener("click", () => {
     state.editMode = false;
     setBuyerContext(null);
     processTranscript(btn.dataset.sample);
+  });
+});
+
+// Floor guard demo (no mic): say the floor first ("... se kam nahi"), then a quote under it.
+document.querySelectorAll(".chip[data-floor-cmd]").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    state.editMode = false;
+    setBuyerContext(null);
+    await processTranscript(btn.dataset.floorCmd);
+    await new Promise((resolve) => setTimeout(resolve, 1600));
+    await processTranscript(btn.dataset.sample);
   });
 });
 

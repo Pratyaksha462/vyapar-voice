@@ -337,6 +337,10 @@ const els = {
   shopGstinInput: document.getElementById("shopGstinInput"),
   shopGstSelect: document.getElementById("shopGstSelect"),
   shopPriceFloorInput: document.getElementById("shopPriceFloorInput"),
+  tipCard: document.getElementById("tipCard"),
+  tipText: document.getElementById("tipText"),
+  tipLink: document.getElementById("tipLink"),
+  tipDismiss: document.getElementById("tipDismiss"),
   floorList: document.getElementById("floorList"),
   profileSaveStatus: document.getElementById("profileSaveStatus"),
   quoteModal: document.getElementById("quoteModal"),
@@ -460,6 +464,9 @@ async function loadShopProfile() {
     if (els.shopGstSelect) els.shopGstSelect.value = String(Math.round(Number(data.gst_percent || 0)));
     if (els.shopPriceFloorInput) els.shopPriceFloorInput.value = Number(data.price_floor || 0) > 0 ? String(data.price_floor) : "";
     renderFloorList(data.price_floors || []);
+    document.querySelectorAll("#myIds input[data-id-key]").forEach((box) => {
+      box.checked = Boolean((data.declared_ids || {})[box.dataset.idKey]);
+    });
   } catch {}
 }
 
@@ -510,6 +517,7 @@ if (els.shopProfileForm) {
       gstin: (els.shopGstinInput.value || "").trim().toUpperCase(),
       gst_percent: Number(els.shopGstSelect.value || 0),
       price_floor: Math.max(0, Number(els.shopPriceFloorInput ? els.shopPriceFloorInput.value : 0) || 0),
+      declared_ids: Object.fromEntries([...document.querySelectorAll("#myIds input[data-id-key]")].map((b) => [b.dataset.idKey, b.checked])),
     };
     try {
       const res = await fetch("/api/profile", {
@@ -2160,6 +2168,7 @@ async function confirmDraft(spokenConfirmation = "") {
   setPhase("CONFIRMED", "Verified! Message is ready to copy, WhatsApp, or export as PDF Quote Sheet.");
   speakLocal(LANGS[state.lang].thanks);
   await submitThreadQuote(); // sourcing: the confirmed quote goes back to the buyer (no-op outside ?thread=ID)
+  showTip();
   loadHistory();
   loadDeals();
 }
@@ -2175,6 +2184,7 @@ function openQuoteSheet() {
   if (p.shop_name) shopParts.push(p.shop_name);
   if (p.city) shopParts.push(p.city);
   if (p.owner_name) shopParts.push(`Prop. ${p.owner_name}`);
+  if (Array.isArray(p.declared_labels) && p.declared_labels.length) shopParts.push(`IDs: ${p.declared_labels.join(", ")}`);
   els.qsShopLine.textContent = shopParts.length ? shopParts.join(" • ") : "Vyapar-Voice Verified Artisan Quotation";
   els.qsNumber.textContent = `Quote #VV-${state.currentDraftId || "DRAFT"}`;
   els.qsDate.textContent = new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
@@ -3032,6 +3042,34 @@ window.addEventListener("message", (event) => {
     startNewDealSession();
   }
 });
+
+// Optional, neutral tip after a confirmed quote (digital payments). Dismissible, remembered, never blocks anything.
+// The words come from data/schemes.json (hi / mr / hr / gu / en); languages without a version get English.
+let tipData = null;
+async function showTip() {
+  if (!els.tipCard) return;
+  try { if (localStorage.getItem("vyaparTipDismissed:digital_payments") === "1") return; } catch {}
+  try {
+    if (!tipData) {
+      const res = await fetch("/api/schemes");
+      if (!res.ok) return;
+      tipData = (await res.json()).tips || [];
+    }
+    const tip = tipData.find((t) => t.id === "digital_payments");
+    if (!tip) return;
+    const code = tip.text[state.lang] ? state.lang : "en";
+    els.tipText.textContent = tip.text[code];
+    els.tipLink.textContent = tip.link_label[code] || tip.link_label.en;
+    els.tipDismiss.textContent = tip.dismiss[code] || tip.dismiss.en;
+    els.tipCard.classList.remove("hidden");
+  } catch {}
+}
+if (els.tipDismiss) {
+  els.tipDismiss.addEventListener("click", () => {
+    els.tipCard.classList.add("hidden");
+    try { localStorage.setItem("vyaparTipDismissed:digital_payments", "1"); } catch {}
+  });
+}
 
 // --- thread mode (K3) ---
 // The desk opened as /?thread=ID (with &embedded=1 inside the buyer's /sourcing page). The buyer's brief is read

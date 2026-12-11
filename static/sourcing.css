@@ -100,3 +100,21 @@ details summary { cursor: pointer; font-weight: 700; margin-top: 12px; }
 .order-link { color: #93c5fd; font-weight: 700; }
 .reset-row { display: flex; justify-content: flex-end; margin-top: 8px; }
 .btn-ghost { background: transparent; border: 1px solid #64748b; color: #e2e8f0; min-width: 0; flex: 0 0 auto; padding: 8px 14px; min-height: 44px; font-size: 0.9rem; }
+
+/* Schemes page and the dismissible tip card */
+.scheme-list { display: grid; gap: 14px; }
+.scheme-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; display: grid; gap: 8px; }
+.scheme-title { margin: 0; font-size: 1.15rem; overflow-wrap: anywhere; }
+.scheme-summary { margin: 0; overflow-wrap: anywhere; }
+.scheme-caution { margin: 0; font-size: 0.88rem; color: #fde68a; overflow-wrap: anywhere; }
+.scheme-links { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.scheme-links .btn { flex: 0 1 auto; min-height: 44px; font-size: 0.92rem; }
+.scheme-checked { font-size: 0.82rem; color: var(--muted); }
+.tip-card { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; background: #172554; border: 1px solid #3b82f6; font-size: 0.9rem; }
+.tip-card .tip-text { flex: 1 1 240px; overflow-wrap: anywhere; }
+.tip-card a { color: #93c5fd; font-weight: 700; }
+.tip-card button { min-height: 40px; padding: 6px 12px; border-radius: 10px; border: 1px solid #64748b; background: transparent; color: #e2e8f0; cursor: pointer; }
+.my-ids { border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; margin: 8px 0 12px; }
+.my-ids legend { font-weight: 700; padding: 0 6px; }
+.my-ids label { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.my-ids input[type="checkbox"] { width: 22px; height: 22px; accent-color: #3b82f6; }

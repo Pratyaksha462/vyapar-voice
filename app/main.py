@@ -72,7 +72,7 @@ from app.receipt import (
     verify_order_fingerprint,
 )
 from app.reply import REPLY_PACKS, compose_reply, resolve_reply_lang
-from app.refdata import load_sample_artisans
+from app.refdata import load_sample_artisans, load_schemes
 from app.threads import (
     MAX_THREADS_PER_SEND,
     SIMULATED_ENGINE,
@@ -162,6 +162,18 @@ def init_db() -> None:
                 gstin TEXT NOT NULL DEFAULT '',
                 gst_percent REAL NOT NULL DEFAULT 0,
                 updated_at TEXT NOT NULL
+            )
+            """
+        )
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS declared_ids (
+                device_id TEXT NOT NULL,
+                id_key TEXT NOT NULL,
+                declared INTEGER NOT NULL DEFAULT 0,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (device_id, id_key)
             )
             """
         )
@@ -359,6 +371,8 @@ class ShopProfileRequest(BaseModel):
     gst_percent: float = Field(default=0.0, ge=0.0, le=28.0)
     # Default floor (INR, per piece, all products). None = leave as is; 0 = remove it.
     price_floor: Optional[float] = Field(default=None, ge=0.0, le=10_000_000.0)
+    # "My IDs": SELF-DECLARED tick boxes (artisan_card, pm_vishwakarma, gi_craft, udyam). Never checked, never "verified".
+    declared_ids: Optional[Dict[str, bool]] = None
 
 
 class FloorRequest(BaseModel):
@@ -770,10 +784,34 @@ def get_status() -> Dict[str, Any]:
     }
 
 
+def _get_declared_ids(device_id: str) -> Dict[str, bool]:
+    """The artisan's own tick boxes, always all four keys. They are claims, not facts we have checked."""
+    ids = {key: False for key in ID_LABELS}
+    if not device_id:
+        return ids
+    with sqlite3.connect(DB_PATH) as conn:
+        for key, declared in conn.execute("SELECT id_key, declared FROM declared_ids WHERE device_id = ?", (device_id,)).fetchall():
+            if key in ids:
+                ids[key] = bool(declared)
+    return ids
+
+
+def _declared_labels(ids: Dict[str, bool]) -> List[str]:
+    return [f"{ID_LABELS[k]} (self-declared)" for k, v in ids.items() if v and k in ID_LABELS]
+
+
 def _profile_response(device_id: str) -> Dict[str, Any]:
     floors = _get_floors(device_id)
     default = next((f for f in floors if f["product"] == FLOOR_ALL_PRODUCTS and f["currency"] == "INR"), None)
-    return {**_get_shop_profile(device_id), "price_floor": float(default["amount"]) if default else 0.0, "price_floors": floors}
+    ids = _get_declared_ids(device_id)
+    return {
+        **_get_shop_profile(device_id),
+        "price_floor": float(default["amount"]) if default else 0.0,
+        "price_floors": floors,
+        "declared_ids": ids,
+        "declared_labels": _declared_labels(ids),
+        "declared_ids_note": "self-declared by the artisan; not verified",
+    }
 
 
 @app.get("/api/profile")
@@ -823,6 +861,20 @@ def update_profile(
             ),
         )
         conn.commit()
+    if req.declared_ids is not None:
+        unknown = [k for k in req.declared_ids if k not in ID_LABELS]
+        if unknown:
+            raise HTTPException(status_code=400, detail=f"Unknown id: {', '.join(unknown)}")
+        with sqlite3.connect(DB_PATH) as conn:
+            for key, value in req.declared_ids.items():
+                conn.execute(
+                    """
+                    INSERT INTO declared_ids (device_id, id_key, declared, updated_at) VALUES (?, ?, ?, ?)
+                    ON CONFLICT(device_id, id_key) DO UPDATE SET declared = excluded.declared, updated_at = excluded.updated_at
+                    """,
+                    (device_id, key, 1 if value else 0, now),
+                )
+            conn.commit()
     if req.price_floor is not None:
         if req.price_floor > 0:
             _set_floor(device_id, FLOOR_ALL_PRODUCTS, "INR", req.price_floor, "profile")
@@ -1810,7 +1862,7 @@ def get_order_confirmation_page(order_id: str, request: Request) -> HTMLResponse
             SELECT order_id, product, quantity, unit_price, currency, formatted_total,
                    lead_time, payment_details, created_at, confirmation_transcript,
                    confirmed_at_utc, confirmed_at_ist, engine_used, device_id_hash,
-                   terms_fingerprint, receipt_ref, delivery_by
+                   terms_fingerprint, receipt_ref, delivery_by, device_id
             FROM orders
             WHERE order_id = ?
             """,
@@ -1833,6 +1885,13 @@ def get_order_confirmation_page(order_id: str, request: Request) -> HTMLResponse
     receipt_ref = str(row_dict["receipt_ref"] or row_dict["order_id"][:8])
     verify_res = verify_order_fingerprint(row_dict)
     receipt_blocks = render_receipt_stamp_and_box(row_dict, verify_res)
+    declared = [] if str(row_dict.get("engine_used") or "").upper().startswith("SIMULATED") else _declared_labels(
+        _get_declared_ids(str(row_dict.get("device_id") or ""))
+    )
+    ids_line = (
+        "<p><strong>Artisan IDs (self-declared, not verified by anyone):</strong> " + html.escape(", ".join(declared)) + "</p>"
+        if declared else ""
+    )
     sub_line = (
         "SIMULATED demo record: a sample artisan's scripted reply, not a real trade"
         if str(row_dict.get("engine_used") or "").upper().startswith("SIMULATED")
@@ -1983,6 +2042,8 @@ def get_order_confirmation_page(order_id: str, request: Request) -> HTMLResponse
     </table>
 
     {('<p><strong>Delivery By:</strong> ' + esc(row_dict['delivery_by']) + '</p>') if row_dict.get('delivery_by') else ''}
+
+    {ids_line}
 
     {receipt_blocks['box_html']}
 
@@ -2186,16 +2247,27 @@ def _save_thread(thread_id: int, *, status: Optional[str] = None, quote: Any = "
         conn.commit()
 
 
+def _brief_owner(brief_id: int) -> str:
+    with sqlite3.connect(DB_PATH) as conn:
+        row = conn.execute("SELECT device_id FROM briefs WHERE id = ?", (brief_id,)).fetchone()
+    return row[0] if row else ""
+
+
 def _thread_dto(th: Dict[str, Any]) -> Dict[str, Any]:
     quote = th["quote"]
     brief_rec = th["brief"]
+    artisan_view = _thread_artisan_view(th["artisan_id"])
+    if th["mode"] == "live":
+        # a human answers this thread: show THEIR own tick boxes (self-declared), not the sample artisan's flags
+        owner = _brief_owner(th["brief_id"])
+        artisan_view = {**artisan_view, "declared_ids": _declared_labels(_get_declared_ids(owner)), "ids_source": "the live artisan's own My IDs"}
     normalised = None
     if quote:
         normalised = normalise_quote(quote.get("entities") or {}, brief_rec["brief"], brief_rec["entities"], today_ist())
     return {
         "id": th["id"],
         "brief_id": th["brief_id"],
-        "artisan": _thread_artisan_view(th["artisan_id"]),
+        "artisan": artisan_view,
         "status": th["status"],
         "mode": th["mode"],
         "label": mode_label(th["mode"]),
@@ -2553,6 +2625,19 @@ def reset_sourcing(
         briefs = conn.execute("DELETE FROM briefs WHERE device_id = ?", (device_id,)).rowcount
         conn.commit()
     return {"cleared": True, "briefs": briefs, "threads": threads}
+
+
+@app.get("/api/schemes")
+def get_schemes(request: Request) -> Dict[str, Any]:
+    """The static, sourced, NON-authoritative scheme passport (data/schemes.json). The same for everyone:
+    there is no eligibility logic and nothing here looks at who is asking."""
+    _enforce_rate_limit(request, "general")
+    return load_schemes()
+
+
+@app.get("/schemes", include_in_schema=False)
+def serve_schemes() -> FileResponse:
+    return FileResponse(STATIC_DIR / "schemes.html", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/sourcing", include_in_schema=False)

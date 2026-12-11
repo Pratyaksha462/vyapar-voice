@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="description" content="Short summaries of government schemes for artisans, with links to the official pages. Not an official service." />
+  <title>Vyapar-Voice — Schemes (for information)</title>
+  <link rel="manifest" href="/static/manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png" />
+  <link rel="stylesheet" href="/static/styles.css?v=22" />
+  <link rel="stylesheet" href="/static/sourcing.css?v=22" />
+</head>
+<body>
+  <main class="container sourcing-shell">
+    <header class="header">
+      <div>
+        <h1 id="schTitle">सरकारी योजनाएँ (जानकारी के लिए)</h1>
+        <p class="subtitle" id="schSubtitle">छोटे सारांश और सरकारी पेजों के लिंक</p>
+      </div>
+      <div class="header-badges">
+        <a class="badge" id="schBack" href="/">← कारीगर डेस्क</a>
+        <label class="sr-only" for="schLang">Language</label>
+        <select id="schLang" class="src-select" aria-label="Language">
+          <option value="hi">हिंदी</option>
+          <option value="mr">मराठी</option>
+          <option value="hr">हरियाणवी</option>
+          <option value="gu">ગુજરાતી</option>
+          <option value="en">English</option>
+        </select>
+      </div>
+    </header>
+
+    <div class="sample-banner" role="note">
+      <span class="sample-tag" id="schNotOfficialTag">NOT OFFICIAL</span>
+      <span id="schNotOfficial"></span>
+    </div>
+
+    <div id="schemeList" class="scheme-list" aria-live="polite"></div>
+    <p class="edit-hint" id="schError" role="status"></p>
+  </main>
+  <script src="/static/schemes.js?v=22"></script>
+</body>
+</html>

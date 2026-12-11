@@ -16,7 +16,7 @@
   <meta name="apple-mobile-web-app-title" content="VyaparVoice" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 
-  <link rel="stylesheet" href="/static/styles.css?v=21" />
+  <link rel="stylesheet" href="/static/styles.css?v=22" />
 </head>
 <body>
   <main class="container app-shell">
@@ -27,6 +27,7 @@
       </div>
       <div class="header-badges">
         <a class="badge" href="/sourcing" id="sourcingLink">🔎 Sourcing</a>
+        <a class="badge" href="/schemes" id="schemesLink">🏛 Schemes</a>
         <button id="installAppBtn" type="button" class="badge badge-install hidden">📲 Install App</button>
         <span id="pipelineBadge" class="badge badge-pipeline">Deals: 0 • ₹0</span>
         <span id="engineBadge" class="badge">Checking engine...</span>
@@ -416,6 +417,12 @@
           <button id="quoteSheetBtn" type="button" class="btn btn-quote">📄 Quote Sheet / PDF</button>
           <button id="newOrderBtn" class="btn btn-secondary">🔄 New Quote</button>
         </div>
+        <!-- Optional, neutral, dismissible tip after a confirmed quote. Never blocks anything. -->
+        <div id="tipCard" class="tip-card hidden" role="note">
+          <span id="tipText" class="tip-text"></span>
+          <a id="tipLink" href="/schemes"></a>
+          <button id="tipDismiss" type="button"></button>
+        </div>
       </section>
 
       <!-- Manual Fallback Input -->
@@ -492,6 +499,17 @@
               </select>
             </label>
           </div>
+          <fieldset class="my-ids" id="myIds">
+            <legend>My IDs (self-declared)</legend>
+            <label><input type="checkbox" id="declArtisanCard" data-id-key="artisan_card" /> DC Handicrafts Artisan Card</label>
+            <label><input type="checkbox" id="declPmv" data-id-key="pm_vishwakarma" /> PM Vishwakarma</label>
+            <label><input type="checkbox" id="declGi" data-id-key="gi_craft" /> GI-tagged craft</label>
+            <label><input type="checkbox" id="declUdyam" data-id-key="udyam" /> Udyam registration</label>
+            <p class="edit-hint">
+              You tick these yourself. Vyapar-Voice does not check them with anyone. Buyers see them labelled
+              <strong>self-declared</strong>, never "verified". <a href="/schemes">Government schemes (for information)</a>
+            </p>
+          </fieldset>
           <label class="field-label">
             Never go below (₹ per piece, all products)
             <input id="shopPriceFloorInput" type="number" inputmode="decimal" min="0" max="10000000" step="1" placeholder="e.g. 650 (leave empty for none)" />
@@ -546,8 +564,8 @@
     </div>
   </div>
 
-  <script src="/static/flow_asr.js?v=21"></script>
-  <script src="/static/call_flow.js?v=21"></script>
-  <script src="/static/app.js?v=21"></script>
+  <script src="/static/flow_asr.js?v=22"></script>
+  <script src="/static/call_flow.js?v=22"></script>
+  <script src="/static/app.js?v=22"></script>
 </body>
 </html>

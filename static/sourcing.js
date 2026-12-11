@@ -677,6 +677,23 @@ function stopPolling() {
   state.poller = null;
 }
 
+// Optional, neutral, dismissible tip after an accepted quote (text from data/schemes.json).
+let tipData = null;
+async function showTip() {
+  try { if (localStorage.getItem("vyaparTipDismissed:digital_payments") === "1") return; } catch {}
+  try {
+    if (!tipData) tipData = (await api("/api/schemes")).tips || [];
+    const tip = tipData.find((x) => x.id === "digital_payments");
+    const card = $("tipCard");
+    if (!tip || !card) return;
+    const code = tip.text[state.ui] ? state.ui : "en";
+    $("tipText").textContent = tip.text[code];
+    $("tipLink").textContent = tip.link_label[code] || tip.link_label.en;
+    $("tipDismiss").textContent = tip.dismiss[code] || tip.dismiss.en;
+    card.classList.remove("hidden");
+  } catch {}
+}
+
 function applyThreadLanguage() {
   const set = (id, key) => { const node = $(id); if (node) node.textContent = tr(key); };
   set("sendTitle", "send"); set("sendBtn", "send"); set("commTitle", "commTitle");
@@ -732,6 +749,9 @@ function threadCard(t) {
       el("span", { class: "sample-tag", text: "SAMPLE" }), " ",
       el("span", { class: `sample-tag ${isSim ? "sim-tag" : "live-tag"}`, text: isSim ? tr("simulated") : tr("live") })),
     el("span", { class: "thread-status", text: tr(`status_${t.status}`) })));
+  if ((t.artisan.declared_ids || []).length) {
+    card.appendChild(el("div", null, t.artisan.declared_ids.map((label) => el("span", { class: "id-badge", text: label }))));
+  }
   if ((t.tags || []).length) {
     card.appendChild(el("div", null, t.tags.map((tag) => el("span", { class: "badge-tag", text: tr(tag) }))));
   }
@@ -794,6 +814,7 @@ function renderThreads() {
 async function decide(threadId, action) {
   try {
     await api(`/api/threads/${threadId}/${action}`, { method: "POST" });
+    if (action === "accept") showTip();
   } catch (err) {
     $("sendStatus").textContent = (err && err.message) || tr("error");
   }
@@ -897,6 +918,10 @@ async function resumeBrief() {
 function initThreads() {
   $("sendBtn").addEventListener("click", sendBrief);
   $("resetBtn").addEventListener("click", resetDemo);
+  $("tipDismiss").addEventListener("click", () => {
+    $("tipCard").classList.add("hidden");
+    try { localStorage.setItem("vyaparTipDismissed:digital_payments", "1"); } catch {}
+  });
   applyThreadLanguage();
   resumeBrief();
 }

@@ -24,6 +24,7 @@ const I18N = {
     perPiece: "per piece", total: "in total", basisOpen: "per piece or total? (answer below)",
     missing: "Not in your brief: ", choiceTitle: "💰 Per piece, or total?",
     whyFirst: "Why this artisan is first:",
+    shareBtn: "Share link for another device", shareTitle: "Share with the live artisan", shareHint: "Anyone with this link can read this one request and send one quote for it, on any phone. It cannot open anything else. Share it only with the artisan.", shareExpires: "Valid until", shareCopy: "Copy link", shareCopied: "Copied.", shareError: "Could not make a share link. Please try again.", shareClose: "Close",
     matchTitle: "Best matches", matchNote: "Ranked by how well each sample artisan fits your brief. Every score is explained; nothing is assumed.",
     thArtisan: "Artisan", thFit: "Fit", thLead: "Usual lead", thWhy: "Why", days: "days", notFit: "Not a fit",
     noMic: "Voice typing is not available in this browser. Type here, or dictate with the Wispr Flow app.",
@@ -60,6 +61,7 @@ const I18N = {
     perPiece: "प्रति पीस", total: "कुल", basisOpen: "प्रति पीस या कुल? (नीचे जवाब दें)",
     missing: "आपके ब्रीफ में नहीं है: ", choiceTitle: "💰 प्रति पीस या कुल?",
     whyFirst: "यह कारीगर पहले क्यों:",
+    shareBtn: "दूसरे डिवाइस के लिए लिंक", shareTitle: "लाइव कारीगर के साथ साझा करें", shareHint: "इस लिंक वाला कोई भी, किसी भी फ़ोन पर, सिर्फ़ यह एक अनुरोध पढ़ सकता है और इसके लिए एक भाव भेज सकता है। इससे और कुछ नहीं खुलता। इसे सिर्फ़ कारीगर को भेजें।", shareExpires: "इस समय तक चालू", shareCopy: "लिंक कॉपी करें", shareCopied: "कॉपी हो गया।", shareError: "लिंक नहीं बन सका। कृपया दोबारा कोशिश करें।", shareClose: "बंद करें",
     matchTitle: "सबसे अच्छे मेल", matchNote: "हर नमूना कारीगर आपके ब्रीफ से कितना मेल खाता है, उसी हिसाब से क्रम। हर अंक की वजह दी गई है; कुछ भी अंदाज़े से नहीं।",
     thArtisan: "कारीगर", thFit: "मेल", thLead: "आम तैयारी समय", thWhy: "वजह", days: "दिन", notFit: "मेल नहीं खाते",
     noMic: "इस ब्राउज़र में आवाज़ से टाइपिंग नहीं है। यहाँ टाइप करें, या Wispr Flow ऐप से बोलें।",
@@ -106,6 +108,7 @@ const I18N = {
     perPiece: "प्रति नग", total: "एकूण", basisOpen: "प्रति नग की एकूण? (खाली उत्तर द्या)",
     missing: "तुमच्या ब्रीफमध्ये नाही: ", choiceTitle: "💰 प्रति नग की एकूण?",
     whyFirst: "हे कारागीर पहिले का:",
+    shareBtn: "दुसऱ्या डिव्हाइससाठी दुवा", shareTitle: "लाइव्ह कारागिराबरोबर शेअर करा", shareHint: "या दुव्यावरून कोणीही, कोणत्याही फोनवर, फक्त ही एक विनंती वाचू शकतो आणि त्यासाठी एक भाव पाठवू शकतो. यातून दुसरे काहीही उघडत नाही. हा फक्त कारागिराला पाठवा.", shareExpires: "इथपर्यंत चालू", shareCopy: "दुवा कॉपी करा", shareCopied: "कॉपी झाले.", shareError: "दुवा तयार करता आला नाही. कृपया पुन्हा प्रयत्न करा.", shareClose: "बंद करा",
     matchTitle: "सर्वोत्तम जुळणारे", matchNote: "प्रत्येक नमुना कारागीर तुमच्या ब्रीफशी किती जुळतो त्यानुसार क्रम. प्रत्येक गुणाचे कारण दिले आहे; काहीही अंदाजाने नाही.",
     thArtisan: "कारागीर", thFit: "जुळणी", thLead: "नेहमीचा कालावधी", thWhy: "कारण", days: "दिवस", notFit: "जुळत नाहीत",
     noMic: "या ब्राउझरमध्ये आवाजाने टाइपिंग नाही. इथे टाइप करा, किंवा Wispr Flow ॲपने बोला.",
@@ -152,6 +155,7 @@ const I18N = {
     perPiece: "एक पीस का", total: "कुल", basisOpen: "एक पीस का कै कुल? (नीचे जवाब दे)",
     missing: "तेरे ब्रीफ मैं कोनी: ", choiceTitle: "💰 एक पीस का कै कुल?",
     whyFirst: "यो कारीगर पहले क्यूँ:",
+    shareBtn: "दूसरे डिवाइस खातर लिंक", shareTitle: "लाइव कारीगर कै साथ साझा कर", shareHint: "इस लिंक आळा कोय भी, किसै भी फोन पै, बस यो एक अनुरोध पढ़ सकै सै अर इसकी खातर एक भाव भेज सकै सै। इसतै और किमे कोनी खुलै। इसनै बस कारीगर नै भेज।", shareExpires: "इस टेम ताईं चालू", shareCopy: "लिंक कॉपी कर", shareCopied: "कॉपी होग्या।", shareError: "लिंक कोनी बण सक्या। फेर कोशिश कर।", shareClose: "बंद कर",
     matchTitle: "सबतै बढ़िया मेल", matchNote: "हर नमूना कारीगर तेरे ब्रीफ तै कितना मेल खावै सै, उसे हिसाब तै क्रम। हर अंक की वजह लिखी सै; किमे भी अंदाज़े तै कोनी।",
     thArtisan: "कारीगर", thFit: "मेल", thLead: "आम टेम", thWhy: "वजह", days: "दिन", notFit: "मेल कोनी खाते",
     noMic: "इस ब्राउज़र मैं बोलकै टाइपिंग कोनी। यहाँ टाइप कर, या Wispr Flow ऐप तै बोल।",
@@ -198,6 +202,7 @@ const I18N = {
     perPiece: "પ્રતિ નંગ", total: "કુલ", basisOpen: "પ્રતિ નંગ કે કુલ? (નીચે જવાબ આપો)",
     missing: "તમારા બ્રીફમાં નથી: ", choiceTitle: "💰 પ્રતિ નંગ કે કુલ?",
     whyFirst: "આ કારીગર પહેલા કેમ:",
+    shareBtn: "બીજા ડિવાઇસ માટે લિંક", shareTitle: "લાઇવ કારીગર સાથે શેર કરો", shareHint: "આ લિંક ધરાવનાર કોઈ પણ, કોઈ પણ ફોન પર, ફક્ત આ એક વિનંતી વાંચી શકે છે અને તેના માટે એક ભાવ મોકલી શકે છે. તેનાથી બીજું કંઈ ખૂલતું નથી. તેને ફક્ત કારીગરને મોકલો.", shareExpires: "આ સમય સુધી ચાલુ", shareCopy: "લિંક કૉપિ કરો", shareCopied: "કૉપિ થયું.", shareError: "લિંક બની શકી નથી. ફરી પ્રયત્ન કરો.", shareClose: "બંધ કરો",
     matchTitle: "શ્રેષ્ઠ મેળ", matchNote: "દરેક નમૂના કારીગર તમારા બ્રીફ સાથે કેટલો મળે છે તે પ્રમાણે ક્રમ. દરેક ગુણનું કારણ આપ્યું છે; કંઈ પણ અંદાજે નથી.",
     thArtisan: "કારીગર", thFit: "મેળ", thLead: "સામાન્ય સમય", thWhy: "કારણ", days: "દિવસ", notFit: "મેળ ખાતા નથી",
     noMic: "આ બ્રાઉઝરમાં અવાજથી ટાઇપિંગ નથી. અહીં ટાઇપ કરો, અથવા Wispr Flow એપથી બોલો.",
@@ -711,6 +716,9 @@ function applyThreadLanguage() {
   set("sendTitle", "send"); set("sendBtn", "send"); set("commTitle", "commTitle");
   set("liveLabel", "liveLabel"); set("resetBtn", "reset"); set("pickHint", "pickHint");
   set("livePanelTitle", "liveFor");
+  set("shareHint", "shareHint"); set("shareCopy", "shareCopy");
+  const close = $("shareClose");
+  if (close) close.setAttribute("aria-label", tr("shareClose"));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -801,6 +809,7 @@ function threadCard(t) {
     actions.appendChild(button(tr("ask"), "btn btn-secondary", () => askQuestion(t)));
     actions.appendChild(button(tr("decline"), "btn btn-danger", () => decide(t.id, "decline")));
     if (t.mode === "live") actions.appendChild(button(tr("openLive"), "btn btn-secondary", () => openLivePanel(t)));
+    if (t.mode === "live") actions.appendChild(button(tr("shareBtn"), "btn btn-secondary", () => shareThread(t)));
     if (isSim && (t.status === "sent" || t.status === "replied")) {
       actions.appendChild(button(tr("simulateBtn"), "btn btn-secondary", () => simulateThread(t.id)));
     }
@@ -864,6 +873,43 @@ function openLivePanel(t) {
   $("livePanel").classList.remove("hidden");
 }
 
+// ---------------------------------------------------------------------------------------------
+// Share link for the live artisan on ANOTHER device: a signed link for this one thread, shown as text and a QR code
+// ---------------------------------------------------------------------------------------------
+async function shareThread(t) {
+  try {
+    const data = await api(`/api/threads/${t.id}/share`, { method: "POST" });
+    $("shareTitle").textContent = `${tr("shareTitle")}: ${t.artisan.name}`;
+    $("shareHint").textContent = tr("shareHint");
+    $("shareUrl").value = data.url;
+    const holder = $("shareQr");
+    clear(holder);
+    try {
+      holder.appendChild(QR.svgElement(document, QR.encode(data.url), { pixels: 220, label: tr("shareTitle") }));
+    } catch {
+      holder.textContent = data.url; // too long for a code: the link above still works
+    }
+    const until = new Date(data.expires_at);
+    $("shareExpiry").textContent = `${tr("shareExpires")} ${until.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+    $("shareCopy").textContent = tr("shareCopy");
+    $("sharePanel").classList.remove("hidden");
+  } catch {
+    $("sendStatus").textContent = tr("shareError");
+  }
+}
+
+async function copyShareLink() {
+  const box = $("shareUrl");
+  try {
+    await navigator.clipboard.writeText(box.value);
+  } catch {
+    box.focus();
+    box.select();
+    try { document.execCommand("copy"); } catch { /* the field is selected: the person can copy it by hand */ }
+  }
+  $("shareExpiry").textContent = tr("shareCopied");
+}
+
 // Only our own origin AND our own live-artisan frame may tell us a quote arrived (anything else is ignored).
 window.addEventListener("message", (event) => {
   if (event.origin !== window.location.origin) return;
@@ -886,7 +932,7 @@ function resetThreadsUi() {
   state.simulating = new Set();
   const host = $("liveFrameHost");
   if (host) clear(host);
-  ["sendCard", "threadsCard", "livePanel"].forEach((id) => $(id) && $(id).classList.add("hidden"));
+  ["sendCard", "threadsCard", "livePanel", "sharePanel"].forEach((id) => $(id) && $(id).classList.add("hidden"));
   const grid = $("threadGrid");
   if (grid) clear(grid);
   const status = $("sendStatus");
@@ -930,6 +976,8 @@ async function resumeBrief() {
 function initThreads() {
   $("sendBtn").addEventListener("click", sendBrief);
   $("resetBtn").addEventListener("click", resetDemo);
+  $("shareCopy").addEventListener("click", copyShareLink);
+  $("shareClose").addEventListener("click", () => $("sharePanel").classList.add("hidden"));
   $("tipDismiss").addEventListener("click", () => {
     $("tipCard").classList.add("hidden");
     try { localStorage.setItem("vyaparTipDismissed:digital_payments", "1"); } catch {}

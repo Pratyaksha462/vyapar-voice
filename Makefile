@@ -15,6 +15,7 @@ test-py:
 test-node:
 	node tests/test_flow_asr.js
 	node tests/test_call_flow.js
+	node tests/test_qr.js
 
 # Dataset gate: exits 1 if the wrong-total or silent-guess rate on dataset/negotiation_gold.jsonl
 # rises above 2%. (PYTHON=/path/to/venv/bin/python make eval  if system python lacks the deps)

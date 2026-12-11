@@ -3079,6 +3079,29 @@ const threadParams = new URLSearchParams(window.location.search);
 const THREAD_ID = /^\d+$/.test(threadParams.get("thread") || "") ? Number(threadParams.get("thread")) : null;
 if (threadParams.get("embedded") === "1") document.body.classList.add("embedded");
 
+// A SHARE LINK (/?thread=ID&share=TOKEN) opened on any device. The token only lets this device read this one request
+// and send one quote. It is kept for this tab (sessionStorage) and taken out of the address bar straight away, so it
+// is not left in history, screenshots or a shared screen. Without it, everything below is the same-browser path.
+const SHARE_TOKEN = (() => {
+  if (!THREAD_ID) return null;
+  const key = `vyaparShare:${THREAD_ID}`;
+  const fromUrl = threadParams.get("share");
+  if (fromUrl) {
+    try { sessionStorage.setItem(key, fromUrl); } catch {}
+    try { window.history.replaceState(null, "", `${window.location.pathname}?thread=${THREAD_ID}&shared=1`); } catch {}
+    return fromUrl;
+  }
+  if (threadParams.get("shared") === "1") {
+    try { return sessionStorage.getItem(key) || null; } catch { return null; }
+  }
+  return null;
+})();
+function threadHeaders(extra) {
+  const headers = { "X-Device-Id": state.deviceId, ...(extra || {}) };
+  if (SHARE_TOKEN) headers["X-Share-Token"] = SHARE_TOKEN;
+  return headers;
+}
+
 function threadBanner(text, kind) {
   const box = document.getElementById("threadBanner");
   const line = document.getElementById("threadBannerStatus");
@@ -3090,12 +3113,22 @@ function threadBanner(text, kind) {
 
 async function initThreadMode() {
   if (!THREAD_ID) return;
-  state.thread = { id: THREAD_ID };
+  state.thread = { id: THREAD_ID, shared: Boolean(SHARE_TOKEN) };
   try {
-    const res = await fetch(`/api/threads/${THREAD_ID}`, { headers: { "X-Device-Id": state.deviceId } });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const url = SHARE_TOKEN ? `/api/shared/threads/${THREAD_ID}` : `/api/threads/${THREAD_ID}`;
+    const res = await fetch(url, { headers: threadHeaders() });
+    if (!res.ok) {
+      if (SHARE_TOKEN) {
+        state.thread = null;
+        threadBanner(res.status === 410
+          ? "This share link has expired. Ask the buyer for a new one."
+          : "This share link is not valid. Ask the buyer for a new one.", "bad");
+        return;
+      }
+      throw new Error(`HTTP ${res.status}`);
+    }
     const data = await res.json();
-    state.thread = { id: THREAD_ID, briefId: data.brief_id, status: data.status, mode: data.mode };
+    state.thread = { id: THREAD_ID, briefId: data.brief_id, status: data.status, mode: data.mode, shared: Boolean(SHARE_TOKEN) };
     document.getElementById("threadBannerTitle").textContent = `Sourcing request · ${data.artisan.name} (SAMPLE) · ${data.label}`;
     const bud = data.brief.budget_summary;
     const money = (v) => `${bud.symbol}${Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -3110,7 +3143,12 @@ async function initThreadMode() {
       li.textContent = `❓ ${m.text}`;
       list.appendChild(li);
     });
-    threadBanner("Reply by voice or with your Flow app text, then confirm to send your quote to the buyer.");
+    if (SHARE_TOKEN) {
+      const until = new Date(data.expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      threadBanner(`Opened with a one-request link (valid until ${until}): it lets this device read this request and send one quote, nothing else. Reply by voice or with your Flow app text, then confirm.`);
+    } else {
+      threadBanner("Reply by voice or with your Flow app text, then confirm to send your quote to the buyer.");
+    }
     switchTab("negotiate");
     if (els.buyerMsgInput) els.buyerMsgInput.value = data.brief.buyer_message_en;
     await translateBuyerMessage(data.brief.buyer_message_en, { speak: false });
@@ -3123,9 +3161,10 @@ async function initThreadMode() {
 async function submitThreadQuote() {
   if (!state.thread || !state.currentDraftId) return;
   try {
-    const res = await fetch(`/api/threads/${state.thread.id}/quote`, {
+    const quoteUrl = state.thread.shared ? `/api/shared/threads/${state.thread.id}/quote` : `/api/threads/${state.thread.id}/quote`;
+    const res = await fetch(quoteUrl, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-Device-Id": state.deviceId },
+      headers: threadHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({ draft_id: state.currentDraftId }),
     });
     const body = await res.json().catch(() => ({}));

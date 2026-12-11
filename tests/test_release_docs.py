@@ -30,7 +30,8 @@ class TestReleaseDocs(unittest.TestCase):
         low = LIMITS.lower()
         required = (
             "fake server", "gujarati", "pending native review", "synthetic", "speech recognition is the browser",
-            "sample data", "simulated", "no payments", "self-declared", "no accounts", "same browser or device",
+            "sample data", "simulated", "no payments", "self-declared", "no accounts", "bearer token", "share link",
+            "not on two physical phones",
             "india.gov.in", "handicrafts.gov.in", "not been measured", "maithili", "no currency conversion",
         )
         for phrase in required:
@@ -55,11 +56,11 @@ class TestReleaseDocs(unittest.TestCase):
     def test_the_changelog_covers_every_task_and_the_review_lists(self):
         for marker in ("**D / J2 (Floor price guard", "**K1 (Sourcing data", "**K2 (Brief parsing and matching", "**K3 (Threads and quote comparison",
                        "**K4 (Scheme passport", "**K5 (Release prep)", "**L1 (Matching quality",
-                       "**L2 (Held-out eval scaffold"):
+                       "**L2 (Held-out eval scaffold", "**L3 (Single-thread share link"):
             self.assertIn(marker, CHANGES, marker)
         review = CHANGES[CHANGES.index("## New Native-Script Strings"):]
         for item in ("Floor Price Guard Prompts", "Craft keyword lists", "Sourcing page UI strings", "Per-piece buyer-budget phrases", "Scheme passport",
-                     "Match explanations"):
+                     "Match explanations", "Share link strings"):
             self.assertIn(item, review, item)
         self.assertIn("docs/KNOWN_LIMITATIONS.md", CHANGES)
 

@@ -73,7 +73,16 @@ from app.receipt import (
 )
 from app.reply import REPLY_PACKS, compose_reply, resolve_reply_lang
 from app.refdata import load_sample_artisans, load_schemes
+from app.share import (
+    TTL_SECONDS as SHARE_TTL_SECONDS,
+    ShareTokenError,
+    make_token,
+    new_random_secret,
+    secret_from_env,
+    verify_token,
+)
 from app.threads import (
+    CRAFT_PRODUCT,
     MAX_THREADS_PER_SEND,
     SIMULATED_ENGINE,
     compute_tags,
@@ -162,6 +171,16 @@ def init_db() -> None:
                 gstin TEXT NOT NULL DEFAULT '',
                 gst_percent REAL NOT NULL DEFAULT 0,
                 updated_at TEXT NOT NULL
+            )
+            """
+        )
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS app_secrets (
+                name TEXT PRIMARY KEY,
+                value TEXT NOT NULL,
+                created_at TEXT NOT NULL
             )
             """
         )
@@ -438,6 +457,7 @@ RATE_LIMITS: Dict[str, Tuple[int, int]] = {
     "llm": (int(os.getenv("RATE_LIMIT_LLM", "100")), 60),
     "flow_token": (int(os.getenv("RATE_LIMIT_FLOW_TOKEN", "20")), 60),
     "general": (int(os.getenv("RATE_LIMIT_GENERAL", "240")), 60),
+    "share": (int(os.getenv("RATE_LIMIT_SHARE", "30")), 60),  # creating and using single-thread share links
 }
 _rate_buckets: Dict[Tuple[str, str], Deque[float]] = defaultdict(deque)
 _last_rate_prune = 0.0
@@ -1885,7 +1905,8 @@ def get_order_confirmation_page(order_id: str, request: Request) -> HTMLResponse
     receipt_ref = str(row_dict["receipt_ref"] or row_dict["order_id"][:8])
     verify_res = verify_order_fingerprint(row_dict)
     receipt_blocks = render_receipt_stamp_and_box(row_dict, verify_res)
-    declared = [] if str(row_dict.get("engine_used") or "").upper().startswith("SIMULATED") else _declared_labels(
+    engine_text = str(row_dict.get("engine_used") or "")
+    declared = [] if (engine_text.upper().startswith("SIMULATED") or "share link" in engine_text) else _declared_labels(
         _get_declared_ids(str(row_dict.get("device_id") or ""))
     )
     ids_line = (
@@ -2258,9 +2279,13 @@ def _thread_dto(th: Dict[str, Any]) -> Dict[str, Any]:
     brief_rec = th["brief"]
     artisan_view = _thread_artisan_view(th["artisan_id"])
     if th["mode"] == "live":
-        # a human answers this thread: show THEIR own tick boxes (self-declared), not the sample artisan's flags
-        owner = _brief_owner(th["brief_id"])
-        artisan_view = {**artisan_view, "declared_ids": _declared_labels(_get_declared_ids(owner)), "ids_source": "the live artisan's own My IDs"}
+        # a human answers this thread: show THEIR own tick boxes (self-declared), not the sample artisan's flags.
+        # A quote that came in through a share link carries the labels from the artisan's own device.
+        if quote and "artisan_declared_labels" in quote:
+            labels = list(quote["artisan_declared_labels"])
+        else:
+            labels = _declared_labels(_get_declared_ids(_brief_owner(th["brief_id"])))
+        artisan_view = {**artisan_view, "declared_ids": labels, "ids_source": "the live artisan's own My IDs"}
     normalised = None
     if quote:
         normalised = normalise_quote(quote.get("entities") or {}, brief_rec["brief"], brief_rec["entities"], today_ist())
@@ -2295,11 +2320,12 @@ def _threads_for_brief(device_id: str, brief_id: int) -> List[Dict[str, Any]]:
 
 
 def _insert_thread_draft(
-    device_id: str, transcript: str, result: Dict[str, Any], engine_label: str, confirmation_text: str
+    device_id: str, transcript: str, result: Dict[str, Any], engine_label: str, confirmation_text: str,
+    confirmed_at: Optional[Dict[str, str]] = None,
 ) -> int:
     """Store a draft for a sourcing quote that is ALREADY confirmed (by the human artisan's gate, or labelled
     SIMULATED for a sample artisan). No deal is created, so the artisan's Deals tab is not polluted."""
-    ts = utc_and_ist_timestamps()
+    ts = confirmed_at or utc_and_ist_timestamps()
     entities_json = json.dumps(result.get("entities") or {}, ensure_ascii=False)
     qty_val, qty_unit, unit_price, currency, product_kw, lead_days = _structured_terms_from_result(result)
     with sqlite3.connect(DB_PATH) as conn:
@@ -2446,30 +2472,19 @@ def get_thread(
     }
 
 
-@app.post("/api/threads/{thread_id}/quote")
-def post_thread_quote(
-    thread_id: int,
-    req: ThreadQuoteRequest,
-    request: Request,
-    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
-) -> Dict[str, Any]:
-    """The live artisan's quote, accepted ONLY from a draft that passed the confirm gate (confirmed by the
-    artisan, price basis answered, floor respected, terms verified)."""
-    _enforce_rate_limit(request, "general")
-    device_id = _brief_device(x_device_id)
-    th = _load_thread(device_id, thread_id)
-    if th["mode"] != "live":
-        raise HTTPException(status_code=409, detail="A simulated thread gets its quote from POST /api/threads/{id}/simulate")
-    if th["status"] in ("accepted", "declined"):
-        raise HTTPException(status_code=409, detail=f"This thread is already {th['status']}")
+def _confirmed_draft_for_quote(device_id: str, draft_id: int) -> Tuple[sqlite3.Row, Dict[str, Any], Dict[str, Any]]:
+    """The confirm-gate checks every live quote must pass, however it arrives: the draft is the caller's own, the
+    artisan confirmed it, it has a price, the per-piece-or-total question is answered, the floor is respected and
+    the English draft and native read-back still match the structured terms."""
     with sqlite3.connect(DB_PATH) as conn:
         conn.row_factory = sqlite3.Row
         draft = conn.execute(
             """
-            SELECT id, confirmed, english_draft, hindi_readback, lang, entities, confirmation_engine, confirmed_at_utc
+            SELECT id, confirmed, transcript, english_draft, hindi_readback, mode, lang, entities, confirmation_transcript,
+                   confirmation_engine, confirmed_at_utc, confirmed_at_ist, created_at
             FROM drafts WHERE id = ? AND device_id = ?
             """,
-            (req.draft_id, device_id),
+            (draft_id, device_id),
         ).fetchone()
     if not draft:
         raise HTTPException(status_code=404, detail="Draft not found for this device")
@@ -2492,12 +2507,208 @@ def post_thread_quote(
     )
     if verification.get("verified") is False:
         raise HTTPException(status_code=409, detail=f"The terms do not verify: {verification.get('summary') or 'mismatch'}")
+    return draft, entities, verification
+
+
+@app.post("/api/threads/{thread_id}/quote")
+def post_thread_quote(
+    thread_id: int,
+    req: ThreadQuoteRequest,
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
+    """The live artisan's quote, accepted ONLY from a draft that passed the confirm gate (confirmed by the
+    artisan, price basis answered, floor respected, terms verified)."""
+    _enforce_rate_limit(request, "general")
+    device_id = _brief_device(x_device_id)
+    th = _load_thread(device_id, thread_id)
+    if th["mode"] != "live":
+        raise HTTPException(status_code=409, detail="A simulated thread gets its quote from POST /api/threads/{id}/simulate")
+    if th["status"] in ("accepted", "declined"):
+        raise HTTPException(status_code=409, detail=f"This thread is already {th['status']}")
+    draft, entities, verification = _confirmed_draft_for_quote(device_id, req.draft_id)
     quote = _build_quote(
         th, int(draft["id"]), entities, draft["english_draft"], verification,
         source="live", engine=str(draft["confirmation_engine"] or "tap"), confirmed_at_utc=str(draft["confirmed_at_utc"] or ""),
     )
     _save_thread(thread_id, status="quoted", quote=quote)
     return _thread_dto(_load_thread(device_id, thread_id))
+
+
+# ---------------------------------------------------------------------------
+# Single-thread share links (L3): a human artisan on ANY device reads ONE brief and sends ONE quote
+# ---------------------------------------------------------------------------
+_share_secret_cache: Dict[str, bytes] = {}
+
+
+def _now_epoch() -> int:
+    return int(time.time())
+
+
+def _share_secret() -> bytes:
+    """SHARE_SECRET from the environment, else a random secret generated once and persisted in the database
+    (so links survive a restart as long as the database does)."""
+    from_env = secret_from_env()
+    if from_env:
+        return from_env
+    key = str(DB_PATH)
+    if key not in _share_secret_cache:
+        with sqlite3.connect(DB_PATH) as conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO app_secrets (name, value, created_at) VALUES ('share_secret', ?, ?)",
+                (new_random_secret(), _now_iso()),
+            )
+            conn.commit()
+            row = conn.execute("SELECT value FROM app_secrets WHERE name = 'share_secret'").fetchone()
+        _share_secret_cache[key] = row[0].encode("utf-8")
+    return _share_secret_cache[key]
+
+
+def _epoch_iso(epoch: int) -> str:
+    return datetime.fromtimestamp(epoch, tz=timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _load_thread_unscoped(thread_id: int) -> Dict[str, Any]:
+    """Only for a verified share token: the token (not a device id) is what authorises this one thread."""
+    with sqlite3.connect(DB_PATH) as conn:
+        row = conn.execute(
+            "SELECT b.device_id FROM threads t JOIN briefs b ON b.id = t.brief_id WHERE t.id = ?", (thread_id,)
+        ).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="This request no longer exists")
+    return _load_thread(row[0], thread_id)
+
+
+def _verified_share(request: Request, thread_id: int, token: Optional[str]) -> Tuple[Dict[str, Any], int]:
+    """(thread, expires_at) for a valid, unexpired token that belongs to THIS thread; otherwise 403 / 410."""
+    _enforce_rate_limit(request, "share")
+    if not token:
+        raise HTTPException(status_code=403, detail="This share link is not valid")
+    try:
+        _, expires_at = verify_token(_share_secret(), token.strip(), _now_epoch(), thread_id)
+    except ShareTokenError as exc:
+        if exc.reason == "expired":
+            raise HTTPException(status_code=410, detail="This share link has expired. Ask the buyer for a new one.")
+        raise HTTPException(status_code=403, detail="This share link is not valid")
+    return _load_thread_unscoped(thread_id), expires_at
+
+
+@app.post("/api/threads/{thread_id}/share")
+def share_thread(
+    thread_id: int,
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
+    """The buyer makes a link for the LIVE artisan's thread. Valid 2 hours, one thread, HMAC-signed."""
+    _enforce_rate_limit(request, "share")
+    device_id = _brief_device(x_device_id)
+    th = _load_thread(device_id, thread_id)
+    if th["mode"] != "live":
+        raise HTTPException(status_code=409, detail="Only the live artisan's thread can be shared: sample artisans do not answer")
+    if th["status"] in ("accepted", "declined"):
+        raise HTTPException(status_code=409, detail=f"This thread is already {th['status']}")
+    token, expires_at = make_token(_share_secret(), thread_id, _now_epoch())
+    base = (os.getenv("PUBLIC_BASE_URL") or str(request.base_url)).rstrip("/")
+    return {
+        "url": f"{base}/?thread={thread_id}&share={token}",
+        "expires_at": _epoch_iso(expires_at),
+        "expires_in_seconds": SHARE_TTL_SECONDS,
+        "thread_id": thread_id,
+        "scope": ["read_brief", "submit_quote"],
+    }
+
+
+@app.get("/api/shared/threads/{thread_id}")
+def get_shared_thread(
+    thread_id: int,
+    request: Request,
+    x_share_token: Optional[str] = Header(default=None, alias="X-Share-Token"),
+) -> Dict[str, Any]:
+    """What a share token may read: this one request's brief summary. No quotes (a second artisan must not see
+    the first one's price), no history, no other threads, no orders, no device ids."""
+    th, expires_at = _verified_share(request, thread_id, x_share_token)
+    brief_rec = th["brief"]
+    return {
+        "thread_id": thread_id,
+        "status": th["status"],
+        "mode": th["mode"],
+        "label": mode_label(th["mode"]),
+        "expires_at": _epoch_iso(expires_at),
+        "scope": ["read_brief", "submit_quote"],
+        "artisan": {"name": _thread_artisan_view(th["artisan_id"])["name"]},
+        "brief": {
+            "text": brief_rec["text"],
+            "lang": brief_rec["lang"],
+            "brief": brief_rec["brief"],
+            "buyer_message_en": brief_rec.get("buyer_message_en") or buyer_message_en(brief_rec["brief"]),
+            "budget_summary": budget_summary(brief_rec["brief"], brief_rec["entities"]),
+        },
+        "messages": [{"kind": "question", "text": m.get("text", ""), "at": m.get("at")} for m in th["messages"] if m.get("kind") == "question"],
+    }
+
+
+def _check_draft_is_for_thread(draft: sqlite3.Row, entities: Dict[str, Any], th: Dict[str, Any], expires_at: int) -> None:
+    """A draft sent through a share link must really be a reply to THIS request: about the brief's craft, and made
+    after the link was created (not an old draft lying around on the artisan's device)."""
+    craft = (th["brief"]["brief"].get("craft") or {}).get("key")
+    if craft:
+        allowed = {craft, CRAFT_PRODUCT.get(craft, craft)}
+        if str(entities.get("product") or "").lower() not in allowed:
+            raise HTTPException(
+                status_code=409,
+                detail=f"This draft is not about this request's product ({CRAFT_PRODUCT.get(craft, craft)})",
+            )
+    try:
+        made = datetime.fromisoformat(str(draft["created_at"])).timestamp()
+    except (TypeError, ValueError):
+        made = 0.0
+    if made < (expires_at - SHARE_TTL_SECONDS) - 5:
+        raise HTTPException(status_code=409, detail="This draft was made before the share link was created")
+
+
+@app.post("/api/shared/threads/{thread_id}/quote")
+def post_shared_thread_quote(
+    thread_id: int,
+    req: ThreadQuoteRequest,
+    request: Request,
+    x_share_token: Optional[str] = Header(default=None, alias="X-Share-Token"),
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
+    """A quote from the artisan's own device: the draft must belong to the CALLER (their X-Device-Id), pass the same
+    confirm gate as a same-browser quote, and be about this thread. The token grants nothing else."""
+    th, expires_at = _verified_share(request, thread_id, x_share_token)
+    caller = _brief_device(x_device_id)
+    if th["mode"] != "live":
+        raise HTTPException(status_code=409, detail="Only the live artisan's thread takes a quote from a share link")
+    if th["status"] in ("accepted", "declined"):
+        raise HTTPException(status_code=409, detail=f"This thread is already {th['status']}")
+    draft, entities, verification = _confirmed_draft_for_quote(caller, req.draft_id)
+    _check_draft_is_for_thread(draft, entities, th, expires_at)
+    # The artisan's draft lives on THEIR device; an order is made on the buyer's. So the buyer's device gets a copy of
+    # the confirmed draft (same words, same confirmation time), marked as coming through a share link.
+    owner = _brief_owner(th["brief_id"])
+    engine = f"{draft['confirmation_engine'] or 'tap'} (artisan's own device, share link)"
+    copy_id = _insert_thread_draft(
+        owner, str(draft["transcript"] or ""),
+        {"entities": entities, "english_draft": draft["english_draft"], "local_readback": draft["hindi_readback"],
+         "mode": draft["mode"], "lang": draft["lang"]},
+        engine, str(draft["confirmation_transcript"] or draft["transcript"] or ""),
+        confirmed_at={"utc": str(draft["confirmed_at_utc"] or _now_iso()), "ist": str(draft["confirmed_at_ist"] or "")},
+    )
+    quote = _build_quote(
+        th, copy_id, entities, draft["english_draft"], verification,
+        source="live", engine=engine, confirmed_at_utc=str(draft["confirmed_at_utc"] or ""),
+    )
+    quote["via"] = "share_link"
+    quote["artisan_declared_labels"] = _declared_labels(_get_declared_ids(caller))
+    _save_thread(thread_id, status="quoted", quote=quote)
+    return {
+        "thread_id": thread_id,
+        "status": "quoted",
+        "revision": quote["revision"],
+        "receipt_ref": quote["receipt_ref"],
+        "verified": bool(verification.get("verified", True)),
+    }
 
 
 @app.post("/api/threads/{thread_id}/simulate")

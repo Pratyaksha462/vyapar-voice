@@ -26,7 +26,7 @@ Target total time: **3:00 minutes** (leaves room for 1 quick Q&A follow-up). Ope
 
 ## `1:30–1:50` — Per-Device Historical Price Sanity Check
 - **Action:**
-  1. Mention (or quickly trigger against 3 prior `$12` quotes on that device) how typing/dictating `$1.20` (`"50 pieces 1.2 dollars 2 weeks"`) raises the amber **Unusual Price** card and speaks a confirmation question in Hindi (`"आपका सामान्य भाव लगभग $12 है..."`), blocking WhatsApp unlock until explicitly confirmed.
+  1. Mention (or quickly trigger against 3 prior `$12` quotes on that device) how typing/dictating `$1.20` (`"50 pieces 1.2 dollars each 2 weeks"`) raises the amber **Unusual Price** card and speaks a confirmation question in Hindi (`"आपका सामान्य भाव लगभग $12 है..."`), blocking WhatsApp unlock until explicitly confirmed.
 
 ## `1:50–2:20` — Two-Sided Buyer Negotiation & Proforma Order Page (`/order/<id>`)
 - **Action:**

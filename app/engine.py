@@ -4,6 +4,11 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 import httpx
 
+from app.basis import (
+    basis_pack,
+    price_basis_cue,
+    unit_rate_reference_spans,
+)
 from app.deadlines import (
     DEADLINE_DEFAULTS,
     assess_delivery,
@@ -46,7 +51,7 @@ WORD_NUMBERS = {
     "ek": "1", "one": "1",
     "do": "2", "two": "2",
     "teen": "3", "three": "3",
-    "char": "4", "four": "4",
+    "char": "4", "chaar": "4", "four": "4",
     "paanch": "5", "panch": "5", "five": "5",
     "chhe": "6", "six": "6",
     "saat": "7", "seven": "7",
@@ -65,7 +70,7 @@ WORD_NUMBERS = {
     "bees": "20", "twenty": "20",
     "pachees": "25", "pachis": "25",
     "tees": "30", "thirty": "30",
-    "chalis": "40", "forty": "40",
+    "chalis": "40", "chaalis": "40", "forty": "40",
     "pachas": "50", "pachaas": "50", "fifty": "50",
     "saath": "60", "sixty": "60",
     "sattar": "70", "seventy": "70",
@@ -594,8 +599,12 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
         currency_spoken = "rupaye"
         excluded_spans.append(price_at_or_each.span())
 
+    # "एक पीस का दाम 800, आठ साड़ियां" / "ek piece ka rate 500, 2 sarees": the "1 piece" is the unit the
+    # RATE refers to, not the quantity. Exclude it so the real quantity (8 / 2) is found.
+    excluded_spans.extend(unit_rate_reference_spans(lower))
+
     # Quantity / MOQ detection across all scripts
-    qty_match = re.search(
+    qty_re = re.compile(
         rf"(?:minimum\s+order|moq|min\s+order|quantity|order)?\s*(\d+)\s*"
         rf"(?:(?:banarasi|silk|handloom)\s+)?"
         rf"(पीस(?:ेस|ेज|ांच[ाीे]?)?|नग|साड(?:ी|्या|्यांच[ाीे]|्यांना|ियां|ियाँ|ियों)|मीटर|सेट|"
@@ -603,8 +612,8 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
         rf"பீஸ்கள்|பீஸ்|சேலைகள்|சேலை|పీసులు|పీస్|చీరలు|చీర|পিস|শাড়ি|ಪೀಸ್|ಸೀರೆಗಳು|ಸೀರೆ|പീസ്|സാരികൾ|സാരി|"
         rf"pieces?|pcs?|units?|sarees?|meters?|metres?|sets?|kg|export\s+cartons?|yards?|fabric\s+bolts?)"
         rf"{_LETTER_AFTER}",
-        lower,
     )
+    qty_match = next((m for m in qty_re.finditer(lower) if not _overlaps(m.span(1), excluded_spans)), None)
     quantity = None
     if qty_match and not _overlaps(qty_match.span(1), excluded_spans):
         q_num = qty_match.group(1)
@@ -647,22 +656,12 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
                 quantity = f"{q_num} {'piece' if q_num == '1' else 'pieces'}"
                 break
 
-    _unit_price_hint = re.search(
-        r"(?:\b(?:per\s*(?:piece|pc|unit|saree|item|meter|yard)|each|per)\b|प्रति\s*(?:पीस|नग|साड़ी|साडी|मीटर)|"
-        r"हर\s+(?:एक|पीस)|एक\s+(?:पीस|साड़ी)\s*(?:का|की|के)|प्रत्येक|પ્રતિ\s*(?:પીસ|નંગ))",
-        lower,
-        re.I,
-    )
-    _total_price_hint = re.search(
-        r"(?:\btotal(?:\s+price|\s+amount|\s+cost)?\b|\ball\s+together\b|\baltogether\b|\bfull\s+order\b|"
-        r"टोटल(?:\s*प्राइस|\s*कीमत|\s*दाम|\s*रेट)?|"
-        r"कुल(?:\s*कीमत|\s*दाम|\s*रकम|\s*प्राइस|\s*भाव)?|"
-        r"सब\s*मिलाकर|सबका\s*मिलाकर|सगळ[ाे]?\s*मिळून|एकूण(?:\s*किंमत|\s*रक्कम)?|"
-        r"કુલ(?:\s*કિંમત|\s*રકમ|\s*ભાવ)?|બધ[ાું]\s*મળીને)",
-        lower,
-        re.I,
-    )
-    price_scope = "total" if (price and quantity and _total_price_hint and not _unit_price_hint) else "unit"
+    # Is the price per piece or for the whole order? (app/basis.py has the lexicon.) With quantity > 1 and no
+    # cue either way it is genuinely unclear: flag it and let the API ask, never silently pick one.
+    basis_cue = price_basis_cue(lower)
+    price_scope = "total" if (price and quantity and basis_cue == "total") else "unit"
+    _qty_num = re.match(r"\d+(?:\.\d+)?", quantity or "")
+    needs_price_basis = bool(price and _qty_num and float(_qty_num.group(0)) > 1 and basis_cue is None)
 
     specs: List[str] = []
     if "metallic zari thread" in lower and product != "metallic zari thread":
@@ -720,6 +719,9 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
         "stance": stance,
         "is_moq": is_moq,
         "price_scope": price_scope,
+        "price_basis_cue": basis_cue,
+        "price_basis_confirmed": False,
+        "needs_price_basis": needs_price_basis,
         **deadline_entities(deadline_info),
     }
 
@@ -739,6 +741,10 @@ def _with_defaults(entities: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         "stance": None,
         "is_moq": False,
         "price_scope": "unit",
+        "price_basis_cue": None,        # "unit" | "total" | None: what the artisan actually said
+        "price_basis_confirmed": False,  # True once the artisan answered "per piece or total?"
+        "needs_price_basis": False,
+        "price_basis": None,            # "per_unit" | "total" | "unknown"
         **DEADLINE_DEFAULTS,
         "buyer_need": None,  # what the BUYER requires (date / duration / urgent): never the artisan's own promise
     }
@@ -758,7 +764,10 @@ def _merge_entities(previous: Dict[str, Any], new: Dict[str, Any]) -> Dict[str, 
         merged["price"] = new["price"]
         merged["currency_symbol"] = new["currency_symbol"]
         merged["currency_spoken"] = new["currency_spoken"]
-        merged["price_scope"] = new.get("price_scope", "unit")
+        if new.get("price_basis_cue"):  # only re-decide the basis when the edit actually says it
+            merged["price_scope"] = new.get("price_scope", "unit")
+            merged["price_basis_cue"] = new["price_basis_cue"]
+            merged["price_basis_confirmed"] = False
     if new["timeline"]:
         merged["timeline"] = new["timeline"]
         merged["timeline_hindi"] = new["timeline_hindi"]
@@ -910,6 +919,80 @@ def _localize_timeline(timeline: str, pack: Dict[str, Any]) -> str:
     return f"{m.group(1)} {singular if m.group(1) == '1' else plural}"
 
 
+def _price_basis_pending(e: Dict[str, Any]) -> bool:
+    """True when a price with quantity > 1 has no per-piece / total cue and has not been answered yet."""
+    qty = re.match(r"\d+(?:\.\d+)?", str(e.get("quantity") or ""))
+    return bool(
+        e.get("price")
+        and qty
+        and float(qty.group(0)) > 1
+        and not e.get("price_basis_cue")
+        and not e.get("price_basis_confirmed")
+    )
+
+
+def _short_amount(value: float) -> str:
+    return str(int(round(value))) if value >= 100 else f"{value:.2f}".rstrip("0").rstrip(".")
+
+
+def _basis_sentences(e: Dict[str, Any], lang: str) -> List[str]:
+    """Spoken sentences that make the basis explicit and say the DERIVED numbers were calculated by the app.
+
+    total quote  -> "this is the total for 3 sarees" + "about X for one saree: the app calculated this"
+    per-piece    -> "the total was calculated by the app"
+    """
+    lang = _normalize_lang(lang)
+    qty = re.match(r"(\d+(?:\.\d+)?)\s+(.+)", str(e.get("quantity") or "").strip())
+    if not e.get("price") or not qty or float(qty.group(1)) <= 1 or _price_basis_pending(e):
+        return []
+    pack, bp = LANG_PACKS[lang], basis_pack(lang)
+    if e.get("price_scope") == "total":
+        out = [bp["total_for"].format(qty=_localize_quantity(e["quantity"], pack))]
+        pm = re.match(r"([₹$€£])\s*(\d+(?:\.\d+)?)", e["price"])
+        if pm:
+            per = float(pm.group(2)) / float(qty.group(1))
+            out.append(
+                bp["per_one"].format(
+                    one=_localize_quantity(f"1 {qty.group(2)}", pack),
+                    price=_localize_price(f"{pm.group(1)}{_short_amount(per)}", pack),
+                )
+            )
+        return out
+    return [bp["derived_total"]]
+
+
+def basis_snippets(entities: Optional[Dict[str, Any]], lang: str = DEFAULT_LANG) -> List[str]:
+    """Read-back sentences that contain app-derived numbers; verification must ignore them."""
+    return _basis_sentences(_with_defaults(entities), lang)
+
+
+def build_price_basis_choice(entities: Optional[Dict[str, Any]], lang: str = DEFAULT_LANG) -> Optional[Dict[str, Any]]:
+    """The forced-choice question: "₹40,000 per piece, or total for 3 sarees?" (None when not needed)."""
+    e = _with_defaults(entities)
+    if not _price_basis_pending(e):
+        return None
+    lang = _normalize_lang(lang)
+    pack, bp = LANG_PACKS[lang], basis_pack(lang)
+    pm = re.match(r"([₹$€£])\s*(\d+(?:\.\d+)?)", e["price"])
+    qm = re.match(r"(\d+(?:\.\d+)?)", e["quantity"])
+    amount, qty_n = float(pm.group(2)), float(qm.group(1))
+    price_en = f"{pm.group(1)}{_format_number(amount, indian=pm.group(1) == '₹')}"
+    price_local = _localize_price(e["price"], pack)
+    qty_local = _localize_quantity(e["quantity"], pack)
+    return {
+        "term": "price_basis",
+        "kind": "price_basis",
+        "heard_value": int(amount) if amount.is_integer() else amount,
+        "twin_value": int(qty_n) if qty_n.is_integer() else qty_n,
+        "spoken_question": bp["question"].format(price=price_local, qty=qty_local),
+        "question_en": f"{price_en} per piece, or total for {e['quantity']}?",
+        "options": [
+            {"value": "unit", "label": bp["opt_unit"].format(price=price_local, qty=qty_local), "label_en": f"{price_en} per piece"},
+            {"value": "total", "label": bp["opt_total"].format(price=price_local, qty=qty_local), "label_en": f"{price_en} total for {e['quantity']}"},
+        ],
+    }
+
+
 def _build_readback(entities: Dict[str, Any], lang: str, gst_percent: float = 0.0) -> str:
     """Spoken verification read-back in the artisan's native script (including order total)."""
     pack = LANG_PACKS[_normalize_lang(lang)]
@@ -924,9 +1007,15 @@ def _build_readback(entities: Dict[str, Any], lang: str, gst_percent: float = 0.
         qty_template = pack.get("moq_qty", pack["qty"]) if e.get("is_moq") else pack["qty"]
         parts.append(qty_template.format(_localize_quantity(e["quantity"], pack)))
     is_lot_total = e.get("price_scope") == "total"
-    if e["price"] and not is_lot_total:
+    pending = _price_basis_pending(e)
+    if pending:
+        is_lot_total = False
+    if e["price"] and pending:
+        # never claim "per piece" or compute a total while it is genuinely unclear
+        parts.append(basis_pack(_normalize_lang(lang))["pending"].format(price=_localize_price(e["price"], pack)))
+    elif e["price"] and not is_lot_total:
         parts.append(pack["price"].format(_localize_price(e["price"], pack)))
-    total_info = compute_order_total(
+    total_info = None if pending else compute_order_total(
         e["quantity"],
         e["price"],
         gst_percent=gst_percent,
@@ -934,6 +1023,8 @@ def _build_readback(entities: Dict[str, Any], lang: str, gst_percent: float = 0.
     )
     if total_info and "total" in pack:
         parts.append(pack["total"].format(_localize_price(total_info["plain_total"], pack)))
+    if total_info:
+        parts.extend(_basis_sentences(e, lang))
     if e["timeline"]:
         parts.append(pack["time"].format(_localize_timeline(e["timeline"], pack)))
     deadline_sentence = localize_deadline_sentence(e, _normalize_lang(lang))
@@ -1050,7 +1141,16 @@ def _compose_from_entities(
     is_moq = bool(entities.get("is_moq"))
     is_lot_total = entities.get("price_scope") == "total"
 
-    order_total = compute_order_total(
+    # Per piece or total? Decided here for every path (fresh quote, edit, carried-over buyer price).
+    needs_basis = _price_basis_pending(entities)
+    entities["needs_price_basis"] = needs_basis
+    if needs_basis:
+        is_lot_total = False
+    entities["price_basis"] = (
+        None if not price else ("unknown" if needs_basis else ("total" if is_lot_total else "per_unit"))
+    )
+
+    order_total = None if needs_basis else compute_order_total(
         quantity,
         price,
         gst_percent=gst_percent,
@@ -1084,7 +1184,9 @@ def _compose_from_entities(
 
     lines = [greeting]
     if stance is None and not is_moq and (quantity or price):
-        if is_lot_total and order_total:
+        if needs_basis:
+            lines.append(f"\nWe can supply {quantity}; our price is {price} (per piece or total: to be confirmed){tail}.")
+        elif is_lot_total and order_total:
             tot_disp = order_total["formatted_total"]
             if quantity:
                 lines.append(f"\nWe can supply {quantity} for a total price of {tot_disp}{tail}.")
@@ -1111,7 +1213,10 @@ def _compose_from_entities(
         details.append(f"{qty_label}: {quantity}")
         highlights.append(quantity)
 
-    if price and not is_lot_total:
+    if price and needs_basis:
+        details.append(f"Price: {price} (per piece or total: to be confirmed)")
+        highlights.append(price)
+    elif price and not is_lot_total:
         details.append(f"Unit Price: {price} per piece")
         highlights.append(price)
 
@@ -1200,6 +1305,11 @@ def _compose_from_entities(
         missing.append("lead time or delivery date")
 
     warnings: List[str] = []
+    if needs_basis:
+        warnings.append(
+            f"Price basis unclear: is {price} per piece, or the total for {quantity}? "
+            "Answer the question first; the quote cannot be sent until you do."
+        )
     if missing:
         joined = missing[0] if len(missing) == 1 else f"{', '.join(missing[:-1])} and {missing[-1]}"
         warnings.append(
@@ -1392,6 +1502,9 @@ def _apply_buyer_context(entities: Dict[str, Any], buyer_context: Optional[Dict[
             merged["price"] = ctx["price"]
             merged["currency_symbol"] = ctx["currency_symbol"]
             merged["currency_spoken"] = ctx["currency_spoken"]
+            merged["price_scope"] = ctx.get("price_scope", "unit")
+            merged["price_basis_cue"] = ctx.get("price_basis_cue")
+            merged["price_basis_confirmed"] = bool(ctx.get("price_basis_confirmed"))
         if not merged["timeline"] and ctx["timeline"]:
             merged["timeline"] = ctx["timeline"]
             merged["timeline_hindi"] = ctx["timeline_hindi"]
@@ -1762,6 +1875,12 @@ def buyer_need_snippets(entities: Optional[Dict[str, Any]], lang: str = DEFAULT_
     if verdict:
         snippets.append(verdict)
     return [x for x in snippets if x]
+
+
+def verification_ignore_snippets(entities: Optional[Dict[str, Any]], lang: str = DEFAULT_LANG) -> List[str]:
+    """Everything in the draft / read-back that verification must not treat as something the artisan said:
+    the buyer's requested dates and the numbers the app derived itself."""
+    return buyer_need_snippets(entities, lang) + basis_snippets(entities, lang)
 
 
 def carried_for_verification(buyer_context: Optional[Dict[str, Any]], entities: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:

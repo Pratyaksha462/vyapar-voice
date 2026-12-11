@@ -29,6 +29,7 @@ from app.engine import (
     apply_voice_edit,
     buyer_need_snippets,
     carried_for_verification,
+    verification_ignore_snippets,
     delivery_terms_for_order,
     generate_b2b_draft,
     highlights_for,
@@ -240,7 +241,8 @@ class ResolveChoiceRequest(BaseModel):
     draft_id: Optional[int] = None
     entities: Dict[str, Any]
     chosen_term: str
-    chosen_value: int
+    chosen_value: int = 0
+    chosen_option: Optional[str] = None  # "unit" | "total" for chosen_term == "price_basis"
     lang: str = "hi"
     deal_id: Optional[int] = None
     careful_mode: bool = True
@@ -634,7 +636,7 @@ def _structured_terms_from_result(result: Dict[str, Any]) -> Tuple[Optional[floa
     entities = result.get("entities") or {}
     product_kw = (entities.get("product") or "handcrafted order").strip().lower() or "handcrafted order"
     draft_text = result.get("english_draft") or ""
-    for snippet in buyer_need_snippets(entities, result.get("lang") or "hi"):
+    for snippet in verification_ignore_snippets(entities, result.get("lang") or "hi"):
         draft_text = draft_text.replace(snippet, " ")  # the buyer's dates are not our lead time
     terms = extract_terms(draft_text, "hi")
     q = terms.get("quantity")
@@ -647,7 +649,7 @@ def _structured_terms_from_result(result: Dict[str, Any]) -> Tuple[Optional[floa
     lead_days = terms.get("lead_time_days")
     if lead_days is None and entities.get("timeline"):
         lead_days = extract_terms(str(entities["timeline"]), "hi").get("lead_time_days")
-    is_lot_total = entities.get("price_scope") == "total"
+    is_lot_total = entities.get("price_scope") == "total" or bool(entities.get("needs_price_basis"))
     return (
         float(q["value"]) if q else None,
         str(q["unit"]) if q else None,
@@ -768,7 +770,7 @@ async def create_draft(
             result["local_readback"],
             result["lang"],
             carried_terms=carried_for_verification(req.buyer_context, result["entities"]),
-            ignore_snippets=buyer_need_snippets(result["entities"], result["lang"]),
+            ignore_snippets=verification_ignore_snippets(result["entities"], result["lang"]),
         )
         _, _, unit_price, currency, product_kw, _ = _structured_terms_from_result(result)
         result["price_check"] = evaluate_price_sanity(
@@ -783,6 +785,7 @@ async def create_draft(
             result,
             result["lang"],
             careful_mode=req.careful_mode,
+            ask_price_basis=True,
         )
         draft_id, resolved_deal_id = _save_draft_and_deal(
             transcript, result, device_id=device_id, deal_id=req.deal_id, is_edit=False
@@ -823,7 +826,7 @@ async def edit_draft(
             result["local_readback"],
             result["lang"],
             carried_terms=req.previous_entities,
-            ignore_snippets=buyer_need_snippets(result["entities"], result["lang"]),
+            ignore_snippets=verification_ignore_snippets(result["entities"], result["lang"]),
         )
         _, _, unit_price, currency, product_kw, _ = _structured_terms_from_result(result)
         result["price_check"] = evaluate_price_sanity(
@@ -838,6 +841,7 @@ async def edit_draft(
             result,
             result["lang"],
             careful_mode=req.careful_mode,
+            ask_price_basis=True,
         )
         draft_id, resolved_deal_id = _save_draft_and_deal(
             f"[EDIT] {instruction}", result, device_id=device_id, deal_id=req.deal_id, is_edit=True
@@ -858,7 +862,7 @@ def resolve_choice(
     device_id = _clean_device_id(x_device_id)
     profile = _get_shop_profile(device_id)
 
-    updated_entities = apply_chosen_term(req.entities, req.chosen_term, req.chosen_value)
+    updated_entities = apply_chosen_term(req.entities, req.chosen_term, req.chosen_value, req.chosen_option)
     canon_spoken = canonical_terms_text(updated_entities)
     result = regenerate_draft_from_entities(
         updated_entities,
@@ -871,7 +875,7 @@ def resolve_choice(
         result["english_draft"],
         result["local_readback"],
         result["lang"],
-        ignore_snippets=buyer_need_snippets(result["entities"], result["lang"]),
+        ignore_snippets=verification_ignore_snippets(result["entities"], result["lang"]),
     )
     _, _, unit_price, currency, product_kw, _ = _structured_terms_from_result(result)
     result["price_check"] = evaluate_price_sanity(
@@ -882,9 +886,10 @@ def resolve_choice(
         currency=currency,
         lang=result["lang"],
     )
-    result["confirm_choices"] = []
+    # Answering a confusable twin must not re-ask other twins, but the price basis still has to be answered.
+    result["confirm_choices"] = find_confirm_choices(result, result["lang"], careful_mode=False, ask_price_basis=True)
     draft_id, resolved_deal_id = _save_draft_and_deal(
-        f"[CHOICE:{req.chosen_term}={req.chosen_value}] {canon_spoken}",
+        f"[CHOICE:{req.chosen_term}={req.chosen_option or req.chosen_value}] {canon_spoken}",
         result,
         device_id=device_id,
         deal_id=req.deal_id,
@@ -1240,6 +1245,13 @@ def create_order(
                     ent = parsed
             except Exception:
                 ent = {}
+
+        if ent.get("needs_price_basis"):
+            # The quote's price is still "per piece or total?": any order total would be a guess.
+            raise HTTPException(
+                status_code=400,
+                detail="Answer 'per piece or total?' for this quote before creating the order",
+            )
 
         product = str(ent.get("product") or row["product_keyword"] or "Handcrafted Order").strip()
         if product == "handcrafted order":

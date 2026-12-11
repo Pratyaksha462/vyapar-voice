@@ -136,7 +136,9 @@ class TestDevanagariAndImplicitPhrasing(unittest.TestCase):
         self.assertEqual(mr_hajar["entities"]["quantity"], "50 sarees")
         self.assertEqual(mr_hajar["entities"]["price"], "₹25000")
         self.assertEqual(mr_hajar["entities"]["timeline"], "2 weeks")
-        self.assertIsNone(mr_hajar["confidence_warning"])
+        # "50 sarees of 25 thousand" is per piece or total? It now asks (price basis) instead of guessing.
+        self.assertTrue(mr_hajar["entities"]["needs_price_basis"])
+        self.assertTrue(mr_hajar["confidence_warning"].startswith("Price basis unclear"), mr_hajar["confidence_warning"])
 
         eng_time = _run(generate_b2b_draft("50 saree 25 thousand rupees 2 weeks it will take to", "mr"))
         self.assertEqual(eng_time["entities"]["price"], "₹25000")
@@ -187,7 +189,9 @@ class TestDevanagariAndImplicitPhrasing(unittest.TestCase):
             self.assertEqual(res["entities"]["quantity"], exp_qty)
             self.assertEqual(res["entities"]["price"], exp_price)
             self.assertEqual(res["entities"]["timeline"], exp_time)
-            self.assertIsNone(res["confidence_warning"])
+            # these have no "per piece"/"total" cue, so the only warning allowed is the price-basis question
+            warn = res["confidence_warning"]
+            self.assertTrue(warn is None or warn.startswith("Price basis unclear"), warn)
             self.assertFalse(re.search(r"[A-Za-z]", res["local_readback"]))
 
         # And a 6th voice edit in pure Hindi updates price cleanly while keeping everything else
@@ -405,7 +409,7 @@ class TestHeadlineRiskReadback(unittest.TestCase):
         }
         res = _run(
             generate_b2b_draft(
-                "2 kodi zari silk saree 1500 rupees 2 weeks bank details",
+                "2 kodi zari silk saree 1500 rupees per piece 2 weeks bank details",
                 "hi",
                 shop_profile=profile,
             )
@@ -454,10 +458,10 @@ class TestHeadlineRiskReadback(unittest.TestCase):
 
         # 1. Supply statements across hi/mr/hr/gu: never say MOQ; use "We can supply X pieces at Y per piece, delivery in Z."
         statements = {
-            "hi": "पचास पीस पंद्रह डॉलर दो हफ्ते",
-            "mr": "पन्नास नग पंधरा डॉलर दोन आठवडे",
-            "hr": "पचास पीस पंद्रह डॉलर दो हफ्ते",
-            "gu": "૫૦ પીસ ૧૫ ડૉલર ૨ અઠવાડિયા",
+            "hi": "पचास पीस प्रति पीस पंद्रह डॉलर दो हफ्ते",
+            "mr": "पन्नास नग प्रत्येकी पंधरा डॉलर दोन आठवडे",
+            "hr": "पचास पीस हर पीस पंद्रह डॉलर दो हफ्ते",
+            "gu": "૫૦ પીસ દરેક ૧૫ ડૉલર ૨ અઠવાડિયા",
         }
         for lang, spoken in statements.items():
             res = _run(generate_b2b_draft(spoken, lang))

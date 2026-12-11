@@ -131,7 +131,7 @@ class TestAPIPrivacyAndRateLimiting(unittest.TestCase):
         draft = self.client.post(
             "/api/draft",
             headers=hdr,
-            json={"transcript": "1500 rupees 2 weeks", "lang": "ta", "buyer_context": buyer.json()["buyer_entities"], "deal_id": deal_id},
+            json={"transcript": "1500 rupees each 2 weeks", "lang": "ta", "buyer_context": buyer.json()["buyer_entities"], "deal_id": deal_id},
         )
         self.assertEqual(draft.status_code, 200)
         self.assertEqual(draft.json()["order_total"]["formatted_total"], "₹63,000")
@@ -191,7 +191,7 @@ class TestAPIPrivacyAndRateLimiting(unittest.TestCase):
             d = self.client.post(
                 "/api/draft",
                 headers=hdr_a,
-                json={"transcript": f"silk saree 50 pieces {p} dollars 2 weeks", "lang": "hi"},
+                json={"transcript": f"silk saree 50 pieces {p} dollars each 2 weeks", "lang": "hi"},
             ).json()
             self.client.post("/api/confirm", headers=hdr_a, json={"draft_id": d["draft_id"]})
 
@@ -199,7 +199,7 @@ class TestAPIPrivacyAndRateLimiting(unittest.TestCase):
         low = self.client.post(
             "/api/draft",
             headers=hdr_a,
-            json={"transcript": "silk saree 50 pieces 1.2 dollars 2 weeks", "lang": "hi"},
+            json={"transcript": "silk saree 50 pieces 1.2 dollars each 2 weeks", "lang": "hi"},
         ).json()
         self.assertEqual(low["price_check"]["status"], "unusual")
         self.assertEqual(low["price_check"]["median"], 12)
@@ -208,7 +208,7 @@ class TestAPIPrivacyAndRateLimiting(unittest.TestCase):
         flip = self.client.post(
             "/api/draft",
             headers=hdr_a,
-            json={"transcript": "silk saree 50 pieces 12 rupees 2 weeks", "lang": "hi"},
+            json={"transcript": "silk saree 50 pieces 12 rupees each 2 weeks", "lang": "hi"},
         ).json()
         self.assertEqual(flip["price_check"]["status"], "unusual")
 
@@ -216,7 +216,7 @@ class TestAPIPrivacyAndRateLimiting(unittest.TestCase):
         ok_res = self.client.post(
             "/api/draft",
             headers=hdr_a,
-            json={"transcript": "silk saree 50 pieces 14 dollars 2 weeks", "lang": "hi"},
+            json={"transcript": "silk saree 50 pieces 14 dollars each 2 weeks", "lang": "hi"},
         ).json()
         self.assertEqual(ok_res["price_check"]["status"], "ok")
 
@@ -224,7 +224,7 @@ class TestAPIPrivacyAndRateLimiting(unittest.TestCase):
         other = self.client.post(
             "/api/draft",
             headers={"X-Device-Id": "artisan-pricing-b"},
-            json={"transcript": "silk saree 50 pieces 1.2 dollars 2 weeks", "lang": "hi"},
+            json={"transcript": "silk saree 50 pieces 1.2 dollars each 2 weeks", "lang": "hi"},
         ).json()
         self.assertEqual(other["price_check"]["status"], "no_history")
 
@@ -235,7 +235,7 @@ class TestAPIPrivacyAndRateLimiting(unittest.TestCase):
         draft_res = self.client.post(
             "/api/draft",
             headers=hdr_a,
-            json={"transcript": "banarasi saree 50 pieces 15 dollars 2 weeks", "lang": "hi"},
+            json={"transcript": "banarasi saree 50 pieces 15 dollars each 2 weeks", "lang": "hi"},
         )
         self.assertEqual(draft_res.status_code, 200)
         draft_id = draft_res.json()["draft_id"]
@@ -404,7 +404,7 @@ class TestAPIPrivacyAndRateLimiting(unittest.TestCase):
     def test_confusables_forced_choice_and_send_gate(self):
         hdr = {"X-Device-Id": "confusable-dev"}
         # Legacy request without careful_mode defaults to careful_mode=True and adds confirm_choices
-        d1 = self.client.post("/api/draft", headers=hdr, json={"transcript": "50 pieces 15 dollars 2 weeks", "lang": "hi"})
+        d1 = self.client.post("/api/draft", headers=hdr, json={"transcript": "50 pieces 15 dollars each 2 weeks", "lang": "hi"})
         self.assertEqual(d1.status_code, 200)
         j1 = d1.json()
         self.assertEqual(len(j1["confirm_choices"]), 1)
@@ -414,7 +414,7 @@ class TestAPIPrivacyAndRateLimiting(unittest.TestCase):
         d_off = self.client.post(
             "/api/draft",
             headers=hdr,
-            json={"transcript": "50 pieces 15 dollars 2 weeks", "lang": "hi", "careful_mode": False},
+            json={"transcript": "50 pieces 15 dollars each 2 weeks", "lang": "hi", "careful_mode": False},
         )
         self.assertEqual(d_off.status_code, 200)
         self.assertEqual(d_off.json()["confirm_choices"], [])
@@ -423,7 +423,7 @@ class TestAPIPrivacyAndRateLimiting(unittest.TestCase):
         d_safe = self.client.post(
             "/api/draft",
             headers=hdr,
-            json={"transcript": "100 pieces 200 rupees 12 days", "lang": "hi"},
+            json={"transcript": "100 pieces 200 rupees each 12 days", "lang": "hi"},
         )
         self.assertEqual(d_safe.status_code, 200)
         self.assertEqual(d_safe.json()["confirm_choices"], [])
@@ -455,7 +455,7 @@ class TestAPIPrivacyAndRateLimiting(unittest.TestCase):
         d_res = self.client.post(
             "/api/draft",
             headers=hdr,
-            json={"transcript": "banarasi saree 50 pieces 800 rupees 2 weeks", "lang": "hi", "careful_mode": False},
+            json={"transcript": "banarasi saree 50 pieces 800 rupees each 2 weeks", "lang": "hi", "careful_mode": False},
         )
         draft_id = d_res.json()["draft_id"]
 

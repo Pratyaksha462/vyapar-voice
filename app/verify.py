@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
+from app.basis import strip_app_derived
 from app.deadlines import find_deadline
 from app.engine import _LETTER_AFTER, _LETTER_BEFORE, _overlaps, _preprocess_transcript
 from app.languages import DEFAULT_LANG, NATIVE_DIGIT_TRANS, SUPPORTED_LANGS
@@ -239,7 +240,7 @@ def _extract_prices_from_segment(
 def extract_terms(text: str, lang: str = DEFAULT_LANG) -> Dict[str, Any]:
     """Extract normalized commercial terms (quantity, unit price, currency, lead_time_days) from any script."""
     _ = _norm_lang(lang)
-    processed = _preprocess_for_verification(text)
+    processed = _preprocess_for_verification(strip_app_derived(text))
     lower = processed.lower()
 
     # The delivery date's digits ("1" of "1 Jan") must never be mistaken for a quantity or price.

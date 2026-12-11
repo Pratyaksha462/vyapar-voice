@@ -1443,6 +1443,16 @@ function matchSpokenChoiceNumber(spoken, valA, valB) {
 function handleVoiceConfirmation(spoken) {
   if (state.confirmChoices && state.confirmChoices.length > 0) {
     const choice = state.confirmChoices[0];
+    if (choice.kind === "price_basis") {
+      const option = spokenBasisChoice(spoken);
+      if (option) {
+        resolveForcedChoice(choice.term, 0, option);
+      } else {
+        setPhase("VERIFYING", `💰 ${choice.question_en || choice.spoken_question}`);
+        speakLocal(choice.spoken_question);
+      }
+      return;
+    }
     const picked = matchSpokenChoiceNumber(spoken, choice.heard_value, choice.twin_value);
     if (picked !== null) {
       resolveForcedChoice(choice.term, picked);
@@ -1566,8 +1576,9 @@ async function processTranscript(transcript) {
       setPhase("IDLE", `✗ ${data.verification.summary || "Terms do not match — say it again."}`);
       speakLocal(warnSpeech);
     } else if (state.confirmChoices.length > 0) {
-      const q = state.confirmChoices[0].spoken_question;
-      setPhase("VERIFYING", `🔢 Confirm number: ${q}`);
+      const first = state.confirmChoices[0];
+      const q = first.spoken_question;
+      setPhase("VERIFYING", first.kind === "price_basis" ? `💰 ${first.question_en || q}` : `🔢 Confirm number: ${q}`);
       speakLocal(q);
     } else if (data.price_check && data.price_check.status === "unusual") {
       const qSpeech = data.price_check.spoken_question || readback;
@@ -1611,23 +1622,50 @@ function renderConfirmChoiceCard(choices) {
     return;
   }
   const c = list[0];
+  const isBasis = c.kind === "price_basis" && Array.isArray(c.options) && c.options.length === 2;
   els.confirmChoiceCard.classList.remove("hidden");
+  els.confirmChoiceCard.classList.toggle("is-basis", isBasis);
+  const title = document.getElementById("confirmChoiceTitle");
+  if (title) title.textContent = isBasis ? "💰 Per piece, or total? (Tap or Speak)" : "🔢 Confirm Number (Tap or Speak)";
   if (els.confirmChoiceQuestion) els.confirmChoiceQuestion.textContent = c.spoken_question || "";
-  if (els.choiceOptABtn) {
-    els.choiceOptABtn.textContent = String(c.heard_value);
-    els.choiceOptABtn.dataset.term = c.term;
-    els.choiceOptABtn.dataset.val = String(c.heard_value);
+  const hint = document.getElementById("confirmChoiceHint");
+  if (hint) {
+    hint.textContent = isBasis ? c.question_en || "" : "";
+    hint.classList.toggle("hidden", !isBasis || !c.question_en);
   }
-  if (els.choiceOptBBtn) {
-    els.choiceOptBBtn.textContent = String(c.twin_value);
-    els.choiceOptBBtn.dataset.term = c.term;
-    els.choiceOptBBtn.dataset.val = String(c.twin_value);
-  }
+  const fill = (btn, opt, numeric) => {
+    if (!btn) return;
+    btn.dataset.term = c.term;
+    if (isBasis) {
+      btn.textContent = opt.label;
+      btn.title = opt.label_en || "";
+      btn.dataset.option = opt.value;
+      btn.dataset.val = "";
+    } else {
+      btn.textContent = String(numeric);
+      btn.title = "";
+      btn.dataset.option = "";
+      btn.dataset.val = String(numeric);
+    }
+  };
+  fill(els.choiceOptABtn, isBasis ? c.options[0] : null, c.heard_value);
+  fill(els.choiceOptBBtn, isBasis ? c.options[1] : null, c.twin_value);
 }
 
-async function resolveForcedChoice(term, chosenValue) {
+// "per piece" / "total" answered by voice (hi / hinglish / mr / gu / en), mirrors app/basis.py
+const SPOKEN_UNIT_RE = /per\s*piece|\beach\b|per\s*unit|\bper\b|प्रति|हर\s*(?:एक|पीस|साड़ी|नग)?|प्रत्येक|एक\s*(?:पीस|साड़ी|नग)|पीस\s*का|नग|દરેક|પ્રતિ|એક\s*પીસ|દીઠ|\bprati\b|\bhar\b|\bek\s*piece\b/i;
+const SPOKEN_TOTAL_RE = /\btotal\b|all\s*together|altogether|in\s*(?:all|total)|\bwhole\b|\blot\b|टोटल|कुल|सब\s*मिलाकर|मिलाकर|सबका|पूरा|पूरे|एकूण|मिळून|सगळे|કુલ|ટોટલ|મળીને|બધું|\bkul\b|\bsabka\b|\bekun\b/i;
+function spokenBasisChoice(spoken) {
+  const unit = SPOKEN_UNIT_RE.test(spoken || "");
+  const total = SPOKEN_TOTAL_RE.test(spoken || "");
+  if (unit && !total) return "unit";
+  if (total && !unit) return "total";
+  return null;
+}
+
+async function resolveForcedChoice(term, chosenValue, chosenOption = null) {
   if (!state.currentEntities) return;
-  setPhase("PROCESSING", `Updating ${term} to ${chosenValue}...`);
+  setPhase("PROCESSING", term === "price_basis" ? "Saving your answer..." : `Updating ${term} to ${chosenValue}...`);
   try {
     const res = await fetch("/api/resolve-choice", {
       method: "POST",
@@ -1639,7 +1677,8 @@ async function resolveForcedChoice(term, chosenValue) {
         draft_id: state.currentDraftId,
         entities: state.currentEntities,
         chosen_term: term,
-        chosen_value: Number(chosenValue),
+        chosen_value: Number(chosenValue) || 0,
+        chosen_option: chosenOption || null,
         lang: state.lang,
         deal_id: state.currentDealId,
         careful_mode: state.carefulMode,
@@ -1656,13 +1695,17 @@ async function resolveForcedChoice(term, chosenValue) {
     state.currentOrderTotal = data.order_total || null;
     state.currentVerification = data.verification || null;
     state.currentPriceCheck = data.price_check || null;
-    state.confirmChoices = [];
+    state.confirmChoices = Array.isArray(data.confirm_choices) ? data.confirm_choices : [];
     state.priceSanityConfirmed = !(data.price_check && data.price_check.status === "unusual");
 
     renderDraft(data);
     loadHistory();
     loadDeals();
-    if (data.price_check && data.price_check.status === "unusual") {
+    if (state.confirmChoices.length > 0) {
+      const next = state.confirmChoices[0];
+      setPhase("VERIFYING", `${next.kind === "price_basis" ? "💰" : "🔢"} ${next.question_en || next.spoken_question}`);
+      speakLocal(next.spoken_question);
+    } else if (data.price_check && data.price_check.status === "unusual") {
       setPhase("VERIFYING", "⚠️ Unusual price vs your past deals. Confirm price before unlocking.");
       speakLocal(data.price_check.spoken_question || readback);
     } else {
@@ -1670,7 +1713,7 @@ async function resolveForcedChoice(term, chosenValue) {
       speakLocal(readback);
     }
   } catch {
-    setPhase("VERIFYING", "Could not update choice. Tap the number again.");
+    setPhase("VERIFYING", "Could not update choice. Tap the answer again.");
   }
 }
 
@@ -1823,7 +1866,7 @@ function _currentConfirmEngineLabel() {
 async function confirmDraft(spokenConfirmation = "") {
   if (state.confirmChoices && state.confirmChoices.length > 0) {
     const c = state.confirmChoices[0];
-    setPhase("VERIFYING", `🔢 Confirm number first: ${c.spoken_question}`);
+    setPhase("VERIFYING", `${c.kind === "price_basis" ? "💰 Answer first" : "🔢 Confirm number first"}: ${c.question_en || c.spoken_question}`);
     speakLocal(c.spoken_question);
     return;
   }
@@ -2201,12 +2244,12 @@ els.confirmBtn.addEventListener("click", () => confirmDraft("Tap Confirm"));
 if (els.priceAckBtn) els.priceAckBtn.addEventListener("click", acknowledgeUnusualPrice);
 if (els.choiceOptABtn) {
   els.choiceOptABtn.addEventListener("click", () => {
-    resolveForcedChoice(els.choiceOptABtn.dataset.term, els.choiceOptABtn.dataset.val);
+    resolveForcedChoice(els.choiceOptABtn.dataset.term, els.choiceOptABtn.dataset.val, els.choiceOptABtn.dataset.option);
   });
 }
 if (els.choiceOptBBtn) {
   els.choiceOptBBtn.addEventListener("click", () => {
-    resolveForcedChoice(els.choiceOptBBtn.dataset.term, els.choiceOptBBtn.dataset.val);
+    resolveForcedChoice(els.choiceOptBBtn.dataset.term, els.choiceOptBBtn.dataset.val, els.choiceOptBBtn.dataset.option);
   });
 }
 if (els.choiceSpeakBtn) {

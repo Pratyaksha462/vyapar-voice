@@ -87,11 +87,29 @@ def find_confirm_choices(
     *,
     careful_mode: bool = True,
     resolved_terms: Optional[List[str]] = None,
+    ask_price_basis: bool = False,
 ) -> List[Dict[str, Any]]:
-    """Return at most ONE forced-choice disambiguation item if a confusable twin is present."""
-    if not careful_mode or not result or result.get("needs_clarification"):
+    """Return at most ONE forced-choice item: a confusable-number twin (careful mode) first, then, when
+    `ask_price_basis` is on and the engine could not tell, "per piece or total?"."""
+    if not result or result.get("needs_clarification"):
         return []
+    entities = result.get("entities") or {}
+    twin_choice = _find_twin_choice(result, lang, careful_mode, resolved_terms)
+    if twin_choice:
+        return twin_choice
+    if ask_price_basis and entities.get("needs_price_basis"):
+        from app.engine import build_price_basis_choice  # lazy: engine does not import this module
 
+        choice = build_price_basis_choice(entities, lang)
+        return [choice] if choice else []
+    return []
+
+
+def _find_twin_choice(
+    result: Dict[str, Any], lang: str, careful_mode: bool, resolved_terms: Optional[List[str]]
+) -> List[Dict[str, Any]]:
+    if not careful_mode:
+        return []
     resolved = set(resolved_terms or [])
     entities = result.get("entities") or {}
     order_total = result.get("order_total") or {}
@@ -120,12 +138,20 @@ def find_confirm_choices(
     return []
 
 
-def apply_chosen_term(entities: Dict[str, Any], chosen_term: str, chosen_value: int) -> Dict[str, Any]:
-    """Return a copy of entities with chosen_term updated cleanly to chosen_value."""
+def apply_chosen_term(
+    entities: Dict[str, Any], chosen_term: str, chosen_value: int = 0, chosen_option: Optional[str] = None
+) -> Dict[str, Any]:
+    """Return a copy of entities with chosen_term updated cleanly to chosen_value (or chosen_option)."""
     updated = dict(entities or {})
-    val_str = str(int(chosen_value))
+    val_str = str(int(chosen_value or 0))
 
-    if chosen_term == "quantity":
+    if chosen_term == "price_basis":
+        option = "total" if str(chosen_option or "").lower() == "total" else "unit"
+        updated["price_scope"] = "total" if option == "total" else "unit"
+        updated["price_basis_cue"] = option
+        updated["price_basis_confirmed"] = True
+        updated["needs_price_basis"] = False
+    elif chosen_term == "quantity":
         raw_qty = str(updated.get("quantity") or "").strip()
         m = re.match(r"^\d+(?:\.\d+)?\s*(.+)$", raw_qty)
         unit = m.group(1) if m else ("piece" if chosen_value == 1 else "pieces")

@@ -163,4 +163,6 @@ def canonical_terms_text(entities: Dict[str, Any]) -> str:
         parts.append(str(entities["price"]))
     if (entities or {}).get("timeline"):
         parts.append(str(entities["timeline"]))
+    if (entities or {}).get("deadline_iso") and (entities or {}).get("deadline_label"):
+        parts.append(f"by {entities['deadline_label']}")
     return " ".join(parts).strip()

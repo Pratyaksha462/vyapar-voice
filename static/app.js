@@ -115,14 +115,17 @@ const LANG_TAGS = {
 const CONFIRM_WORDS = [
   "haan", "han", "theek", "thik", "yes", "ok", "confirm", "send", "bhej",
   "हाँ", "हां", "ठीक", "सही", "भेज", "भेजो", "पक्का", "मंज़ूर", "मंजूर", "ओके", "सै",
-  "हो", "होय", "बरोबर", "पाठवा",
-  "હા", "બરાબર", "ઠીક", "મોકલ",
+  "हो", "होय", "बरोबर", "पाठवा", "ओके", "मान्य", "बरं",
+  "હા", "હાં", "બરાબર", "બરોબર", "ઠીક", "મોકલ", "ઓકે", "પાક્કું", "મંજૂર", "સાચું",
   "சரி", "ஆமாம்", "ஓகே",
   "సరే", "అవును",
   "হ্যাঁ", "ঠিক",
   "ಹೌದು", "ಸರಿ",
   "ശരി", "അതെ",
 ];
+
+// ASCII + Devanagari/Gujarati/Bengali/Tamil/Telugu/Kannada/Malayalam digits
+const SPOKEN_DIGIT_RE = /[0-9\u0966-\u096F\u0AE6-\u0AEF\u09E6-\u09EF\u0BE6-\u0BEF\u0C66-\u0C6F\u0CE6-\u0CEF\u0D66-\u0D6F]/;
 
 function getOrCreateDeviceId() {
   try {
@@ -774,6 +777,40 @@ function stripSpokenEcho(rawText, spokenRef) {
   return capWords.filter((_, idx) => !drop[idx]).join(" ").trim();
 }
 
+// Browser (offline) voices: Chrome on most laptops ships a Hindi voice but NO Marathi/Gujarati/Tamil/...
+// voice. Pick the best real match; never let the browser fall back to its default English voice.
+const VOICE_FALLBACK_LANG = { mr: "hi", hr: "hi" }; // same Devanagari script, a Hindi voice is understandable
+const LANG_DISPLAY = {
+  hi: "Hindi", mr: "Marathi", hr: "Haryanvi", gu: "Gujarati", ta: "Tamil", te: "Telugu", bn: "Bengali",
+  kn: "Kannada", ml: "Malayalam", en: "English",
+};
+
+function pickBrowserVoice(lang, locale) {
+  const voices = window.speechSynthesis.getVoices() || [];
+  const norm = (v) => v.lang.toLowerCase().replace("_", "-");
+  const exact = voices.find((v) => norm(v).startsWith(locale.toLowerCase()));
+  if (exact) return { voice: exact, substitute: null };
+  const sub = VOICE_FALLBACK_LANG[lang];
+  if (sub) {
+    const near = voices.find((v) => norm(v).startsWith(sub));
+    if (near) return { voice: near, substitute: LANG_DISPLAY[sub] };
+  }
+  return { voice: null, substitute: null };
+}
+
+function notifyNoVoice(lang, substitute = null) {
+  const noticeKey = `${lang}:${substitute || "none"}`;
+  state.voiceNoticesShown = state.voiceNoticesShown || new Set();
+  if (state.voiceNoticesShown.has(noticeKey)) return; // once per session, not on every sentence
+  state.voiceNoticesShown.add(noticeKey);
+  const name = LANG_DISPLAY[lang] || lang;
+  showSpeechToast(
+    substitute
+      ? `🔈 No ${name} voice on this device, using a ${substitute} voice. Connect to the internet for the natural ${name} voice.`
+      : `🔇 No ${name} voice on this device, so it can't be read aloud. Connect to the internet for the natural ${name} voice, or read the text on screen.`
+  );
+}
+
 async function speakText(text, lang = "hi", onDone = null) {
   if (state.phase === "LISTENING" && state.abortListeningFn) {
     state.abortListeningFn();
@@ -826,12 +863,19 @@ async function speakText(text, lang = "hi", onDone = null) {
       finishSpeech();
       return;
     }
-    const utter = new SpeechSynthesisUtterance(text);
-    const voices = window.speechSynthesis.getVoices();
     const locale = TTS_LOCALES[lang] || "hi-IN";
-    const match = voices.find((v) => v.lang.toLowerCase().replace("_", "-").startsWith(locale.toLowerCase()));
-    if (match) utter.voice = match;
-    utter.lang = locale;
+    const voice = pickBrowserVoice(lang, locale);
+    if (!voice.voice) {
+      // No installed voice can read this script. Speaking anyway makes the browser read it with its
+      // default (English) voice, which sounds like Marathi/Gujarati "said in English". Say so instead.
+      notifyNoVoice(lang);
+      finishSpeech();
+      return;
+    }
+    if (voice.substitute) notifyNoVoice(lang, voice.substitute);
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.voice = voice.voice;
+    utter.lang = voice.voice.lang || locale;
     utter.rate = 0.95;
     utter.onend = finishSpeech;
     utter.onerror = finishSpeech;
@@ -1414,7 +1458,10 @@ function handleVoiceConfirmation(spoken) {
     return;
   }
   const words = spoken.toLowerCase().split(/[\s,.!?।"'()]+/).filter(Boolean);
-  if (words.some((w) => CONFIRM_WORDS.includes(w))) {
+  // A confirmation is short and carries no numbers. Anything with a number ("50 साड़ी भेज दो",
+  // "दर १२ डॉलर हो", "1 जनवरी तक") is an edit, even if it contains a word like "हो" / "भेज" / "send".
+  const looksLikeEdit = SPOKEN_DIGIT_RE.test(spoken) || words.length > 6;
+  if (!looksLikeEdit && words.some((w) => CONFIRM_WORDS.includes(w))) {
     if (state.currentPriceCheck && state.currentPriceCheck.status === "unusual" && !state.priceSanityConfirmed) {
       acknowledgeUnusualPrice();
       return;
@@ -1692,6 +1739,29 @@ function renderVerificationBox(verification) {
   updateSendGateState();
 }
 
+// How the artisan's lead time measures up against the BUYER's deadline.
+function renderDeliveryCheck(check) {
+  const box = document.getElementById("deliveryCheck");
+  if (!box) return;
+  box.classList.remove("is-ok", "is-late", "is-open");
+  if (!check || !["fits", "late", "unknown"].includes(check.status)) {
+    box.classList.add("hidden");
+    return;
+  }
+  if (check.status === "fits") {
+    const spare = check.slack_days > 0 ? `, ${check.slack_days} day${check.slack_days === 1 ? "" : "s"} to spare` : "";
+    box.textContent = `✅ Meets the buyer's deadline (${check.need_label})${spare}`;
+    box.classList.add("is-ok");
+  } else if (check.status === "late") {
+    box.textContent = `⛔ ${check.late_days} day${check.late_days === 1 ? "" : "s"} after the buyer's deadline (${check.need_label}) — ready around ${check.ready_label}`;
+    box.classList.add("is-late");
+  } else {
+    box.textContent = `⏱ Buyer needs it by ${check.need_label}. Say your lead time so it can be checked.`;
+    box.classList.add("is-open");
+  }
+  box.classList.remove("hidden");
+}
+
 function renderDraft(data) {
   els.draftCard.classList.remove("hidden");
   els.verifyGate.classList.remove("hidden");
@@ -1701,6 +1771,8 @@ function renderDraft(data) {
   renderConfirmChoiceCard(data.confirm_choices || []);
   renderPriceCheckCard(data.price_check || null);
   updateSendGateState();
+
+  renderDeliveryCheck((data.entities && data.entities.delivery_check) || null);
 
   if (data.confidence_warning) {
     els.warningBanner.textContent = `⚠️ ${data.confidence_warning}`;
@@ -1942,6 +2014,13 @@ function setBuyerContext(entities) {
   if (entities && entities.product && entities.product !== "handcrafted order") parts.push(entities.product);
   if (entities && entities.quantity) parts.push(entities.quantity);
   if (entities && entities.price) parts.push(entities.price);
+  const need = entities && entities.buyer_need;
+  if (need) {
+    if (need.iso && need.kind === "relative") parts.push(`needs within ${need.text} (by ${need.label})`);
+    else if (need.iso) parts.push(`needs by ${need.label}`);
+    else if (need.label) parts.push(`needs by ${need.label} (date not given)`);
+    if (need.urgent) parts.push("urgent");
+  }
   if (parts.length) {
     els.buyerContextText.textContent = `Replying to buyer: ${parts.join(" • ")}`;
     els.buyerContextPill.classList.remove("hidden");

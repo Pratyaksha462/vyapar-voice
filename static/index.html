@@ -82,6 +82,20 @@
             >
               Counter-Offer
             </button>
+            <button
+              type="button"
+              class="chip buyer-chip"
+              data-buyer-sample="Hi, we need 12 sarees by 1 January for our boutique. What is your price per piece in rupees?"
+            >
+              Buyer Deadline (1 Jan)
+            </button>
+            <button
+              type="button"
+              class="chip buyer-chip"
+              data-buyer-sample="Hello, we need 20 sarees delivered within 1 week. What is your price per piece in rupees?"
+            >
+              Buyer: Within 1 Week
+            </button>
           </div>
           <div id="buyerTranslationBox" class="readback-box buyer-result hidden">
             <strong id="buyerTranslationTitle">Buyer Message Summary:</strong>
@@ -248,6 +262,12 @@
           <button class="chip" data-sample="Buyer ko bolo 2 kodi zari silk saree hai, 1500 rupees per piece, 2 weeks lagega">
             Trade Jargon (2 Kodi Zari)
           </button>
+          <button class="chip" data-sample="12 sarees 1 Jan tak chahiye">
+            Deadline: 1 Jan
+          </button>
+          <button class="chip chip-warn" data-sample="12 sarees 1500 rupees each 4 weeks, need it by tomorrow">
+            Deadline Too Tight
+          </button>
           <button class="chip chip-warn" data-sample="bhaiya woh jhakas wala patti bhej dena">
             Unclear Slang Test
           </button>
@@ -273,6 +293,7 @@
           </div>
         </div>
 
+        <div id="deliveryCheck" class="delivery-check hidden" role="status" aria-live="polite"></div>
         <div id="warningBanner" class="warning-banner hidden"></div>
         <div id="verificationBox" class="verify-check-box hidden">
           <div id="verifyBadge" class="verify-badge"></div>

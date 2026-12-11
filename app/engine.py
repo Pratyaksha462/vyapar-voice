@@ -4,6 +4,25 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 import httpx
 
+from app.deadlines import (
+    DEADLINE_DEFAULTS,
+    assess_delivery,
+    buyer_deadline_text,
+    buyer_need_from_entities,
+    buyer_need_text,
+    check_feasibility,
+    deadline_date,
+    deadline_entities,
+    find_deadline,
+    has_deadline,
+    localize_buyer_need_sentence,
+    localize_deadline_sentence,
+    localize_urgent_sentence,
+    need_english_lines,
+    need_english_warning,
+    timeline_to_days,
+    today_ist,
+)
 from app.languages import (  # noqa: F401
     BENGALI_TOKENS,
     BUYER_PACKS as _BUYER_PACKS,
@@ -231,8 +250,17 @@ def _fold_descending_scales(text: str) -> str:
             return text
 
 
+_SPOKEN_SCALE_WORDS = (
+    r"(?:सौ|शंभर|સો|हजार|हज़ार|હજાર|लाख|લાખ|करोड़|करोड|કરોડ|"
+    r"hundred|thousand|lakh|laakh|sau|hajaar|hazaar|hajar|crore)"
+)
+# "एक सौ पचास" / "दो सौ 25" -> 150 / 225 (a spelled-out hundred followed by 1-99 is ONE number)
+_HUNDRED_THEN_SMALL = re.compile(r"(?<![\d.])(\d+)\s*(?:सौ|शंभर|સો|sau|hundred)\s+(\d{1,2})(?![\d.])", re.I)
+
+
 def _apply_scale_words(text: str, *, expand_standalone: bool = False) -> str:
     """Turn '25 हजार' / '10 करोड़' / '5 hundred' into expanded digits across Indian & Western scales."""
+    text = _HUNDRED_THEN_SMALL.sub(lambda m: str(int(m.group(1)) * 100 + int(m.group(2))), text)
     for pat, standalone_words, mult in _SCALE_TIERS:
         def _repl(m: "re.Match[str]", mult: int = mult) -> str:
             val = float(m.group(1)) * mult
@@ -276,6 +304,7 @@ def _normalize_spoken_numbers(text: str) -> str:
     converted: List[str] = []
     prev_stripped = ""
     prev_from_tens = False
+    prev_fused_hundred = False  # previous token was a spelled hundreds word (एकशे / એકસો / दोनशे ...)
     for idx, tok in enumerate(tokens):
         bare = re.sub(r"[^\w]", "", tok.lower())
         stripped = tok.strip(".,!?;:।\"'()[]")
@@ -300,16 +329,47 @@ def _normalize_spoken_numbers(text: str) -> str:
         if prev_from_tens and is_unit and converted and converted[-1] in _TENS_NUMBERS:
             converted[-1] = str(int(converted[-1]) + int(mapped_val))
             prev_from_tens = False
+            prev_fused_hundred = False
+        elif (
+            prev_fused_hundred
+            and converted
+            and mapped_val is not None
+            and mapped_val.isdigit()
+            and 1 <= int(mapped_val) <= 99
+        ):
+            # "एकशे पन्नास" (100 + 50) is ONE number: 150
+            converted[-1] = str(int(converted[-1]) + int(mapped_val))
+            prev_fused_hundred = False
+            prev_from_tens = False
         else:
             converted.append(mapped_val if mapped_val is not None else tok)
             prev_from_tens = is_tens
+            prev_fused_hundred = bool(
+                mapped_val is not None
+                and mapped_val.isdigit()
+                and 100 <= int(mapped_val) <= 900
+                and int(mapped_val) % 100 == 0
+                and stripped in NATIVE_TOKENS
+            )
         prev_stripped = stripped.lower()
 
     joined = " ".join(converted)
-    # Handle "साढ़े 3 हजार" -> "3.5 हजार" / "साढ़े 3 हफ्ते" -> "3.5 हफ्ते" before scaling.
+    # Indian fraction words, resolved before scaling:
+    #   साढ़े/साडे/સાડા 3 हजार -> 3.5 हजार      सवा/सव्वा/સવા लाख -> 1.25 लाख (सवा 3 लाख -> 3.25 लाख)
+    #   पौने/पावणे/પોણા 2 लाख -> 1.75 लाख
     joined = re.sub(
-        r"साढ़े\s+(\d+(?:\.\d+)?)\b",
+        r"(?:साढ़े|साढे|साडे|સાડા)\s+(\d+(?:\.\d+)?)\b",
         lambda m: f"{float(m.group(1)) + 0.5:g}",
+        joined,
+    )
+    joined = re.sub(
+        rf"(?:सवा|सव्वा|સવા)\s+(?:(\d+(?:\.\d+)?)\s+)?(?={_SPOKEN_SCALE_WORDS})",
+        lambda m: f"{(float(m.group(1)) if m.group(1) else 1.0) + 0.25:g} ",
+        joined,
+    )
+    joined = re.sub(
+        rf"(?:पौने|पावणे|પોણા)\s+(\d+(?:\.\d+)?)\s+(?={_SPOKEN_SCALE_WORDS})",
+        lambda m: f"{float(m.group(1)) - 0.25:g} ",
         joined,
     )
     return _apply_scale_words(joined, expand_standalone=True)
@@ -421,6 +481,11 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
                 break
 
     excluded_spans: List[Tuple[int, int]] = []
+
+    # Delivery deadline ("1 Jan tak", "15 तारीख", "kal", "Diwali") is parsed first and its digits are
+    # excluded below, so the "1" of "1 Jan" can never be read as a quantity, price or lead time.
+    deadline_info = find_deadline(lower)
+    excluded_spans.extend(deadline_info["spans"])
 
     # Lead time / delivery timeline detection across all 9 languages
     time_match = re.search(
@@ -610,7 +675,7 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
         re.search(
             r"(?:\bmoq\b|minimum\s+(?:order|qty|quantity|pieces|pcs|units?|sarees?|items?)|"
             r"min\.?\s*(?:order|qty|quantity)|\bminimum\s+\d+\s*(?:पीस|नग|साड़ी|साडी|પીસ|pieces?|pcs?|units?|sarees?)?|"
-            r"(?:न्यूनतम|कम[\s\-]*से[\s\-]*कम|कम\s+तै\s+कम|किमान|कमीत\s+कमी|ઓછામાં\s+ઓછ[ાો])\s+"
+            r"(?:न्यूनतम|कम[\s\-]*से[\s\-]*कम|कम\s+तै\s+कम|किमान|कमीत[\s\-]*कमी|ન્યૂનતમ|ન્યુનતમ|ઓછામાં\s+ઓછ[ાોીું])\s+"
             r"(?:ऑर्डर|आर्डर|गिनती|मात्रा|संख्या|જથ્થો|ઓર્ડર|\d+\s*(?:पीस|नग|साड़ी|साडी|સાડી|પીસ|pieces?|pcs?|units?|sarees?)))",
             lower,
             re.I,
@@ -655,6 +720,7 @@ def _extract_entities(processed_text: str) -> Dict[str, Any]:
         "stance": stance,
         "is_moq": is_moq,
         "price_scope": price_scope,
+        **deadline_entities(deadline_info),
     }
 
 
@@ -673,6 +739,8 @@ def _with_defaults(entities: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         "stance": None,
         "is_moq": False,
         "price_scope": "unit",
+        **DEADLINE_DEFAULTS,
+        "buyer_need": None,  # what the BUYER requires (date / duration / urgent): never the artisan's own promise
     }
     base.update({k: v for k, v in (entities or {}).items() if k in base})
     if not isinstance(base["specs"], list):
@@ -701,6 +769,12 @@ def _merge_entities(previous: Dict[str, Any], new: Dict[str, Any]) -> Dict[str, 
         merged["stance"] = new["stance"]
     if new.get("is_moq"):
         merged["is_moq"] = True
+    if new.get("deadline_kind"):  # a newly spoken deadline replaces the old one
+        for key in DEADLINE_DEFAULTS:
+            if key != "urgent":
+                merged[key] = new.get(key, DEADLINE_DEFAULTS[key])
+    if new.get("urgent"):
+        merged["urgent"] = True
     return merged
 
 
@@ -774,6 +848,7 @@ def _has_commercial_entities(entities: Dict[str, Any]) -> bool:
         or entities["quantity"]
         or entities["price"]
         or entities["timeline"]
+        or entities.get("deadline_kind")
     )
 
 
@@ -787,7 +862,7 @@ def _needs_clarification(
     has_ctx = bool(buyer_context and _has_commercial_entities(_with_defaults(buyer_context)))
     recognized = (
         _has_commercial_entities(entities)
-        or (is_edit and entities["polite"])
+        or (is_edit and (entities["polite"] or entities.get("urgent")))
         or (has_ctx and bool(entities.get("stance")))
     )
     if not recognized:
@@ -861,6 +936,20 @@ def _build_readback(entities: Dict[str, Any], lang: str, gst_percent: float = 0.
         parts.append(pack["total"].format(_localize_price(total_info["plain_total"], pack)))
     if e["timeline"]:
         parts.append(pack["time"].format(_localize_timeline(e["timeline"], pack)))
+    deadline_sentence = localize_deadline_sentence(e, _normalize_lang(lang))
+    if deadline_sentence:
+        parts.append(deadline_sentence)
+    if e.get("urgent"):
+        parts.append(localize_urgent_sentence(_normalize_lang(lang)))
+    need = e.get("buyer_need")
+    if need:
+        verdict = localize_buyer_need_sentence(
+            need,
+            assess_delivery(need, timeline_to_days(e.get("timeline")), e.get("deadline_iso")),
+            _normalize_lang(lang),
+        )
+        if verdict:
+            parts.append(verdict)
 
     if not parts:
         return pack["no_parts"]
@@ -979,28 +1068,34 @@ def _compose_from_entities(
     else:
         greeting = "Hello,\n\nThank you for your inquiry regarding our work."
 
+    # Delivery wording: lead time ("in 2 weeks") and deadline ("by 1 January 2027") are different facts.
+    dl_kind = entities.get("deadline_kind")
+    dl_label = entities.get("deadline_label")
+    dl_readable = bool(dl_kind and dl_label and entities.get("deadline_key") != "invalid")
+    if timeline and dl_readable:
+        delivery_phrase = f"delivery in {timeline}, required by {dl_label}"
+    elif timeline:
+        delivery_phrase = f"delivery in {timeline}"
+    elif dl_readable:
+        delivery_phrase = f"delivery by {dl_label}"
+    else:
+        delivery_phrase = ""
+    tail = f", {delivery_phrase}" if delivery_phrase else ""
+
     lines = [greeting]
     if stance is None and not is_moq and (quantity or price):
         if is_lot_total and order_total:
             tot_disp = order_total["formatted_total"]
-            if quantity and timeline:
-                lines.append(f"\nWe can supply {quantity} for a total price of {tot_disp}, delivery in {timeline}.")
-            elif quantity:
-                lines.append(f"\nWe can supply {quantity} for a total price of {tot_disp}.")
+            if quantity:
+                lines.append(f"\nWe can supply {quantity} for a total price of {tot_disp}{tail}.")
             else:
-                lines.append(f"\nTotal order price is {tot_disp}.")
-        elif quantity and price and timeline:
-            lines.append(f"\nWe can supply {quantity} at {price} per piece, delivery in {timeline}.")
+                lines.append(f"\nTotal order price is {tot_disp}{tail}.")
         elif quantity and price:
-            lines.append(f"\nWe can supply {quantity} at {price} per piece.")
-        elif quantity and timeline:
-            lines.append(f"\nWe can supply {quantity}, delivery in {timeline}.")
+            lines.append(f"\nWe can supply {quantity} at {price} per piece{tail}.")
         elif quantity:
-            lines.append(f"\nWe can supply {quantity}.")
-        elif price and timeline:
-            lines.append(f"\nWe can quote {price} per piece, delivery in {timeline}.")
+            lines.append(f"\nWe can supply {quantity}{tail}.")
         else:
-            lines.append(f"\nWe can quote {price} per piece.")
+            lines.append(f"\nWe can quote {price} per piece{tail}.")
 
     details = []
     highlights: List[str] = []
@@ -1042,6 +1137,30 @@ def _compose_from_entities(
         details.append(f"Estimated Production Time: {timeline}")
         highlights.append(timeline)
 
+    if dl_kind and dl_label:
+        if dl_kind == "date":
+            line = f"Delivery By: {dl_label}"
+        elif entities.get("deadline_key") == "invalid":
+            line = f"Delivery By: {dl_label} (date not clear, to be confirmed)"
+        else:
+            line = f"Delivery By: {dl_label} (exact date to be confirmed)"
+        details.append(line)
+        if dl_readable:
+            highlights.append(dl_label)
+    if entities.get("urgent"):
+        details.append("Priority: Urgent (as soon as possible)")
+
+    # The buyer's own deadline, and how our lead time measures up against it.
+    buyer_need = entities.get("buyer_need")
+    delivery_check = assess_delivery(buyer_need, timeline_to_days(timeline), entities.get("deadline_iso"))
+    if delivery_check:
+        entities["delivery_check"] = delivery_check
+        details.extend(need_english_lines(buyer_need, delivery_check))
+        if buyer_need and buyer_need.get("iso") and delivery_check.get("need_label"):
+            highlights.append(delivery_check["need_label"])
+        if delivery_check.get("basis") == "lead_time" and delivery_check.get("ready_label"):
+            highlights.append(delivery_check["ready_label"])
+
     if stance == "payment_details":
         if profile.get("upi_id"):
             details.append(f"UPI ID: {profile['upi_id']}")
@@ -1077,16 +1196,30 @@ def _compose_from_entities(
         missing.append("quantity")
     if not price:
         missing.append("price")
-    if not timeline:
-        missing.append("lead time")
+    if not timeline and not dl_kind and not buyer_need:
+        missing.append("lead time or delivery date")
 
-    confidence_warning = None
+    warnings: List[str] = []
     if missing:
         joined = missing[0] if len(missing) == 1 else f"{', '.join(missing[:-1])} and {missing[-1]}"
-        confidence_warning = (
+        warnings.append(
             f"Double-check needed: {joined} not clearly detected. "
             "You can add it using 'Edit by Voice'."
         )
+    feasibility = check_feasibility(entities, timeline_to_days(timeline))
+    if feasibility and not feasibility["fits"]:
+        avail = feasibility["available_days"]
+        when = "is today or already past" if avail <= 0 else f"is only {avail} day{'s' if avail != 1 else ''} away"
+        warnings.append(
+            f"Deadline check: delivery is needed by {dl_label}, which {when}, "
+            f"but production takes about {feasibility['lead_days']:g} days."
+        )
+    if entities.get("deadline_confirm") and entities.get("deadline_note"):
+        warnings.append(f"Please confirm the delivery date: {entities['deadline_note']}.")
+    need_warning = need_english_warning(buyer_need, delivery_check, timeline)
+    if need_warning:
+        warnings.append(need_warning)
+    confidence_warning = " ".join(warnings) if warnings else None
 
     return _build_result(
         english_draft=english_draft,
@@ -1249,6 +1382,11 @@ def _apply_buyer_context(entities: Dict[str, Any], buyer_context: Optional[Dict[
         merged["specs"] = list(ctx["specs"])
     if not merged["quantity"] and ctx["quantity"]:
         merged["quantity"] = ctx["quantity"]
+    # The buyer's deadline is a REQUIREMENT, not something the artisan promised. Keep it separate so
+    # every reply is judged against it (see assess_delivery) without it ever looking like our own date.
+    need = ctx.get("buyer_need") or buyer_need_from_entities(ctx)
+    if need and not merged.get("buyer_need"):
+        merged["buyer_need"] = need
     if merged.get("stance") == "accept":
         if not merged["price"] and ctx["price"]:
             merged["price"] = ctx["price"]
@@ -1311,9 +1449,15 @@ async def apply_voice_edit(
 def _join_natural(items: List[str], sep: str, and_word: str) -> str:
     if len(items) <= 1:
         return items[0] if items else ""
+    # The "asks" clause already starts with the word for "and" ("और वे ..."): don't double it.
+    connector = sep if items[-1].lstrip().startswith(and_word.strip()) else and_word
     if len(items) == 2:
-        return f"{items[0]}{and_word}{items[1]}"
-    return f"{sep.join(items[:-1])}{and_word}{items[-1]}"
+        return f"{items[0]}{connector}{items[1]}"
+    return f"{sep.join(items[:-1])}{connector}{items[-1]}"
+
+
+def _deadline_unclear_clause(lang: str) -> str:
+    return localize_deadline_sentence({"deadline_kind": "vague", "deadline_key": "invalid"}, _normalize_lang(lang)) or ""
 
 
 def _local_translate_buyer_message(message: str, lang: str) -> Dict[str, Any]:
@@ -1451,7 +1595,16 @@ def _local_translate_buyer_message(message: str, lang: str) -> Dict[str, Any]:
     elif wants_faster:
         clauses.append(bp["faster_delivery"])
 
-    if is_urgent:
+    entities["buyer_need"] = buyer_need_from_entities(entities)
+    buyer_deadline = buyer_need_text(entities["buyer_need"], lang)
+    if buyer_deadline:
+        if buyer_deadline[0]:
+            clauses.append(buyer_deadline[0])
+        points.append(buyer_deadline[1])
+    elif entities.get("deadline_kind") and entities.get("deadline_key") == "invalid":
+        clauses.append(_deadline_unclear_clause(lang))
+
+    if is_urgent or entities.get("urgent"):
         clauses.append(bp["urgent"])
         points.append(bp["pt_urgent"])
 
@@ -1572,6 +1725,8 @@ def highlights_for(entities: Optional[Dict[str, Any]], gst_percent: float = 0.0)
         items.append(tot["formatted_total"])
     if ent["timeline"]:
         items.append(ent["timeline"])
+    if ent.get("deadline_label") and ent.get("deadline_key") != "invalid":
+        items.append(ent["deadline_label"])
     return items
 
 
@@ -1586,3 +1741,68 @@ def recover_history_context(transcript: str, english_draft: str) -> Dict[str, An
     if not _has_commercial_entities(entities):
         return {"entities": None, "glossary_applied": []}
     return {"entities": entities, "glossary_applied": applied if not is_edit else []}
+
+
+# ---------------------------------------------------------------------------
+# Buyer-deadline helpers used by the API layer
+# ---------------------------------------------------------------------------
+def buyer_need_snippets(entities: Optional[Dict[str, Any]], lang: str = DEFAULT_LANG) -> List[str]:
+    """Exact text the draft / read-back contain about the BUYER's deadline.
+
+    Verification must ignore these: they are the buyer's dates, not terms the artisan spoke, and
+    must not be mistaken for the artisan's own lead time or delivery date.
+    """
+    ent = _with_defaults(entities)
+    need = ent.get("buyer_need")
+    if not need:
+        return []
+    check = assess_delivery(need, timeline_to_days(ent.get("timeline")), ent.get("deadline_iso"))
+    snippets = list(need_english_lines(need, check))
+    verdict = localize_buyer_need_sentence(need, check, _normalize_lang(lang))
+    if verdict:
+        snippets.append(verdict)
+    return [x for x in snippets if x]
+
+
+def carried_for_verification(buyer_context: Optional[Dict[str, Any]], entities: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The terms a buyer's message legitimately hands to the artisan's reply (for 3-way verification).
+
+    Only what `_apply_buyer_context` really inherits is expected back: product/quantity always, price
+    and lead time only when the artisan's reply is an acceptance. The buyer's own deadline or
+    timeline is a requirement, so it must never be treated as something the artisan said.
+    """
+    if not buyer_context:
+        return buyer_context
+    ctx = dict(buyer_context)
+    accepted = (entities or {}).get("stance") == "accept"
+    for key in ("deadline_iso", "deadline_label", "deadline_kind", "deadline_key", "deadline_confirm", "deadline_note",
+                "deadline_source", "buyer_need", "urgent"):
+        ctx.pop(key, None)
+    if not accepted:
+        for key in ("price", "timeline", "timeline_hindi"):
+            ctx[key] = None
+    return ctx
+
+
+def delivery_terms_for_order(entities: Optional[Dict[str, Any]]) -> str:
+    """Delivery wording for the order record / receipt: the artisan's date, the buyer's requirement,
+    and any gap between them, so the contract states what was actually agreed."""
+    ent = _with_defaults(entities)
+    own = ""
+    if ent.get("deadline_label") and ent.get("deadline_kind"):
+        own = ent["deadline_label"] if ent["deadline_kind"] == "date" else f"{ent['deadline_label']} (exact date to be confirmed)"
+    need = ent.get("buyer_need")
+    check = assess_delivery(need, timeline_to_days(ent.get("timeline")), ent.get("deadline_iso")) if need else None
+    if not need or not check:
+        return own
+    need_label = need.get("label") or ("as soon as possible" if need.get("urgent") else "")
+    if own:
+        if need.get("iso") and ent.get("deadline_iso") and ent["deadline_iso"] != need["iso"]:
+            return f"{own} (buyer requested {need_label})"
+        return own
+    status = check.get("status")
+    if status == "fits":
+        return f"{need_label} (as requested by buyer)"
+    if status == "late":
+        return f"Ready by {check['ready_label']} (buyer requested {need_label})"
+    return f"Buyer requested {need_label} (not yet confirmed)" if need_label else ""

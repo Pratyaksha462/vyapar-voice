@@ -27,6 +27,9 @@ from app.confusables import apply_chosen_term, canonical_terms_text, find_confir
 from app.engine import (
     SUPPORTED_LANGS,
     apply_voice_edit,
+    buyer_need_snippets,
+    carried_for_verification,
+    delivery_terms_for_order,
     generate_b2b_draft,
     highlights_for,
     recover_history_context,
@@ -209,6 +212,7 @@ def init_db() -> None:
             ("device_id_hash", "TEXT NOT NULL DEFAULT ''"),
             ("terms_fingerprint", "TEXT NOT NULL DEFAULT ''"),
             ("receipt_ref", "TEXT NOT NULL DEFAULT ''"),
+            ("delivery_by", "TEXT NOT NULL DEFAULT ''"),
         ):
             if col_name not in order_cols:
                 conn.execute(f"ALTER TABLE orders ADD COLUMN {col_name} {col_def}")
@@ -630,6 +634,8 @@ def _structured_terms_from_result(result: Dict[str, Any]) -> Tuple[Optional[floa
     entities = result.get("entities") or {}
     product_kw = (entities.get("product") or "handcrafted order").strip().lower() or "handcrafted order"
     draft_text = result.get("english_draft") or ""
+    for snippet in buyer_need_snippets(entities, result.get("lang") or "hi"):
+        draft_text = draft_text.replace(snippet, " ")  # the buyer's dates are not our lead time
     terms = extract_terms(draft_text, "hi")
     q = terms.get("quantity")
     p = terms.get("price")
@@ -761,7 +767,8 @@ async def create_draft(
             result["english_draft"],
             result["local_readback"],
             result["lang"],
-            carried_terms=req.buyer_context,
+            carried_terms=carried_for_verification(req.buyer_context, result["entities"]),
+            ignore_snippets=buyer_need_snippets(result["entities"], result["lang"]),
         )
         _, _, unit_price, currency, product_kw, _ = _structured_terms_from_result(result)
         result["price_check"] = evaluate_price_sanity(
@@ -816,6 +823,7 @@ async def edit_draft(
             result["local_readback"],
             result["lang"],
             carried_terms=req.previous_entities,
+            ignore_snippets=buyer_need_snippets(result["entities"], result["lang"]),
         )
         _, _, unit_price, currency, product_kw, _ = _structured_terms_from_result(result)
         result["price_check"] = evaluate_price_sanity(
@@ -863,6 +871,7 @@ def resolve_choice(
         result["english_draft"],
         result["local_readback"],
         result["lang"],
+        ignore_snippets=buyer_need_snippets(result["entities"], result["lang"]),
     )
     _, _, unit_price, currency, product_kw, _ = _structured_terms_from_result(result)
     result["price_check"] = evaluate_price_sanity(
@@ -921,6 +930,18 @@ async def translate_buyer(
                 req.deal_id,
                 title=_deal_title_from_entities(res.get("buyer_entities"), "Buyer Inquiry"),
             )
+            # A later buyer message ("price is a bit high...") must not wipe an earlier deadline.
+            prev_row = conn.execute(
+                "SELECT buyer_entities FROM deals WHERE id = ? AND device_id = ?", (deal_id, device_id)
+            ).fetchone()
+            try:
+                prev_need = (json.loads(prev_row[0]) or {}).get("buyer_need") if prev_row and prev_row[0] else None
+            except (TypeError, ValueError):
+                prev_need = None
+            new_ent = res.get("buyer_entities") or {}
+            if prev_need and not new_ent.get("buyer_need"):
+                new_ent["buyer_need"] = {**prev_need, "carried": True}
+                res["buyer_entities"] = new_ent
             buyer_ent_json = json.dumps(res.get("buyer_entities") or {}, ensure_ascii=False)
             new_title = _deal_title_from_entities(res.get("buyer_entities"), "")
             conn.execute(
@@ -1261,6 +1282,9 @@ def create_order(
         if not lead_time:
             lead_time = "As agreed"
 
+        # Delivery date (a material contract term, so it is part of the tamper-evident fingerprint).
+        delivery_by = delivery_terms_for_order(ent).strip()
+
         prof = _get_shop_profile(device_id)
         upi_id = str(prof.get("upi_id") or "").strip()
         payment_details = (
@@ -1284,6 +1308,7 @@ def create_order(
             currency=currency,
             lead_time=lead_time,
             total=formatted_total,
+            delivery_by=delivery_by,
         )
         terms_fingerprint = compute_terms_fingerprint(canonical_terms)
         receipt_ref = compute_receipt_ref(order_id, terms_fingerprint)
@@ -1295,9 +1320,9 @@ def create_order(
                 order_id, device_id, draft_id, deal_id, product, quantity, qty_value,
                 unit_price, currency, total_amount, formatted_total, lead_time, payment_details, created_at,
                 confirmation_transcript, confirmed_at_utc, confirmed_at_ist, engine_used,
-                device_id_hash, terms_fingerprint, receipt_ref
+                device_id_hash, terms_fingerprint, receipt_ref, delivery_by
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 order_id,
@@ -1321,6 +1346,7 @@ def create_order(
                 device_id_hash,
                 terms_fingerprint,
                 receipt_ref,
+                delivery_by,
             ),
         )
         if target_deal_id:
@@ -1346,7 +1372,8 @@ def create_order(
         f"Unit Price: {unit_price_str} ({currency})\n"
         f"Total: {formatted_total}\n"
         f"Lead Time: {lead_time}\n"
-        f"Receipt Ref: {receipt_ref}\n"
+        + (f"Delivery By: {delivery_by}\n" if delivery_by else "")
+        + f"Receipt Ref: {receipt_ref}\n"
         f"Proforma Order: {full_order_url}"
     )
     return {
@@ -1359,6 +1386,7 @@ def create_order(
         "currency": currency,
         "formatted_total": formatted_total,
         "lead_time": lead_time,
+        "delivery_by": delivery_by,
         "payment_details": payment_details,
         "created_at": now,
         "confirmed_at_utc": confirmed_at_utc,
@@ -1382,7 +1410,7 @@ def verify_order_receipt(order_id: str, request: Request) -> Dict[str, Any]:
             """
             SELECT order_id, product, quantity, unit_price, currency, formatted_total,
                    lead_time, created_at, confirmed_at_utc, confirmed_at_ist,
-                   engine_used, device_id_hash, terms_fingerprint, receipt_ref
+                   engine_used, device_id_hash, terms_fingerprint, receipt_ref, delivery_by
             FROM orders
             WHERE order_id = ?
             """,
@@ -1404,7 +1432,7 @@ def get_order_confirmation_page(order_id: str, request: Request) -> HTMLResponse
             SELECT order_id, product, quantity, unit_price, currency, formatted_total,
                    lead_time, payment_details, created_at, confirmation_transcript,
                    confirmed_at_utc, confirmed_at_ist, engine_used, device_id_hash,
-                   terms_fingerprint, receipt_ref
+                   terms_fingerprint, receipt_ref, delivery_by
             FROM orders
             WHERE order_id = ?
             """,
@@ -1435,7 +1463,8 @@ def get_order_confirmation_page(order_id: str, request: Request) -> HTMLResponse
         f"Product: {row_dict['product']} | Qty: {row_dict['quantity']} | "
         f"Unit: {unit_price_str} ({currency}) | Total: {row_dict['formatted_total']} | "
         f"Lead Time: {row_dict['lead_time']}\n"
-        f"Receipt Ref: {receipt_ref}\n"
+        + (f"Delivery By: {row_dict['delivery_by']}\n" if row_dict.get("delivery_by") else "")
+        + f"Receipt Ref: {receipt_ref}\n"
         f"{full_url}"
     )
     wa_href = f"https://wa.me/?text={quote(wa_summary)}"
@@ -1569,6 +1598,8 @@ def get_order_confirmation_page(order_id: str, request: Request) -> HTMLResponse
         </tr>
       </tbody>
     </table>
+
+    {('<p><strong>Delivery By:</strong> ' + esc(row_dict['delivery_by']) + '</p>') if row_dict.get('delivery_by') else ''}
 
     {receipt_blocks['box_html']}
 

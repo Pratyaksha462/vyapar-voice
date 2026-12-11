@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
+from app.deadlines import find_deadline
 from app.engine import _LETTER_AFTER, _LETTER_BEFORE, _overlaps, _preprocess_transcript
 from app.languages import DEFAULT_LANG, NATIVE_DIGIT_TRANS, SUPPORTED_LANGS
 
@@ -60,15 +61,15 @@ _UNIT_MAP: Dict[str, str] = {
 
 # Native-script mismatch speech warnings (strictly zero Latin letters)
 _MISMATCH_TERM_NAMES: Dict[str, Dict[str, str]] = {
-    "hi": {"quantity": "मात्रा", "price": "कीमत", "currency": "मुद्रा", "lead_time": "समय"},
-    "mr": {"quantity": "संख्या", "price": "किंमत", "currency": "चलन", "lead_time": "वेळ"},
-    "hr": {"quantity": "गिनती", "price": "भाव", "currency": "मुद्रा", "lead_time": "टेम"},
-    "gu": {"quantity": "જથ્થો", "price": "ભાવ", "currency": "ચલણ", "lead_time": "સમય"},
-    "ta": {"quantity": "எண்ணிக்கை", "price": "விலை", "currency": "நாணயம்", "lead_time": "நேரம்"},
-    "te": {"quantity": "పరిమాణం", "price": "ధర", "currency": "కరెన్సీ", "lead_time": "సమయం"},
-    "bn": {"quantity": "পরিমাণ", "price": "দাম", "currency": "মুদ্রা", "lead_time": "সময়"},
-    "kn": {"quantity": "ಪ್ರಮಾಣ", "price": "ಬೆಲೆ", "currency": "ಕರೆನ್ಸಿ", "lead_time": "ಸಮಯ"},
-    "ml": {"quantity": "അളവ്", "price": "വില", "currency": "കറൻസി", "lead_time": "സമയം"},
+    "hi": {"quantity": "मात्रा", "price": "कीमत", "currency": "मुद्रा", "lead_time": "समय", "deadline": "तारीख"},
+    "mr": {"quantity": "संख्या", "price": "किंमत", "currency": "चलन", "lead_time": "वेळ", "deadline": "तारीख"},
+    "hr": {"quantity": "गिनती", "price": "भाव", "currency": "मुद्रा", "lead_time": "टेम", "deadline": "तारीख"},
+    "gu": {"quantity": "જથ્થો", "price": "ભાવ", "currency": "ચલણ", "lead_time": "સમય", "deadline": "તારીખ"},
+    "ta": {"quantity": "எண்ணிக்கை", "price": "விலை", "currency": "நாணயம்", "lead_time": "நேரம்", "deadline": "தேதி"},
+    "te": {"quantity": "పరిమాణం", "price": "ధర", "currency": "కరెన్సీ", "lead_time": "సమయం", "deadline": "తేదీ"},
+    "bn": {"quantity": "পরিমাণ", "price": "দাম", "currency": "মুদ্রা", "lead_time": "সময়", "deadline": "তারিখ"},
+    "kn": {"quantity": "ಪ್ರಮಾಣ", "price": "ಬೆಲೆ", "currency": "ಕರೆನ್ಸಿ", "lead_time": "ಸಮಯ", "deadline": "ದಿನಾಂಕ"},
+    "ml": {"quantity": "അളവ്", "price": "വില", "currency": "കറൻസി", "lead_time": "സമയം", "deadline": "തീയതി"},
 }
 
 _MISMATCH_SPEECH_TEMPLATES: Dict[str, str] = {
@@ -241,7 +242,9 @@ def extract_terms(text: str, lang: str = DEFAULT_LANG) -> Dict[str, Any]:
     processed = _preprocess_for_verification(text)
     lower = processed.lower()
 
-    excluded_spans: List[Tuple[int, int]] = []
+    # The delivery date's digits ("1" of "1 Jan") must never be mistaken for a quantity or price.
+    deadline = find_deadline(lower)
+    excluded_spans: List[Tuple[int, int]] = list(deadline["spans"])
 
     # 1. Lead time normalized to days
     time_re = re.compile(
@@ -329,6 +332,7 @@ def extract_terms(text: str, lang: str = DEFAULT_LANG) -> Dict[str, Any]:
         "price": prices[0] if prices else None,
         "currency": prices[0]["currency"] if prices else None,
         "lead_time_days": lead_time_days,
+        "deadline_iso": deadline["iso"],
         "numbers": all_numbers,
     }
 
@@ -356,6 +360,16 @@ def _format_currency(c: Optional[str]) -> str:
     return c or "—"
 
 
+def _format_date(iso: Optional[str]) -> str:
+    if not iso:
+        return "—"
+    try:
+        y, m, d = iso.split("-")
+        return f"{int(d)} {['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][int(m) - 1]} {y}"
+    except (ValueError, IndexError):
+        return iso
+
+
 def _format_days(d: Optional[int | float]) -> str:
     if d is None:
         return "—"
@@ -379,9 +393,18 @@ def verify_terms(
     local_readback: str,
     lang: str = DEFAULT_LANG,
     carried_terms: Optional[Dict[str, Any]] = None,
+    ignore_snippets: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
-    """Compare quantity, price, currency, and lead time across spoken, draft, and readback texts."""
+    """Compare quantity, price, currency, lead time and delivery date across spoken, draft, and readback texts.
+
+    `ignore_snippets` are removed from the draft and read-back first: they are the BUYER's requested
+    dates ("Buyer's Requested Delivery: by 1 January 2027"), not terms the artisan spoke.
+    """
     norm_lang = _norm_lang(lang)
+    for snippet in ignore_snippets or []:
+        if snippet:
+            english_draft = english_draft.replace(snippet, " ")
+            local_readback = local_readback.replace(snippet, " ")
     spoken = extract_terms(spoken_text, norm_lang)
     draft = extract_terms(english_draft, "hi")
     readback = extract_terms(local_readback, norm_lang)
@@ -493,6 +516,24 @@ def verify_terms(
         if not match:
             mismatches.append(row)
 
+    # 5. Delivery date check (only when a concrete date is involved)
+    sdl = _effective_spoken("deadline_iso")
+    ddl = draft.get("deadline_iso")
+    rdl = readback.get("deadline_iso")
+    if sdl is not None or ddl is not None or rdl is not None:
+        match = sdl is not None and sdl == ddl == rdl
+        row = {
+            "key": "deadline",
+            "label": "Delivery Date",
+            "spoken": _format_date(sdl),
+            "draft": _format_date(ddl),
+            "readback": _format_date(rdl),
+            "match": match,
+        }
+        checks.append(row)
+        if not match:
+            mismatches.append(row)
+
     total = len(checks)
     matched = sum(1 for c in checks if c["match"])
     verified = len(mismatches) == 0
@@ -524,4 +565,6 @@ def _carried_to_text(entities: Dict[str, Any]) -> str:
         parts.append(str(entities["price"]))
     if entities.get("timeline"):
         parts.append(str(entities["timeline"]))
+    if entities.get("deadline_iso") and entities.get("deadline_label"):
+        parts.append(f"by {entities['deadline_label']}")
     return " ".join(parts)

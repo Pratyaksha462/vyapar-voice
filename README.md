@@ -52,6 +52,10 @@ Use **Chrome** (the mic uses the browser's Web Speech API). No microphone? Steps
 | 9 | Tap **Trade Jargon (2 Kodi Zari)** (or type `Banarasi saree zari tana bana 2 kodi 1500 rupees three weeks`) | Trade jargon is converted and a green badge above the English draft shows e.g. **Trade Glossary: 2 kodi → 40 pieces • zari → metallic zari thread**. Also understood: `darjan` (×12), `peti`, `gaj`, `thaan`, `tana bana` |
 | 10 | Tap **Unclear Slang Test** (or type gibberish like `arre bhai woh wala maal chahiye`) | **No made-up quote.** The app asks, spoken in the selected language (Hindi: *"मुझे आपका पूरा संदेश समझ नहीं आया…"*), for product, quantity and price again. An existing draft is kept untouched |
 | 11 | Switch to **MR**, **HR**, or **GU**, then tap **Trade Jargon** | Same quote, read back in Marathi (*"मी तुमच्या ग्राहकासाठी हा संदेश तयार केला आहे…"*), Haryanvi-aware Hindi (*"मैंनैं थारे ग्राहक खातर यो संदेश बणाया सै…"*), or Gujarati (*"તમારા ગ્રાહક માટે સંદેશ તૈયાર છે…"*). The written quote stays in English |
+| 13 | Tap **Deadline: 1 Jan** (it speaks `12 sarees 1 Jan tak chahiye`), then switch to **MR** / **GU** and tap it again | `Delivery By: 1 January 2027` in the draft, the date read back in your language (*"डिलीवरी की अंतिम तारीख 1 जनवरी 2027 है"*), a **Delivery Date** row in the verification table, and the `1` is **not** taken as a quantity |
+| 14 | Tap **Deadline Too Tight** | The quote keeps both facts (4 weeks production, needed by tomorrow) and warns: *"Deadline check: delivery is needed by …, which is only 1 day away, but production takes about 28 days."* |
+| 15 | In **1. Buyer's English Message** tap **Buyer: Within 1 Week** (or **Buyer Deadline (1 Jan)**), then **🔊 Listen in My Language** | The summary gives the resolved date (*"आख़िरी तारीख: 17 दिसंबर 2026"*) and the **"Replying to buyer"** pill shows *needs within 1 week (by 17 December 2026)* |
+| 16 | Reply by typing/dictating `1200 rupees per piece` (no lead time), then `1200 rupees per piece, 4 weeks`, then **Edit by Voice** `lead time 5 days kar do` | Blue *"Say your lead time so it can be checked"* → red **⛔ 21 days after the buyer's deadline** (also **spoken**: *"आपका माल 21 दिन देर से तैयार होगा"*) → green **✅ Meets the buyer's deadline, 2 days to spare**. Sending is never wrongly blocked, and the deadline survives a second buyer message |
 | 12 | Scroll to **Recent Quotes** and tap any past quote | Shows only quotes created on **your device** (`X-Device-Id` scoped). Tapping one reloads it into the draft card to replay or **✏️ Edit by Voice** |
 
 Also try a draft with no price (e.g. type `silk saree 2 weeks` in the manual box). A **"Double-check needed"** warning appears instead of guessing.
@@ -98,6 +102,7 @@ flowchart LR
 ## 🧪 Automated Tests
 
 ```bash
+make eval                      # hand-labelled negotiation dataset (evals/negotiation_cases.jsonl): per-tag scores + failures
 python3 -m unittest discover -s tests -v
 node tests/test_flow_asr.js
 node tests/test_call_flow.js
@@ -105,7 +110,10 @@ node tests/test_call_flow.js
 make test
 ```
 
-**72 automated tests** (`tests/test_engine.py`, `tests/test_verify.py`, `tests/test_pricing.py`, `tests/test_confusables.py`, `tests/test_receipt.py`, `tests/test_flow.py`, `tests/test_pages.py`, `tests/test_api.py`):
+**162 automated tests** (`tests/test_engine.py`, `tests/test_verify.py`, `tests/test_pricing.py`, `tests/test_confusables.py`, `tests/test_receipt.py`, `tests/test_flow.py`, `tests/test_pages.py`, `tests/test_api.py`):
+- `tests/test_deadlines.py` (42): `1 Jan tak` in all 9 scripts, year inference, ambiguous dates that ask instead of guess (`kal`, `5 Dec`, `3/4`, `31 Feb`), vague/festival deadlines, urgency, lead-time-vs-deadline feasibility, buyer-reader deadline, 3-way date verification, receipt fingerprint.
+- `tests/test_buyer_deadline.py` (30): the buyer's deadline is understood (`by 1 January`, `within 1 week`, vague/festival/urgent), every reply is judged *fits / late by N days / you haven't said*, the verdict is spoken in all 9 languages, it survives later buyer messages in the same deal, verification is not confused by it, and the order records the gap.
+- `tests/test_indic_numbers.py` (18): every Marathi/Gujarati number 1–99 round-trips through the real pipeline, fractions (`સવા`, `दीड`, `पावणे` …), fused hundreds, and whole spoken sentences.
 - `tests/test_engine.py` (23): trade glossary conversions (`2 kodi → 40 pieces`, `zari`, `tana bana`), formatted Flow outputs (`"We can do 50 pieces at $15 each..."`, `"50 pcs @ 15 USD"`, Hinglish/Marathi/Gujarati), statement/counter/acceptance/explicit-MOQ wording (`"We can supply ..."` vs MOQ), slang & `[inaudible]` refusal, `"50"` vs `"15"` and `₹` vs `$` read-back survival, 9-language parsing, voice edits, Order Total + GST, and buyer translation.
 - `tests/test_verify.py` (8): `extract_terms` & 3-way `verify_terms` (`"pachas piece pandrah dollar do hafte"` -> `50 / 15 USD / 14 days`, formatted Flow outputs verification, corrupted quantity/currency mismatch lock, Indian digits, `ek lakh`, `kodi`, `darjan`, `hazaar`, `hi/mr/hr/gu`, unmentioned lead time).
 - `tests/test_confusables.py` (5): noisy-room confusable teen/ty twins (`13/30..19/90` in English + Indic words across `hi/mr/hr/gu`), strict single-question priority (`unit_price` before `quantity`), zero false triggers for `12/100/200`, `careful_mode=False`, and draft/verification update on forced choice.
@@ -151,6 +159,10 @@ DEMO_MODE=true docker compose up --build
 | `[Screenshot placeholder: /demo buyer + artisan split view]` | `[Screenshot placeholder: /noise-test 20-prompt results]` | `[Screenshot placeholder: /order/<uuid> print proforma]` |
 
 ### Honest Limits
+
+- **Marathi / Gujarati speech:** the app asks Chrome for `mr-IN` / `gu-IN`; how well it *hears* depends on Chrome's speech service (needs internet). What happens *after* Chrome returns text is covered by tests, but accuracy on real noisy audio has not been measured. If it mishears, the verification gate and read-back are there to catch it.
+- **Deadlines:** exact dates, `kal/parso`, weekdays, `end of month` are resolved; `next week` and festivals (Diwali, Eid …) are kept as text and flagged for confirmation because they have no single date. Vague phrases are parsed for Hindi/Marathi/Gujarati/English only. Year defaults to the next occurrence of the day-month (set `VYAPAR_TODAY=YYYY-MM-DD` to pin "today" when rehearsing).
+- **Price basis (per piece vs. total):** `"3 sarees 40000"` with no "each/total" is still assumed per piece. `make eval` lists the phrasings this gets wrong (e.g. `lot ka`, `पैकेज`, `N साड़ी P में`).
 
 - **Zero-key default vs optional Flow API:** By default on Render and Docker, **Speak with Wispr Flow (app)** uses the free Wispr Flow app keyboard/hotkey directly (no API key needed), and live browser mic uses Chrome Web Speech API; optional `WISPR_FLOW_API_KEY` streaming (`client_ws`) stays ready in `flow.py` / `flow_asr.js` when provisioned.
 - **Language review:** Primary languages (**Hindi, Marathi, Haryanvi-aware Hindi, Gujarati**) are front-and-center; **Tamil, Telugu, Bengali, Kannada, and Malayalam** live under **"More languages (beta)"** with a visible *"templates pending native review"* label (`CHANGES.md` tracks all newly added strings).

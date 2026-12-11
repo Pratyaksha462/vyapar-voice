@@ -61,9 +61,14 @@ def canonical_order_terms(
     currency: str,
     lead_time: str,
     total: str,
+    delivery_by: str = "",
 ) -> Dict[str, str]:
-    """Build canonical key-sorted terms payload for SHA-256 receipt fingerprinting."""
-    return {
+    """Build canonical key-sorted terms payload for SHA-256 receipt fingerprinting.
+
+    `delivery_by` (the agreed delivery date) is only part of the payload when present, so
+    fingerprints of orders confirmed before delivery dates existed stay valid.
+    """
+    terms = {
         "currency": str(currency or "").strip().upper(),
         "lead_time": str(lead_time or "").strip(),
         "price": _norm_price(price),
@@ -71,6 +76,9 @@ def canonical_order_terms(
         "quantity": str(quantity or "").strip(),
         "total": str(total or "").strip(),
     }
+    if str(delivery_by or "").strip():
+        terms["delivery_by"] = str(delivery_by).strip()
+    return terms
 
 
 def compute_terms_fingerprint(terms: Dict[str, Any]) -> str:
@@ -94,6 +102,7 @@ def verify_order_fingerprint(row: Dict[str, Any]) -> Dict[str, Any]:
         currency=str(row.get("currency") or ""),
         lead_time=str(row.get("lead_time") or ""),
         total=str(row.get("formatted_total") or ""),
+        delivery_by=str(row.get("delivery_by") or ""),
     )
     recomputed_fp = compute_terms_fingerprint(recomputed_terms)
     stored_fp = str(row.get("terms_fingerprint") or "")

@@ -1,0 +1,14 @@
+# Baseline BEFORE the price-basis work (engine at merge commit 563d225), n=1500, all splits
+# Reproduce: git stash; git checkout 563d225; python3 dataset/eval_engine.py dataset/negotiation_gold.jsonl
+slice                n     qty   price     cur    lead  WRONG TOTAL  SILENT GUESS  OVER-ASK
+ALL               1500   90.5%  100.0%  100.0%  100.0%        15.9%        100.0%      0.0%
+basis:per_unit     667   80.1%  100.0%  100.0%  100.0%        19.9%           n/a      0.0%
+basis:total        554   98.7%  100.0%  100.0%  100.0%        11.0%           n/a      0.0%
+basis:unknown      279   99.3%  100.0%  100.0%  100.0%          n/a        100.0%       n/a
+en                 201  100.0%  100.0%  100.0%  100.0%         0.0%        100.0%      0.0%
+gu-gujr            187  100.0%  100.0%  100.0%  100.0%         0.0%        100.0%      0.0%
+hi-deva            524   85.7%  100.0%  100.0%  100.0%        18.2%        100.0%      0.0%
+hi-latn            430   84.4%  100.0%  100.0%  100.0%        34.2%        100.0%      0.0%
+mr-deva            158  100.0%  100.0%  100.0%  100.0%         0.0%        100.0%      0.0%
+
+OVERALL  wrong_total=0.1589  silent_guess=1.0000  over_ask=0.0000  (n=1500, split=all)

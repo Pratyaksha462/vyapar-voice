@@ -1,0 +1,39 @@
+# Known limitations (honest list)
+
+Last updated `2026-12-11` for release candidate `finale-rc1`. This is what Vyapar-Voice does **not** do, or has **not** been shown to do. Please read it before you rely on a number, a translation or a claim from the demo.
+
+## Speech and language
+
+- **Speech recognition is the browser's** (the Web Speech API, in practice Chrome) or the free **Wispr Flow app** typing into the box. Vyapar-Voice does not ship a speech model, and its accuracy on a noisy workshop floor has **not been measured**: `/noise-test` is a harness for doing that by hand, not a result.
+- **The Wispr Flow API path was tested only against a fake server.** The Node suite drives `static/flow_asr.js` against a fake WebSocket that follows the documented protocol, and the Python suite mocks the token endpoint. It has **not** been run against the real Wispr Flow service in CI, and nothing here is a statement about its real-world latency or accuracy. It is off unless `WISPR_FLOW_API_KEY` is set (see `docs/FLOW_KEY_DAY_OF.md`).
+- **Gujarati and every new template are pending native review.** All Marathi, Haryanvi, Gujarati, Tamil, Telugu, Bengali, Kannada and Malayalam wording was written by the development team with an AI coding assistant, **not by native speakers**. That covers the read-backs, the floor-price, deadline and per-piece prompts, the sourcing page, the scheme passport and the craft keyword lists. The full list is in `CHANGES.md` under "New Native-Script Strings — Needs Native Review". The original Hindi, Marathi and Haryanvi-aware Hindi read-back templates were reviewed by the team (see the README language note); **everything added since is a first draft**, and Gujarati, Tamil, Telugu, Bengali, Kannada and Malayalam are **beta**. "Haryanvi" is Hindi with Haryanvi flavour, not a separate speech or translation model.
+- **Maithili is not supported** (it is on the roadmap in the sample data only). Roman-script Hinglish buyers get an English reply, and languages without a reply template (Tamil, Telugu, Bengali, Kannada, Malayalam) get English with a note.
+- Spoken floor-price commands ("650 se kam nahi") are understood in Hindi, Hinglish, Marathi, Gujarati and English; in other languages set the floor in My Shop.
+
+## Data and evaluation
+
+- **The evaluation dataset is synthetic.** `dataset/negotiation_gold.jsonl` has 1,500 template-generated rows. Reaching 0.0% wrong-total and 0.0% silent-guess on it shows the parser covers those phrasings; it is **not** an error rate on real speech, and the Marathi and Gujarati templates need native review too.
+- **The artisans in sourcing are fictional sample data.** The six artisans, their prices, capacities and lead times were made up to be plausible. The matches, rankings and quotes are an illustration of the flow, not a market. Every response and page says **SAMPLE DATA**.
+- **Two of the three replies in the demo are simulated.** A simulated reply is a scripted input that goes through the real draft and verification pipeline; it is labelled **SIMULATED** in the thread, the quote, the order page and the receipt, and it is never described as a human confirmation.
+
+## What the product is not
+
+- **No payments.** No money moves. An order sheet can print a UPI ID or bank placeholder; there is no escrow, no payment link and no reconciliation.
+- **No accounts.** Everything is scoped to a browser's random device id (`X-Device-Id`). Clearing site data loses the history; nothing syncs between devices. A **live artisan therefore has to be on the same browser or device** as the buyer page in this build; there is no way to invite another person yet.
+- **IDs are self-declared.** The Artisan Card, PM Vishwakarma, GI and Udyam ticks are claims the artisan makes in My Shop. Vyapar-Voice never checks them with any government body and never calls them verified.
+- **Orders and receipts are proforma records, not contracts.** The SHA-256 terms fingerprint makes later edits detectable; it is not a signature, not legally binding and not an e-invoice.
+- Budgets and quotes are understood in **INR and USD only**, with no currency conversion.
+
+## Schemes
+
+- The scheme passport is **static, sourced and non-authoritative**, last checked `2026-12-11`. It decides **no eligibility** and promises nothing; every card says to check eligibility with your local office.
+- **Not every link was opened by the build machine.** `myscheme.gov.in`, `gem.gov.in` and `ipindia.gov.in` returned HTTP 200; **`india.gov.in` (ODOP) and `handicrafts.gov.in` timed out**, and `myscheme.gov.in` draws the scheme details in the browser, so **no script re-read the figures** (`link_check` in `data/schemes.json` says so). A person must open all five links and compare the amounts before release.
+- The GI-tag card links to the IP India site because no deeper official page was supplied.
+
+## Engineering
+
+- The optional OpenAI path was not exercised with a real key; the zero-key local engine is the tested path.
+- SQLite in one file (a Docker volume at `/app/data`), no migration tool, and rate limiting that lives in the memory of one process. The sample data ships in the image at `/app/reference_data` because the volume hides `/app/data`.
+- Neural voices (`edge-tts`) need internet; offline, the browser's own voices are used, and a language with no installed voice stays silent with a notice instead of speaking in the wrong language.
+- The offline service worker caches the app shell only; every feature that reads or writes data needs the server.
+- Host Python 3.13 is used for local runs and Python 3.11 for the Docker image and CI. The live Render deployment is only as new as its last deploy from `main`.

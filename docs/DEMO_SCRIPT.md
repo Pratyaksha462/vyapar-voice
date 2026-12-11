@@ -41,3 +41,22 @@ Target total time: **3:00 minutes** (leaves room for 1 quick Q&A follow-up). Ope
 ## `2:45–3:00` — Honest Flow Architecture & Close
 - **Say:**
   > "Because hackathon teams don't ship enterprise Wispr keys by default, our hero flow uses the free **Wispr Flow app** today with zero external keys required — on both laptop and phone — while our optional backend `/api/flow/token` broker + `client_ws` 16 kHz WAV streamer (`/flow-test`) is tested offline and ready to switch on in 10 minutes with one `WISPR_FLOW_API_KEY` environment variable."
+
+---
+
+# Optional add-on: the 60-second sourcing segment (`/sourcing`)
+
+Use it as an extended cut (about 4:00 in total), or drop the `1:30–1:50` price-sanity beat above to keep the show at 3:00. **Say out loud, at least once, that the three artisans are fictional sample data and that two of the three replies are simulated.** The page says it too (the amber **SAMPLE DATA** banner and the purple **SIMULATED** tags); do not talk over it.
+
+**Before you go on stage:** open `/sourcing` and tap **Reset demo** (clears this device's briefs and threads); allow the microphone for the page; keep the *Wispr Flow app* box or the manual input of the artisan desk ready as the fallback for the live voice reply. The Hindi brief says "15 January" and resolves to the next 15 January, so rehearse before that date has passed.
+
+| Time | Action | What the room should see / hear |
+|---|---|---|
+| `+0:00–0:10` | Tap **Hindi brief** (it types: *"मुझे 20 मधुबनी पेंटिंग चाहिए, A3 साइज़ में, बजट 30000 रुपये, 15 जनवरी तक, शादी के गिफ्ट के लिए"*). You can also say it with the mic or dictate it with Wispr Flow. | A **What I understood** card: Madhubani painting, 20 pieces, A3, ₹30,000, 15 January 2027, gift + wedding. Say: *"Notice it did not decide whether ₹30,000 is per piece or in total."* |
+| `+0:10–0:20` | The 💰 card asks **"₹30,000 per piece, or total for 20 pieces?"**. Tap **total for 20 pieces**. | Nothing is ranked until you answer. The ranked table appears: **Anju, Meera, Rukmini** at 100% (₹1,500 per piece), each with ✓ reasons; **Pushpa** (12 pieces a month) and the two Sikki artisans sit under *Not a fit* with the reason. Point at **SAMPLE DATA** and the *(self-declared)* ID badges: *"never verified by us"*. |
+| `+0:20–0:30` | Tick **Anju, Meera, Rukmini**, choose **Anju** as the *live artisan*, tap **Send brief**. | Three cards. **Meera** and **Rukmini** answer on their own within a few seconds, tagged **SIMULATED**. Say: *"Their replies are scripted, but they go through the very same draft and verification pipeline as a real artisan's."* |
+| `+0:30–0:45` | In **Anju's desk** (opens beside the cards) the brief is read to her in Hindi, with the budget stated both ways. Say (or type in the Flow-app box): **"तेरह सौ रुपये प्रति पीस, दस दिन में"**, then **"हाँ, ठीक है"**. | The read-back is in Hindi, the terms verify, and on confirm her card turns **LIVE** with ₹1,300 per piece, ₹26,000 total, **✓ Terms verified (4/4)** and a receipt ref, within 2 seconds. |
+| `+0:45–0:52` | Look at the comparison. | **Per piece AND total** for everyone (the app does the arithmetic, and it works the same if an artisan quotes a lump sum); lead time against the 15 January deadline in green with the days to spare; **Cheapest** (tied with Rukmini at ₹1,300) and **Fastest** (10 days) on Anju, shown only because two or more quotes exist to compare. |
+| `+0:52–1:00` | Tap **Accept** on Anju's card, then **View order and receipt**. | The proforma order opens: *"Terms confirmed by the artisan by voice"*, receipt ref, SHA-256 terms fingerprint, and the line *"Artisan IDs (self-declared, not verified by anyone)"* if she ticked any in **My Shop**. Close with: *"If I had accepted Meera instead, that receipt would say SIMULATED, not voice-confirmed."* |
+
+**If the mic or the network misbehaves:** type the brief (the chips do it for you), type Anju's reply in the Wispr Flow box on her desk, or tap **Get a simulated reply** on her card: that is clearly labelled and still goes through verification. **If someone asks about the schemes:** the *🏛 Schemes* badge opens static summaries with official links; say *"we only point to the official pages and never decide eligibility"*.

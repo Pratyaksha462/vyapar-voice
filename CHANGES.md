@@ -115,6 +115,7 @@
   - **Tip card:** after a confirmed quote (and after accepting one on `/sourcing`) an optional, neutral, **dismissible** tip about digital payments appears (hi / mr / hr / gu / en; no amounts, no incentive claim, never blocks Confirm / Copy / WhatsApp; dismissal is remembered). Other languages get English.
   - **Bug found by the new tests and fixed:** the order page used an undefined helper when adding the IDs line.
   - sw.js `v22`.
+- **K5 (Release prep):** `docs/DEMO_SCRIPT.md` gains an optional **60-second sourcing segment** (Hindi brief, the per-piece-or-total question, three artisans, one live voice reply, the comparison, accept, receipt; every line was run against the real pipeline) and a pre-flight checklist; new `docs/KNOWN_LIMITATIONS.md`; the stale limitations list above is replaced by a pointer; README, this file and the test counts updated; `tests/test_release_docs.py` keeps the README test count, the limitation items and the demo beats honest. The Hindi sample brief on `/sourcing` is now the 20-piece / ₹30,000 version (three artisans fit it), sw.js `v23`. Tagged `finale-rc1` **locally only**.
 - **Tests & evals:** `tests/test_deadlines.py` (41), `tests/test_indic_numbers.py` (18), `tests/test_buyer_deadline.py` (30) → **162** Python tests; `evals/` holds a hand-labelled negotiation dataset (`make eval`).
 - **New fields (I4):** `entities.buyer_need`, `entities.delivery_check`, `buyer_entities.buyer_need`.
 - **New fields:** `entities.{deadline_iso, deadline_label, deadline_kind, deadline_key, deadline_confirm, deadline_note, deadline_source, urgent}`, `verification.checks[key="deadline"]`, `orders.delivery_by`, `POST /api/orders -> delivery_by`.
@@ -172,10 +173,10 @@ All new strings below are strictly native script (zero Latin letters) and should
 
 ## Known Limitations
 
-- **Speak with Wispr Flow (app)** mode uses OS/mobile Wispr Flow keyboard/hotkey dictation into the textarea (no Wispr Flow API involved).
-- **Wispr Flow API streaming** (`Auto` / `Wispr Flow`) requires `WISPR_FLOW_API_KEY` on the server (`300s` client JWT, `FLOW_TOKEN_DAILY_CAP` default `200`/UTC day, optional `FLOW_ACCESS_CODE`); when unset or unreachable, it silently falls back to the browser's Web Speech API.
-- Offline mode serves cached app shells via `sw.js` (`vyapar-voice-shell-v17`) and falls back from `edge-tts` to browser `speechSynthesis` when disconnected.
-- Host Python without `fastapi` installed skips the 11 `TestClient` tests in `tests/test_api.py` (`61` host unittest cases pass, including `tests/test_flow_asr.js` and `tests/test_call_flow.js`; all `72` run and pass inside Docker and in CI).
+The honest, complete list now lives in **[docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md)** (Flow API tested only against a fake server, Gujarati and other new templates pending native review, synthetic dataset, speech recognition is the browser's, sample data in sourcing, no payments, self-declared IDs, no accounts, and which scheme links could not be opened). Two facts that used to live here:
+
+- **Speak with Wispr Flow (app)** mode uses OS/mobile Wispr Flow keyboard/hotkey dictation into the textarea (no Wispr Flow API involved). **Wispr Flow API streaming** requires `WISPR_FLOW_API_KEY` on the server (`300s` client JWT, `FLOW_TOKEN_DAILY_CAP` default `200`/UTC day, optional `FLOW_ACCESS_CODE`); when unset or unreachable it falls back to the browser's Web Speech API.
+- Offline mode serves the cached app shell via `sw.js` (see `CACHE` in that file for the current version) and falls back from `edge-tts` to the browser's `speechSynthesis`. Host Python without `fastapi` skips the `TestClient` tests; all tests run in Docker and in CI.
 
 ---
 

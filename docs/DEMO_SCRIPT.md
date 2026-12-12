@@ -4,6 +4,26 @@ Target total time: **3:00 minutes** (leaves room for 1 quick Q&A follow-up). Ope
 
 ---
 
+# The story demo: buyer → artisan → buyer (about 2:00, task M7)
+
+One story a judge can follow without knowing the product. Start on the story page and tap **Use the product** (or open `/static/buyer.html?new=1` to start fresh). Use **one browser, two tabs**, and let the browser open the second tab from *your click*. Everything below is API-backed; the three things that are only a visual demo are listed at the end.
+
+| Time | You do | They see | You say |
+|---|---|---|---|
+| `0:00–0:20` | Stay on the **Buyer view**. Point at the amber banner, then the two cards. | Meera and Anju: craft, location, typical lead time (14 and 10 days), styles, a short description, each tagged **SAMPLE DATA**. | *"Both artisans are fictional samples, labelled everywhere. A buyer compares them like this."* |
+| `0:20–0:45` | Tap **Choose Meera**, tap **Wedding gifts · 20 paintings**, tap **Review request**. | **What the app understood** (20 pieces, A3, ₹1,500 per piece, 15 January) and the fit check. | *"It reads the request back before anything is sent. If the budget were unclear it would ask 'per piece or total?' first."* |
+| `0:45–1:00` | Tap **Send to Meera**. | **Request sent to the demo artisan**, a timeline that says *waiting*, and **Open artisan inbox**. | *"Sent into this demo's inbox. Meera is a sample, so I'll play her."* |
+| `1:00–1:20` | Tap **Open artisan inbox** (a real click). | A second tab: **Sample artisan**, a green banner in Hindi and English, one **New** request with a preview. | *"Her side. The labels are in her language, with English underneath for us."* |
+| `1:20–1:40` | Tap the request, then **🔊 Listen to request**. | The full message, then the **summary in Hindi** with bullet points, spoken aloud. Switch to **मराठी** to show the language change. | *"She doesn't read English. She hears the request in her language."* |
+| `1:40–2:00` | In **Your reply** say (or type) `1300 rupees each, 10 days`. Check the read-back, answer a *fifty or fifteen?* card if it appears, then confirm. | The normal artisan desk: read-back, **✓ N of N terms match**, the confirm gate; then *Quote sent to the buyer* and **Reply sent**. | *"This is the same checked composer as the main product. Nothing is sent until the numbers are confirmed."* |
+| `2:00–2:15` | Switch to the buyer tab. | **The artisan's response**: ₹1,300 each, ₹26,000 total, 10 days, *meets your deadline*, *Terms verified*, all five steps ticked. | *"The buyer gets the confirmed numbers and the deadline check."* |
+
+**Fallbacks.** *Second tab blocked:* a notice offers **Open the inbox in this tab**, and **← Switch to buyer view** brings you back to the saved request. *No microphone, or a loud hall:* type the reply in the box (the inbox shows an example). *No neural voice (restrictive Wi-Fi):* the browser's own voice reads it, or the page says that no voice is available for the language, and the summary is on screen anyway. *A previous run is still on screen:* tap **Start over**.
+
+**Say out loud that three things are a visual demo, not live delivery:** (1) Meera and Anju are **fictional sample profiles**, and their card text is written for this page; (2) "sent" means the request is **saved as a thread in this browser** for the inbox tab to read, so both tabs must be in the **same browser**, and the reply comes from **whoever plays the artisan**; (3) the **"opened"** tick is a **demo signal between the two tabs**, not a delivery receipt. The quote, read-back, verification, deadline check and receipt are the real product path.
+
+---
+
 ## `0:00–0:25` — Problem Hook (Noisy Workshop / Hall)
 - **On screen:** Split-screen `/demo` with Buyer WhatsApp chat on the left and Vyapar-Voice on the right.
 - **Say:**

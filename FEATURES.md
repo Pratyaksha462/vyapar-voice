@@ -145,7 +145,7 @@ flowchart LR
     UI -->|"/api/confirm /orders"| REC
 ```
 
-The back end is **one FastAPI module** (`app/main.py`, routes, SQLite access, rate limits) over small, pure-function modules (engine, verify, floor, deadlines, brief, …). The front end is **static files** served from `/static` (service worker `static/sw.js`, network-first, cache name `vyapar-voice-shell-v26`). All state is in one SQLite file, scoped by the `X-Device-Id` header (a random id the browser generates and keeps in `localStorage`).
+The back end is **one FastAPI module** (`app/main.py`, routes, SQLite access, rate limits) over small, pure-function modules (engine, verify, floor, deadlines, brief, …). The front end is **static files** served from `/static` (service worker `static/sw.js`, network-first, cache name `vyapar-voice-shell-v27`). All state is in one SQLite file, scoped by the `X-Device-Id` header (a random id the browser generates and keeps in `localStorage`).
 
 ### 2.2 Journey A: the artisan quotes a buyer
 
@@ -342,12 +342,20 @@ See [section 2.6](#26-journey-e-schemes-and-my-ids). The page builds from `GET /
 ### F18. Offline-tolerant PWA
 
 - **What:** installable (manifest + `beforeinstallprompt`), mobile-first (`390×844` keyboard UX), three tabs, primary reviewed languages (hi, mr, hr, gu) plus a collapsible *More languages (beta)*, an online/offline badge fed by `/api/health`.
-- **How:** `static/sw.js` is network-first for pages and caches the shell only; **its cache name must be bumped whenever any static file changes** (currently `vyapar-voice-shell-v26`; asset URLs carry `?v=26`). Everything that reads or writes data needs the server.
+- **How:** `static/sw.js` is network-first for pages and caches the shell only; **its cache name must be bumped whenever any static file changes** (currently `vyapar-voice-shell-v27`; asset URLs carry `?v=27`). Everything that reads or writes data needs the server.
 - **Tests:** `tests/test_pages.py`, `tests/test_release_docs.py` (no stale version quoted).
+
+### F21. Buyer → artisan story (task M7): the **Use the product** experience
+
+- **What:** one short, visible story for a live demo. **1)** a buyer sees two **sample** artisan profiles (Meera and Anju: craft, location, typical lead time, styles, a short description, each tagged **SAMPLE DATA**) and chooses one; **2)** picks or writes a short request and reviews what the app understood (the budget question *per piece or in total?* is asked before anything is sent); **3)** sends it and sees **Request sent to the demo artisan** with a request → opened → reply timeline; **4)** **Open artisan inbox** opens the artisan's view in a **second tab** (an in-page, same-tab fallback with a one-click way back if the browser blocks it): a **Sample artisan** label, one **New** request with a preview, the full message, a **summary in the artisan's language** (hi / mr / hr / gu, with an English caption) and **Listen to request**; **5)** the artisan replies in the **existing artisan desk, embedded** (read-back, 3-way verification, floor / deadline guards and the confirm gate unchanged), and the buyer's page shows the confirmed response (per piece, total, lead time against the deadline, *Terms verified*, receipt ref).
+- **How (all API-backed, nothing new on the server):** `static/buyer.html` + `buyer.js` call `POST /api/brief`, `POST /api/briefs/{id}/resolve-choice`, `GET /api/match` (a fit check), `POST /api/briefs/{id}/send` with **one** artisan as `live_artisan_id`, then poll `GET /api/briefs/{id}/threads`, the same thread flow the sourcing desk uses. `static/inbox.html` + `inbox.js` read `GET /api/threads/{id}`, summarise with `POST /api/translate-buyer`, speak with `POST /api/tts` (then a browser voice, like the product) and embed `/app?thread=ID&embedded=1`; when the desk posts the confirmed quote it sends `thread_quote` to the inbox page, which accepts it only from our own origin **and** our own frame. `static/story_common.js` holds the profile and request content, the inbox strings, the pure helpers and the demo state; `static/story.css` the layout (it reuses the product's theme, buttons and language pills).
+- **Frontend-only parts, labelled as demo state:** the two profile cards' text (facts copied from `data/sample_artisans.json`, the descriptions written for this page), the saved "which request is this demo about" (`localStorage` key `vyaparStory`), and the **opened** tick (`vyaparStoryOpened`, a signal between two tabs of the same browser, shown as *demo signal*, never as a delivery receipt). Nothing claims a real artisan received anything; the pages say the artisans are fictional and that the reply comes from whoever plays the artisan.
+- **Limits (see `docs/KNOWN_LIMITATIONS.md`):** the two tabs must be in the **same browser** (one device id); for a second *device* use the sourcing desk's share link. The pages are served by the static mount (`/static/buyer.html`, `/static/inbox.html`), so there is no short URL. The buyer view is English only; the inbox strings in hi / mr / hr / gu are first drafts that need native review.
+- **Tests:** `tests/test_story.js` (profiles equal the data file, inbox strings complete, no markup from data, only documented endpoints, only our own origin and frame trusted, one cache version, files precached); `tests/test_landing.py` (the story page's main button opens the buyer view).
 
 ### F19. Demo and judge tooling
 
-- **`/landing`** (task M5): a story page for a first-time visitor, with a drawing of the "fifty or fifteen?" moment (labelled *Illustration of the real flow*) and, on screens 900 px or wider, a **Try it live** button that loads the real product (`/app`) in a phone-sized frame only after a tap (so no microphone prompt or autofocus happens unasked). Statistics carry source links; the market funnel's last bar and the pilot targets are labelled *our estimate* and *targets, not results*. `/` opens it everywhere by default (task M6: a plain local run, `make demo`, Docker and Render; set `LANDING_AT_ROOT=false` to make `/` the product); the stage demo should use `/demo` or `/app`. `tests/test_landing.py` (20).
+- **`/landing`** (task M5): a story page for a first-time visitor, with a drawing of the "fifty or fifteen?" moment (labelled *Illustration of the real flow*) and, on screens 900 px or wider, a **Try it live** button that loads the real product (`/app`) in a phone-sized frame only after a tap (so no microphone prompt or autofocus happens unasked). Statistics carry source links; the market funnel's last bar and the pilot targets are labelled *our estimate* and *targets, not results*. `/` opens it everywhere by default (task M6: a plain local run, `make demo`, Docker and Render; set `LANDING_AT_ROOT=false` to make `/` the product). Its main **Use the product** buttons open the **buyer view** (F21, task M7; the link carries `?new=1` so a visitor from the story page starts a fresh demo), and the artisan app stays one click away (**Open the artisan app**, and the installed app still opens `/app`); the stage demo should use `/static/buyer.html`, `/demo` or `/app`. `tests/test_landing.py` (20).
 - **`/demo`**: two-sided split screen: an English buyer's WhatsApp-style chat ↔ the artisan's desk, linked by `postMessage` (origin and frame checked).
 - **`/noise-test`**: 20 prompts × (A) Browser mic, (B) Flow-app dictation, (C) Flow API (shows *not run – no key* when unconfigured) across quiet/medium/loud, with CSV export (`static/noise_prompts.json`, `docs/NOISE_TEST.md`).
 - **`/flow-test`**: Wispr Flow WebSocket debug console with runtime-tunable chunk size/timeouts and a redacted frame log.
@@ -422,7 +430,7 @@ Conventions: all data routes are scoped by the `X-Device-Id` header (≤ 64 char
 | `POST /api/sourcing/reset` | clear this device's briefs and threads | orders/receipts stay |
 | `GET /api/schemes` | the static scheme passport | |
 
-Static assets are served under `/static/*` with `Cache-Control: no-cache`.
+Static assets are served under `/static/*` with `Cache-Control: no-cache`. The buyer view and the artisan inbox (F21) are two such assets, `/static/buyer.html` and `/static/inbox.html`: they add **no route**, and they call only the routes above.
 
 **Rate-limit buckets** (per IP per 60 s, env-tunable; `DEMO_MODE` raises them): `tts` 120 (`/api/tts`), `llm` 100 (`/api/draft`, `/api/edit`, `/api/translate-buyer`, `/api/transcribe`, `/api/threads/{id}/simulate`), `flow_token` 20, `share` 30 (creating and using share links), `general` 240 (everything else).
 
@@ -566,8 +574,12 @@ Buyer-side understanding: English, Hinglish (Roman Hindi), Hindi, Marathi, Gujar
 | `static/demo.html` | split-screen demo (`postMessage`) |
 | `static/noise-test.html` + `noise_prompts.json` | noise benchmark |
 | `static/flow-test.html` | Flow debug console |
-| `static/landing.html` | the story page (English only, no framework): the problem with sourced statistics, how it works, why it is not just a translator, market and risks, install; a **Try it live** button creates an iframe of `/app` on wide screens, only when tapped |
-| `static/manifest.json`, `static/sw.js` | PWA install (`start_url` is `/app`) and offline shell (cache `vyapar-voice-shell-v26`) |
+| `static/landing.html` | the story page (English only, no framework): the problem with sourced statistics, how it works, why it is not just a translator, market and risks, install; **Use the product** opens the buyer view, a **Try it live** button creates an iframe of `/app` on wide screens, only when tapped |
+| `static/buyer.html` + `buyer.js` | the buyer view (F21): two sample profiles, request, review, sent timeline, the artisan's response; opens the inbox in a second tab (same-tab fallback) |
+| `static/inbox.html` + `inbox.js` | the artisan inbox (F21): New request, summary and Listen in hi / mr / hr / gu with English captions, the existing desk embedded for the reply |
+| `static/story_common.js` | shared by both: profile and request content, inbox strings, pure helpers (Node-tested), demo state, API helper |
+| `static/story.css` | layout for both story pages; reuses the product's theme, buttons and language pills |
+| `static/manifest.json`, `static/sw.js` | PWA install (`start_url` is `/app`) and offline shell (cache `vyapar-voice-shell-v27`) |
 
 No framework, no bundler, no build step. Pure logic is kept in small files that run in both the browser and Node so it can be unit-tested.
 
@@ -608,7 +620,7 @@ The dataset tooling lives in `dataset/`: `eval_engine.py` (the artisan-side gate
 ### 11.1 How to run
 
 ```bash
-make test             # = Python unittest + 3 Node suites + dataset gate + held-out report (what CI runs)
+make test             # = Python unittest + 4 Node suites + dataset gate + held-out report (what CI runs)
 make eval             # dataset gate alone
 make eval-heldout     # held-out set ("no rows" while empty)
 make eval-cases       # hand-labelled cases (informational)
@@ -620,7 +632,7 @@ make import-chat FILE=chat.txt # review every Buyer line of a pasted conversatio
 
 ### 11.2 What is automated
 
-**552 automated tests** across 24 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
+**552 automated tests** across 24 Python files plus 4 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
 
 | Area | Test files |
 |---|---|
@@ -632,6 +644,7 @@ make import-chat FILE=chat.txt # review every Buyer line of a pasted conversatio
 | API, pages, Flow | `tests/test_api.py`, `tests/test_pages.py`, `tests/test_flow.py`, `tests/test_flow_asr.js`, `tests/test_call_flow.js` |
 | sourcing | `tests/test_sourcing_data.py`, `tests/test_brief.py`, `tests/test_threads.py` |
 | share link, QR | `tests/test_share.py`, `tests/test_qr.js` |
+| buyer view, artisan inbox | `tests/test_story.js` |
 | schemes, IDs | `tests/test_schemes.py` |
 | evaluation scaffold | `tests/test_heldout.py` |
 | story page and routes | `tests/test_landing.py` |

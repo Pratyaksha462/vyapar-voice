@@ -1,0 +1,469 @@
+/* The artisan inbox (/static/inbox.html): the sample artisan's side of the buyer -> artisan -> buyer story.
+ *
+ * Frontend only. It reads the thread the buyer view created (GET /api/threads/{id}, the same call the product's desk
+ * makes), summarises the buyer's message in the artisan's language (POST /api/translate-buyer) and reads it aloud
+ * (POST /api/tts, then a browser voice: the same order the product uses). The reply itself is written in the EXISTING
+ * artisan desk, embedded as /app?thread=ID&embedded=1: the normal quote composer with its read-back, 3-way verification and
+ * confirm gate. When the artisan confirms, that desk posts the quote to the thread (POST /api/threads/{id}/quote) and sends
+ * `thread_quote` to this page; the buyer's page picks it up by polling. Nothing here can send a quote or bypass the gate.
+ *
+ * "New / Opened" is a frontend demo state (localStorage, labelled on the page); it is not a delivery receipt.
+ * Everything from the server is shown with textContent (a test checks that this file never writes markup).
+ */
+(function () {
+  "use strict";
+  const S = window.Story;
+  const el = S.el;
+  const clear = S.clear;
+  const $ = (id) => document.getElementById(id);
+
+  const TTS_LOCALES = { hi: "hi-IN", mr: "mr-IN", hr: "hi-IN", gu: "gu-IN" };
+  const VOICE_FALLBACK = { mr: "hi", hr: "hi" }; // same Devanagari script: a Hindi voice is understandable (as in the product)
+
+  const state = {
+    lang: S.savedLang(),
+    threadId: null,
+    briefId: null,
+    thread: null,
+    loadState: "loading",   // loading | empty | notfound | error | ready
+    open: false,
+    summary: null,          // {text, points, lang}
+    summaryLoading: false,
+    summaryError: false,
+    listenState: "idle",    // idle | busy | playing
+    speakToken: 0,
+    audio: null,
+    abort: null,
+    frame: null,
+    replied: false,
+    poller: null,
+  };
+
+  const tr = (key) => (S.INBOX_I18N[state.lang] && S.INBOX_I18N[state.lang][key]) || S.INBOX_I18N.en[key] || key;
+  const en = (key) => S.INBOX_I18N.en[key] || key;
+  const htmlLang = () => (state.lang === "hr" ? "hi" : state.lang);
+
+  /** Native text plus a small English caption (so a judge who does not read the language can follow). */
+  function bi(key, withCaption) {
+    const nodes = [document.createTextNode(tr(key))];
+    if (withCaption !== false && state.lang !== "en") nodes.push(el("span", { class: "en-cap", text: en(key) }));
+    return nodes;
+  }
+
+  function setLabel(node, key, withCaption) {
+    clear(node);
+    bi(key, withCaption).forEach((n) => node.appendChild(n));
+  }
+
+  function say(key) {
+    const box = $("inboxStatus");
+    box.textContent = key ? (state.lang === "en" ? tr(key) : `${tr(key)}  —  ${en(key)}`) : "";
+  }
+
+  function hasOpener() {
+    try { return !!(window.opener && !window.opener.closed); } catch (e) { return false; }
+  }
+
+  function isReplied(t) {
+    return !!(t && ["quoted", "accepted", "declined", "replied"].includes(t.status));
+  }
+
+  function artisanName() {
+    const story = S.loadStory();
+    return (state.thread && state.thread.artisan && state.thread.artisan.name) || (story && story.artisanName) || "Meera";
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Language
+  // ---------------------------------------------------------------------------------------------
+  function renderLangPills() {
+    const box = $("langSwitch");
+    clear(box);
+    S.INBOX_LANGS.forEach((l) => {
+      const active = l.code === state.lang;
+      const pill = el("button", { type: "button", class: `lang-pill${active ? " active" : ""}`, role: "radio",
+        "aria-checked": active ? "true" : "false", "data-lang": l.code, text: l.label });
+      pill.addEventListener("click", () => setLang(l.code));
+      box.appendChild(pill);
+    });
+  }
+
+  function applyLanguage() {
+    document.documentElement.lang = htmlLang();
+    document.title = `Vyapar-Voice — ${tr("pageTitle")}`;
+    $("pageH1").textContent = tr("pageTitle");
+    document.querySelectorAll("[data-i18n]").forEach((node) => setLabel(node, node.getAttribute("data-i18n"), node.hasAttribute("data-cap")));
+    const inline = (key) => (state.lang === "en" ? en(key) : `${tr(key)} · ${en(key)}`);
+    $("sampleTag").textContent = inline("sampleArtisan");
+    $("detailTag").textContent = inline("fromBuyer");
+    const name = artisanName();
+    $("bannerNative").textContent = S.fill(tr("banner"), { name });
+    $("bannerEn").textContent = state.lang === "en" ? "" : S.fill(en("banner"), { name });
+    $("tabNote").textContent = hasOpener() ? (state.lang === "en" ? en("bannerTab") : `${tr("bannerTab")}  —  ${en("bannerTab")}`) : "";
+    $("fullScreenLink").setAttribute("lang", htmlLang());
+    renderList();
+    renderDetail();
+  }
+
+  function setLang(code) {
+    if (code === state.lang) return;
+    state.lang = code;
+    S.saveLang(code);
+    stopSpeaking();
+    state.summary = null;
+    state.summaryError = false;
+    renderLangPills();
+    applyLanguage();
+    if (state.open) {
+      loadSummary();
+      if (state.frame && !state.replied) { mountFrame(); say("langRestart"); }
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // The inbox list (one request in this demo)
+  // ---------------------------------------------------------------------------------------------
+  function box(cls, ...kids) { return el("div", { class: cls }, ...kids); }
+
+  function renderList() {
+    const host = $("inboxList");
+    clear(host);
+    const ls = state.loadState;
+    if (ls === "loading") {
+      host.appendChild(box("inbox-empty is-loading", el("p", { "aria-busy": "true" }, ...bi("loading"))));
+      return;
+    }
+    if (ls === "empty") {
+      const go = el("button", { type: "button", class: "btn btn-primary" }, ...bi("goBuyer"));
+      go.addEventListener("click", () => window.location.assign(S.BUYER_URL));
+      host.appendChild(box("inbox-empty", el("h3", { class: "story-h3" }, ...bi("emptyTitle")), el("p", null, ...bi("emptyBody")), go));
+      return;
+    }
+    if (ls === "notfound" || ls === "error") {
+      const retry = el("button", { type: "button", class: "btn btn-secondary" }, ...bi("retry"));
+      retry.addEventListener("click", () => load());
+      const go = el("button", { type: "button", class: "btn btn-primary" }, ...bi("goBuyer"));
+      go.addEventListener("click", () => window.location.assign(S.BUYER_URL));
+      host.appendChild(box("inbox-empty notice-bad", el("p", { role: "alert" }, ...bi(ls === "notfound" ? "notFound" : "loadError")),
+        el("div", { class: "actions" }, ls === "error" ? retry : null, go)));
+      return;
+    }
+    const t = state.thread;
+    const status = S.inboxStatus(t, S.isOpened(t.id));
+    const pillKey = { new: "newBadge", opened: "openedBadge", replied: "repliedBadge", accepted: "acceptedBadge", declined: "declinedBadge" }[status];
+    const story = S.loadStory();
+    const when = story && Number(story.threadId) === Number(t.id) && story.sentAt ? story.sentAt : t.updated_at;
+    const item = el("button", { type: "button", class: `inbox-item${status === "new" ? " is-new" : ""}${state.open ? " is-active" : ""}`,
+      "aria-current": state.open ? "true" : "false" },
+      el("span", { class: "unread-dot", "aria-hidden": "true" }),
+      el("span", { class: "item-main" },
+        el("span", { class: "item-top" },
+          el("strong", {}, ...bi("fromBuyer")),
+          el("span", { class: `status-pill st-${status}` }, ...bi(pillKey))),
+        el("span", { class: "item-preview", lang: "en", text: S.previewText(t.brief && t.brief.buyer_message_en, 110) }),
+        el("span", { class: "item-meta", text: `${artisanName()} · ${new Date(when).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` })),
+      el("span", { class: "item-cta" }, ...bi("openRequest")));
+    item.addEventListener("click", openRequest);
+    host.appendChild(el("ul", { class: "inbox-list" }, el("li", null, item)));
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // The opened request: message, summary + listen, and the reply (the existing desk)
+  // ---------------------------------------------------------------------------------------------
+  function renderListen() {
+    const b = $("listenBtn");
+    clear(b);
+    const key = state.listenState === "busy" ? "listenBusy" : state.listenState === "playing" ? "stop" : "listen";
+    bi(key).forEach((n) => b.appendChild(n));
+    b.disabled = state.listenState === "busy" || !(state.summary && state.summary.text);
+    b.setAttribute("aria-pressed", state.listenState === "playing" ? "true" : "false");
+  }
+
+  function renderSummary() {
+    const text = $("summaryText");
+    const pts = $("summaryPoints");
+    clear(pts);
+    $("summaryError").classList.add("hidden");
+    text.setAttribute("lang", htmlLang());
+    text.classList.toggle("is-loading", state.summaryLoading);
+    if (state.summaryLoading) {
+      text.textContent = tr("summaryLoading");
+    } else if (state.summaryError) {
+      text.textContent = "";
+      $("summaryErrorText").textContent = tr("summaryError");
+      $("summaryError").classList.remove("hidden");
+    } else if (state.summary) {
+      text.textContent = state.summary.text;
+      (state.summary.points || []).forEach((p) => pts.appendChild(el("li", { lang: htmlLang(), text: p })));
+    } else {
+      text.textContent = "";
+    }
+    renderListen();
+  }
+
+  function renderDetail() {
+    const section = $("detailSection");
+    const shown = !!(state.open && state.thread);
+    section.classList.toggle("hidden", !shown);
+    $("detailPlaceholder").classList.toggle("hidden", shown || state.loadState !== "ready");
+    if (!shown) return;
+    $("buyerMessage").textContent = (state.thread.brief && state.thread.brief.buyer_message_en) || "";
+    $("fullScreenLink").setAttribute("href", S.deskUrl(state.thread.id, false));
+    $("doneBanner").classList.toggle("hidden", !state.replied);
+    renderSummary();
+  }
+
+  function mountFrame() {
+    const host = $("frameHost");
+    clear(host);
+    const frame = el("iframe", { src: S.deskUrl(state.thread.id, true), title: `${tr("replyTitle")} · ${artisanName()}` });
+    frame.setAttribute("allow", "microphone; autoplay; clipboard-write");
+    frame.setAttribute("referrerpolicy", "same-origin");
+    host.appendChild(frame);
+    state.frame = frame;
+  }
+
+  function openRequest() {
+    if (!state.thread) return;
+    state.open = true;
+    S.markOpened(state.thread.id);      // demo signal: the buyer's page shows "opened"
+    renderList();
+    renderDetail();
+    S.reveal($("detailSection"), "detailTitle");
+    if (!state.summary) loadSummary();
+    if (!state.frame) mountFrame();
+    startPolling();
+  }
+
+  async function loadSummary() {
+    const message = state.thread && state.thread.brief && state.thread.brief.buyer_message_en;
+    if (!message) return;
+    const lang = state.lang;
+    state.summary = null;
+    state.summaryError = false;
+    state.summaryLoading = true;
+    renderSummary();
+    try {
+      const r = await S.api("/api/translate-buyer", { method: "POST", body: JSON.stringify({ message, lang }) });
+      if (lang !== state.lang) return; // the language changed while this was loading
+      state.summary = { text: r.translated_text || "", points: r.buyer_summary_points || [], lang };
+    } catch (err) {
+      if (lang !== state.lang) return;
+      state.summaryError = true;
+    } finally {
+      if (lang === state.lang) { state.summaryLoading = false; renderSummary(); }
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Listen: /api/tts first, then a browser voice (never the default English voice for Indic text)
+  // ---------------------------------------------------------------------------------------------
+  function setListen(next) {
+    state.listenState = next;
+    renderListen();
+  }
+
+  function stopSpeaking() {
+    state.speakToken += 1;
+    if (state.abort) { try { state.abort.abort(); } catch (e) { /* ignore */ } state.abort = null; }
+    if (state.audio) { try { state.audio.pause(); } catch (e) { /* ignore */ } state.audio = null; }
+    if ("speechSynthesis" in window) { try { window.speechSynthesis.cancel(); } catch (e) { /* ignore */ } }
+    if (state.listenState !== "idle") setListen("idle");
+  }
+
+  function voices() {
+    return "speechSynthesis" in window ? (window.speechSynthesis.getVoices() || []) : [];
+  }
+
+  function pickVoice(lang) {
+    const locale = (TTS_LOCALES[lang] || "hi-IN").toLowerCase();
+    const norm = (v) => v.lang.toLowerCase().replace("_", "-");
+    const list = voices();
+    const exact = list.find((v) => norm(v).startsWith(locale));
+    if (exact) return exact;
+    const sub = VOICE_FALLBACK[lang];
+    return sub ? (list.find((v) => norm(v).startsWith(sub)) || null) : null;
+  }
+
+  function noVoice() {
+    setListen("idle");
+    $("voiceNote").textContent = tr("noVoice");
+    $("voiceNote").classList.remove("hidden");
+  }
+
+  function speakInBrowser(text, token) {
+    if (!("speechSynthesis" in window)) { noVoice(); return; }
+    let started = false;
+    const go = () => {
+      if (started || token !== state.speakToken) return;
+      started = true;
+      const voice = pickVoice(state.lang);
+      if (!voice) { noVoice(); return; }
+      const u = new SpeechSynthesisUtterance(text);
+      u.voice = voice;
+      u.lang = voice.lang;
+      u.rate = 0.95;
+      u.onend = () => { if (token === state.speakToken) setListen("idle"); };
+      u.onerror = u.onend;
+      setListen("playing");
+      window.speechSynthesis.speak(u);
+    };
+    if (voices().length) go();
+    else {
+      try { window.speechSynthesis.addEventListener("voiceschanged", go, { once: true }); } catch (e) { /* ignore */ }
+      setTimeout(go, 700);
+    }
+  }
+
+  async function listen() {
+    if (state.listenState === "playing") { stopSpeaking(); return; }
+    const text = state.summary && state.summary.text;
+    if (!text || state.listenState === "busy") return;
+    $("voiceNote").classList.add("hidden");
+    state.speakToken += 1;
+    const token = state.speakToken;
+    setListen("busy");
+    state.abort = typeof AbortController !== "undefined" ? new AbortController() : null;
+    try {
+      const res = await fetch("/api/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Device-Id": S.getDeviceId() },
+        body: JSON.stringify({ text, lang: state.lang }),
+        signal: state.abort ? state.abort.signal : undefined,
+      });
+      if (!res.ok) throw new Error("tts unavailable");
+      const blob = await res.blob();
+      if (token !== state.speakToken) return;
+      if (!blob.size) throw new Error("empty audio");
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      state.audio = audio;
+      const done = () => { URL.revokeObjectURL(url); if (token === state.speakToken) { state.audio = null; setListen("idle"); } };
+      audio.onended = done;
+      audio.onerror = done;
+      setListen("playing");
+      await audio.play();
+    } catch (err) {
+      if (token !== state.speakToken) return;
+      if (err && err.name === "AbortError") return;
+      speakInBrowser(text, token);
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // The reply was confirmed in the desk: tell the artisan, and let the buyer's tab know
+  // ---------------------------------------------------------------------------------------------
+  function onReplySent() {
+    if (state.replied) return;
+    state.replied = true;
+    S.markReplied(state.thread.id);
+    stopPolling();
+    renderList();
+    renderDetail();
+    const banner = $("doneBanner");
+    try { banner.scrollIntoView({ behavior: S.reduceMotion() ? "auto" : "smooth", block: "nearest" }); } catch (e) { /* ignore */ }
+  }
+
+  // Only our own origin AND our own reply frame may tell us a quote was sent (anything else is ignored).
+  window.addEventListener("message", (event) => {
+    if (event.origin !== window.location.origin) return;
+    if (!state.frame || event.source !== state.frame.contentWindow) return;
+    const d = event.data;
+    if (!d || typeof d !== "object" || d.type !== "thread_quote") return;
+    if (!state.thread || Number(d.thread_id) !== Number(state.thread.id)) return;
+    refreshThread().then(onReplySent);
+  });
+
+  function startPolling() {
+    stopPolling();
+    state.poller = setInterval(() => { if (!document.hidden) refreshThread(); }, 3000);
+  }
+  function stopPolling() {
+    if (state.poller) clearInterval(state.poller);
+    state.poller = null;
+  }
+
+  async function refreshThread() {
+    if (!state.threadId) return;
+    try {
+      const t = await S.api(`/api/threads/${state.threadId}`);
+      state.thread = t;
+      if (isReplied(t) && !state.replied) onReplySent(); else renderList();
+    } catch (err) { /* keep what is on screen; the next tick tries again */ }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Switching roles
+  // ---------------------------------------------------------------------------------------------
+  function backToBuyer() {
+    if (hasOpener()) {
+      // Opened as a second tab: the buyer view is still open in the first one, so do not close anything.
+      try { window.opener.focus(); } catch (e) { /* the browser may not allow it */ }
+      say("backHint");
+      return;
+    }
+    window.location.assign(S.BUYER_URL);   // same-tab fallback: the buyer view restores the saved request
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Loading
+  // ---------------------------------------------------------------------------------------------
+  function resetView() {
+    stopSpeaking();
+    stopPolling();
+    Object.assign(state, { open: false, summary: null, summaryError: false, summaryLoading: false, frame: null, replied: false, thread: null });
+    clear($("frameHost"));
+    $("doneBanner").classList.add("hidden");
+    $("voiceNote").classList.add("hidden");
+  }
+
+  async function load(ids) {
+    if (ids) { state.threadId = ids.threadId; state.briefId = ids.briefId; }
+    state.loadState = "loading";
+    applyLanguage();
+    if (state.threadId === null) { state.loadState = "empty"; applyLanguage(); return; }
+    try {
+      state.thread = await S.api(`/api/threads/${state.threadId}`);
+      state.replied = isReplied(state.thread);
+      state.loadState = "ready";
+    } catch (err) {
+      state.loadState = err && err.status === 404 ? "notfound" : "error";
+    }
+    applyLanguage();
+  }
+
+  function initialIds() {
+    const params = new URLSearchParams(window.location.search);
+    let threadId = S.parseId(params.get("thread"));
+    let briefId = S.parseId(params.get("brief"));
+    const story = S.loadStory();
+    if (threadId === null && story) { threadId = Number(story.threadId); briefId = Number(story.briefId); }
+    return { threadId, briefId };
+  }
+
+  function init() {
+    renderLangPills();
+    $("listenBtn").addEventListener("click", listen);
+    $("summaryRetry").addEventListener("click", loadSummary);
+    $("backBuyerBtn").addEventListener("click", backToBuyer);
+    $("doneBackBtn").addEventListener("click", backToBuyer);
+
+    // A new request from the buyer view (or "Start over") replaces what this tab shows.
+    window.addEventListener("storage", (e) => {
+      if (e.key !== S.KEYS.story) return;
+      const story = S.loadStory();
+      resetView();
+      if (story) {
+        try { window.history.replaceState(null, "", S.inboxUrl(story.threadId, story.briefId)); } catch (err) { /* ignore */ }
+        load({ threadId: Number(story.threadId), briefId: Number(story.briefId) });
+      } else {
+        load({ threadId: null, briefId: null });
+      }
+    });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && state.thread) refreshThread(); });
+
+    load(initialIds());
+  }
+
+  init();
+})();

@@ -1,0 +1,187 @@
+"use strict";
+// Tests for the buyer view (static/buyer.html + buyer.js), the artisan inbox (static/inbox.html + inbox.js) and their
+// shared module (static/story_common.js). Frontend only: these pages call endpoints that already exist, so the test also
+// checks that every /api path the new scripts use is one FEATURES.md documents (no invented endpoint), that nothing writes
+// markup from data, that the sample artisans match data/sample_artisans.json, and that the inbox strings are complete.
+const assert = require("assert");
+const fs = require("fs");
+const path = require("path");
+
+// Newer Node versions expose an experimental localStorage that warns when no file is given; the module has its own
+// in-memory fallback, which is what these tests exercise.
+try { Object.defineProperty(globalThis, "localStorage", { value: undefined, configurable: true }); } catch (e) { /* older Node: nothing to do */ }
+
+const ROOT = path.join(__dirname, "..");
+const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), "utf8");
+const Story = require("../static/story_common.js");
+
+const html = { buyer: read("static", "buyer.html"), inbox: read("static", "inbox.html") };
+const js = { common: read("static", "story_common.js"), buyer: read("static", "buyer.js"), inbox: read("static", "inbox.js") };
+const sw = read("static", "sw.js");
+const features = read("FEATURES.md");
+
+// ---- the two sample artisans are the fictional ones in the data file, with the same facts -------------------------------
+const data = JSON.parse(read("data", "sample_artisans.json")).artisans;
+assert.strictEqual(Story.PROFILES.length, 2, "exactly two profile cards");
+for (const p of Story.PROFILES) {
+  const row = data.find((a) => a.id === p.id);
+  assert.ok(row, `${p.id} is in data/sample_artisans.json`);
+  assert.strictEqual(row.sample, true, `${p.name} is marked sample in the data`);
+  assert.strictEqual(row.name, p.name);
+  assert.strictEqual(row.craft, p.craft);
+  assert.strictEqual(row.usual_lead_days, p.leadDays, `${p.name}: lead time matches the data`);
+  assert.deepStrictEqual(row.styles, p.styles, `${p.name}: styles match the data`);
+  assert.strictEqual(row.monthly_capacity, p.monthly, `${p.name}: capacity matches the data`);
+  assert.ok(p.location && p.about && p.about.length > 40, "a location and a short description");
+  assert.ok(p.about.includes(String(p.monthly)), "the description quotes the real capacity, it does not invent one");
+}
+assert.notStrictEqual(Story.PROFILES[0].leadDays, Story.PROFILES[1].leadDays, "the two profiles differ, so there is something to compare");
+
+// ---- sample requests are present and say what they are ---------------------------------------------------------------
+assert.ok(Story.PRESETS.length >= 2);
+for (const preset of Story.PRESETS) assert.ok(preset.text.length > 30 && preset.label);
+assert.strictEqual(Story.briefLang("I need 20 paintings"), "en");
+assert.strictEqual(Story.briefLang("मुझे 20 पेंटिंग चाहिए"), "hi");
+assert.strictEqual(Story.briefLang("મને 20 ચિત્ર જોઈએ"), "hi");
+
+// ---- the artisan inbox speaks every primary language, completely ------------------------------------------------------
+const langs = ["en", "hi", "mr", "hr", "gu"];
+assert.deepStrictEqual(Story.INBOX_LANGS.map((l) => l.code), ["hi", "mr", "hr", "gu"], "the same four primary languages as the product");
+const enKeys = Object.keys(Story.INBOX_I18N.en).sort();
+for (const l of langs) {
+  assert.deepStrictEqual(Object.keys(Story.INBOX_I18N[l]).sort(), enKeys, `${l}: the same keys as English`);
+  for (const [k, v] of Object.entries(Story.INBOX_I18N[l])) {
+    assert.ok(typeof v === "string" && v.trim().length > 0, `${l}.${k} is not empty`);
+    assert.ok(!/[<>]/.test(v), `${l}.${k} carries no markup`);
+    if (l !== "en") assert.ok(/[\u0900-\u097F\u0A80-\u0AFF]/.test(v), `${l}.${k} is written in the language's script`);
+    assert.strictEqual(v.includes("{name}"), Story.INBOX_I18N.en[k].includes("{name}"), `${l}.${k} keeps the {name} placeholder like English`);
+  }
+}
+for (const l of langs) {
+  const b = Story.fill(Story.INBOX_I18N[l].banner, { name: "Meera" });
+  assert.ok(b.includes("Meera") && !b.includes("{name}"), `${l}: the banner names the sample artisan`);
+}
+assert.ok(/fictional/i.test(Story.INBOX_I18N.en.banner), "the artisan banner says the artisan is fictional");
+assert.ok(/sample/i.test(Story.INBOX_I18N.en.sampleArtisan), "the 'Sample artisan' label exists");
+
+// ---- pure helpers --------------------------------------------------------------------------------------------------------
+assert.strictEqual(Story.parseId("12"), 12);
+assert.strictEqual(Story.parseId("12abc"), null);
+assert.strictEqual(Story.parseId(null), null);
+assert.strictEqual(Story.inboxUrl(5, 9), "/static/inbox.html?thread=5&brief=9");
+assert.strictEqual(Story.inboxUrl("x", null), "/static/inbox.html");
+assert.strictEqual(Story.deskUrl(5, true), "/app?thread=5&embedded=1");
+assert.strictEqual(Story.deskUrl(5, false), "/app?thread=5");
+assert.strictEqual(Story.previewText("  one   two\nthree  ", 50), "one two three");
+const long = Story.previewText("word ".repeat(60), 40);
+assert.ok(long.length <= 41 && long.endsWith("…"), long);
+assert.strictEqual(Story.money("₹", 26000), "₹26,000");
+assert.strictEqual(Story.money("$", 12.5), "$12.5");
+
+const rows = Story.understoodRows({
+  craft: { label: "Madhubani painting" }, quantity: { value: 20 }, size: { label: "A3" },
+  budget: { value: 1500, currency: "INR", basis: "per_unit" }, deadline: { label: "15 January 2027" }, use_cases: [{ label: "wedding" }],
+});
+assert.deepStrictEqual(rows.map((r) => r.label), ["Craft", "Quantity", "Size", "Budget", "Needed by", "Use"]);
+assert.ok(rows.every((r) => !r.missing));
+assert.strictEqual(rows[3].value, "₹1,500 per piece");
+const sparse = Story.understoodRows({ craft: { label: "Sikki craft" }, budget: { value: 30000, currency: "INR", basis: "unknown" } });
+assert.ok(sparse.find((r) => r.label === "Quantity").missing, "a missing field is flagged, never invented");
+assert.ok(sparse.find((r) => r.label === "Budget").value.includes("per piece or in total"), "an unanswered budget basis says so");
+
+assert.deepStrictEqual(Story.deliveryLine({ delivery: { status: "fits", slack_days: 24, need_label: "15 January 2027" } }),
+  { kind: "fits", text: "Meets your deadline (15 January 2027), 24 days to spare" });
+assert.strictEqual(Story.deliveryLine({ delivery: { status: "late", late_days: 1, need_label: "1 Jan" } }).text, "Misses your deadline (1 Jan) by 1 day");
+assert.strictEqual(Story.deliveryLine(null).kind, "unknown");
+
+assert.strictEqual(Story.inboxStatus({ status: "sent" }, false), "new");
+assert.strictEqual(Story.inboxStatus({ status: "sent" }, true), "opened");
+assert.strictEqual(Story.inboxStatus({ status: "quoted" }, false), "replied");
+assert.strictEqual(Story.inboxStatus({ status: "accepted" }, true), "accepted");
+assert.strictEqual(Story.inboxStatus({ status: "declined" }, true), "declined");
+
+const states = (stage, opened) => Story.stepperState(stage, opened).map((s) => s.state).join(",");
+assert.strictEqual(states("choose", false), "current,todo,todo,todo,todo");
+assert.strictEqual(states("write", false), "done,current,todo,todo,todo");
+assert.strictEqual(states("sent", false), "done,done,current,todo,todo");
+assert.strictEqual(states("sent", true), "done,done,done,current,todo");
+assert.strictEqual(states("replied", true), "done,done,done,done,done");
+
+const tl = Story.timelineSteps({ artisanName: "Meera", sent: true, opened: false, replied: false });
+assert.deepStrictEqual(tl.map((s) => s.state), ["done", "current", "todo"]);
+assert.ok(/Waiting for Meera to open it/.test(tl[1].text));
+const tl2 = Story.timelineSteps({ artisanName: "Meera", sent: true, opened: true, replied: true });
+assert.ok(/demo signal/.test(tl2[1].text), "the 'opened' step is labelled as a demo signal, not a delivery receipt");
+assert.ok(!/deliver/i.test(JSON.stringify(tl) + JSON.stringify(tl2)), "nothing claims the message was 'delivered' to a person");
+
+// demo state round trip (memory fallback in Node)
+assert.strictEqual(Story.loadStory(), null);
+Story.saveStory({ artisanId: "sample-01", briefId: 3, threadId: 7, requestText: "x", sentAt: "2026-12-12T00:00:00Z" });
+assert.strictEqual(Story.loadStory().threadId, 7);
+assert.strictEqual(Story.isOpened(7), false);
+Story.markOpened(7);
+assert.strictEqual(Story.isOpened(7), true);
+assert.strictEqual(Story.isOpened(8), false);
+Story.clearStory();
+assert.strictEqual(Story.loadStory(), null);
+assert.strictEqual(Story.isOpened(7), false);
+
+// ---- the pages: honest labels, no markup written from data, no inline handlers --------------------------------------------
+assert.ok(/SAMPLE DATA/.test(html.buyer) && /fictional sample artisans/.test(html.buyer), "the buyer view says SAMPLE DATA and fictional");
+assert.ok(/Meera and Anju/.test(html.buyer));
+assert.ok(/role="note"/.test(html.buyer) && /role="note"/.test(html.inbox), "a visible sample-data note on both pages");
+assert.ok(/data-role="buyer"/.test(html.buyer) && /data-role="artisan"/.test(html.inbox), "each page declares its role");
+assert.ok(/Open artisan inbox/.test(html.buyer), "an obvious 'Open artisan inbox' action");
+for (const [name, text] of Object.entries(html)) {
+  assert.ok(!/\son(?:click|load|error|submit|change|input)\s*=/i.test(text), `${name}.html has no inline event handlers`);
+  assert.ok(/<html lang="/.test(text) && /class="story-skip"/.test(text) && /viewport-fit=cover/.test(text), `${name}.html has lang, skip link and viewport`);
+  assert.ok(/<meta name="referrer" content="no-referrer"/.test(text), `${name}.html sends no referrer`);
+}
+for (const [name, text] of Object.entries(js)) {
+  assert.ok(!/\.(innerHTML|outerHTML)\s*[+]?=|insertAdjacentHTML|document\.write/.test(text), `${name}.js never writes markup`);
+  assert.ok(!/\beval\(|new Function\(/.test(text), `${name}.js uses no eval`);
+  assert.ok(!/postMessage\([^)]*["']\*["']\)/.test(text), `${name}.js never posts to "*"`);
+}
+assert.ok(/event\.origin !== window\.location\.origin/.test(js.inbox) && /event\.source !== state\.frame\.contentWindow/.test(js.inbox),
+  "the inbox only trusts our own origin and our own reply frame");
+assert.ok(/thread_quote/.test(js.inbox), "the inbox listens for the product desk's thread_quote message");
+
+// every element id a script looks up exists in its page
+for (const [name, script, page] of [["buyer", js.buyer, html.buyer], ["inbox", js.inbox, html.inbox]]) {
+  const used = new Set([...script.matchAll(/\$\("([A-Za-z][\w-]*)"\)/g)].map((m) => m[1]));
+  const have = new Set([...page.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
+  assert.ok(used.size > 10, `${name}.js looks up elements`);
+  for (const id of used) assert.ok(have.has(id), `${name}.js uses #${id} but ${name}.html has no such element`);
+}
+
+// ---- no invented endpoints: every /api path the new scripts use is documented in FEATURES.md ------------------------------
+const norm = (p) => p.replace(/\$\{[^}]*\}/g, "{}").replace(/\{[^}]*\}/g, "{}").replace(/\?.*$/, "");
+const documented = new Set([...features.matchAll(/`(?:GET|POST|PUT|DELETE) (\/api\/[^`\s]*)`/g)].map((m) => norm(m[1])));
+const used = new Set();
+for (const text of [js.buyer, js.inbox, js.common]) {
+  for (const m of text.matchAll(/["'`](\/api\/[^"'`]*)["'`]/g)) used.add(norm(m[1]));
+}
+assert.ok(used.size >= 8, `the pages call the existing API (${[...used].join(", ")})`);
+for (const p of used) assert.ok(documented.has(p), `the frontend calls ${p}, which is not a documented route`);
+for (const needed of ["/api/brief", "/api/briefs/{}/send", "/api/briefs/{}/threads", "/api/threads/{}", "/api/translate-buyer", "/api/tts", "/api/match", "/api/briefs/{}/resolve-choice"]) {
+  assert.ok(used.has(needed), `the story reuses ${needed}`);
+}
+assert.ok(!/\/quote["'`]/.test(js.buyer + js.inbox), "neither page posts a quote itself: only the existing desk can, after its confirm gate");
+assert.ok(/\/app\?thread=/.test(js.common) && /deskUrl\(state\.thread\.id, true\)/.test(js.inbox), "the reply box is the existing artisan desk, embedded");
+
+// ---- the shell: one cache version everywhere, and the new files are precached ------------------------------------------
+const version = /vyapar-voice-shell-v(\d+)/.exec(sw)[1];
+for (const [name, text] of Object.entries(html)) {
+  const versions = new Set([...text.matchAll(/\?v=(\d+)/g)].map((m) => m[1]));
+  assert.ok(versions.size === 1 && versions.has(version), `${name}.html uses cache version v${version} (found ${[...versions]})`);
+}
+for (const f of ["/static/buyer.html", "/static/inbox.html", "/static/buyer.js", "/static/inbox.js", "/static/story_common.js", "/static/story.css"]) {
+  assert.ok(sw.includes(`"${f}`), `sw.js precaches ${f}`);
+}
+
+// ---- the story page points "Use the product" at the buyer view, and the product desk is unchanged ------------------------
+const landing = read("static", "landing.html");
+assert.ok(/data-buyer href="\/static\/buyer\.html\?new=1">Use the product/.test(landing), "the landing's main button opens the buyer view");
+assert.ok(/data-product href="\/app"/.test(landing), "the artisan app is still linked");
+
+console.log("test_story.js: all buyer view, artisan inbox and shared-module assertions passed");

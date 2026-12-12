@@ -40,6 +40,17 @@ Last updated `2026-12-11` for release candidate `finale-rc1`. This is what Vyapa
 - **The phone drawing is an illustration**, labelled as such. **Try it live** shows the real product but is offered on screens 900 px wide or more only.
 - **The public URL is only as new as the last deploy from `main`.** The page appears on Render only after `main` is merged and redeployed.
 
+## The buyer → artisan story (`/static/buyer.html`, `/static/inbox.html`)
+
+- **The two artisans are fictional** (Meera and Anju, `sample: true` in `data/sample_artisans.json`). The cards' facts (craft, styles, lead time, capacity) are copied from that file and a test keeps them equal; the **short descriptions are written for the page**, not data. "Madhubani, Bihar" names the sample cluster only.
+- **"Sent" means saved as a thread in this browser's sample sourcing desk.** The inbox tab reads that thread. Nothing is delivered to a person, there are no notifications, and **both tabs must be in the same browser** (they share one device id). For a second *device* use the sourcing desk's share link. The reply comes from whoever plays the artisan in the inbox tab.
+- **The "opened" tick is a frontend demo signal** between two tabs of the same browser (`localStorage`), shown as *demo signal*. It is not a delivery or read receipt, and the thread's real status stays *sent* until a quote is confirmed.
+- **The pages are static files, so the URLs are `/static/buyer.html` and `/static/inbox.html`** (no short route: adding one would be a backend change). The story page's buttons carry the link.
+- **English buyer view; inbox in hi / mr / hr / gu.** The inbox strings (with an English caption beside them) are first drafts that need native review (`CHANGES.md`, "Needs native review", item 18). The buyer view has no Indian-language version.
+- **The reply box is the existing artisan desk in a frame.** It brings its own wording and its own *fifty or fifteen?* confirmation card, so a reply may take one extra tap; the frame needs a screen about a laptop tall (on a phone use **Open the reply box full screen**). Changing the language restarts that box.
+- **Listen needs a voice.** The neural voice (`/api/tts`) needs internet that allows it; offline the browser's voice is used, and if the device has none for the language the page says so and shows the summary on screen. On a network that re-signs HTTPS (some offices), the neural voice fails and the browser voice is used.
+- **No automated browser test.** The story was walked through in a real headless Chrome (two tabs, the blocked-popup fallback, phone width, the reply through the composer); `tests/test_story.js` checks the static pages, strings and endpoints, not the clicks.
+
 ## Engineering
 
 - The optional OpenAI path was not exercised with a real key; the zero-key local engine is the tested path.

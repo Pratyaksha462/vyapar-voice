@@ -36,6 +36,7 @@ Built for the **Scaler × Wispr Flow – India Runs on Voice (Round 3 Grand Fina
 | 🤝 | **"Ok sure, I will buy it"** | a bare yes from the buyer is recognised and answered with the deal's last *confirmed* quote, never a guess |
 | 🔢 | **Terse buyer numbers** | `150 for 3` is flagged as unclear (never "150 pieces"); `150 ruppes per piece` is a per-piece price; `reduce by 50`, `10% off` and `under 150` are a discount and a ceiling; and you get the English question to send the buyer |
 | 🧾 | **Receipts** | order page with a SHA-256 terms fingerprint and an IST confirmation stamp; later edits are detectable |
+| 🛍 | **Buyer → artisan story** | the main **Use the product** button: a buyer compares two **sample** artisan profiles, sends a short request, the artisan opens it in an **inbox** (second tab), hears it in their language, replies through the normal checked composer, and the buyer sees the confirmed response |
 | 🔎 | **Sourcing desk** | read a buyer brief, rank six **fictional sample** artisans with reasons, send to several, compare quotes, accept one |
 | 📱 | **Share link + QR** | a live artisan answers from another phone through a 2-hour, single-request link |
 | 🏛️ | **Scheme passport + My IDs** | five government schemes (static, sourced, **not official**) and self-declared IDs that are never called "verified" |
@@ -69,6 +70,22 @@ DB_PATH=./dev.db uvicorn app.main:app --port 8000
 ## ⏱️ Test every feature in 30 seconds
 
 Use **Chrome** (the mic uses the browser's Web Speech API). No microphone? Everything marked without 🎤 needs none.
+
+### The buyer → artisan story (start here: the **Use the product** button on `/`, or `/static/buyer.html`)
+
+Two sample artisans, one request, two tabs. Everything is API-backed (it uses the same thread flow as the sourcing desk); the only frontend-only parts are marked.
+
+| # | Do this | You should see / hear |
+|---|---------|------------------------|
+| S1 | Open the story page and tap **Use the product** | The **Buyer view**: an amber **SAMPLE DATA** banner ("fictional sample artisans… No real person receives anything"), a five-step progress bar, and **two profile cards** (Meera, Anju): craft, location, typical lead time (14 and 10 days), styles, a short description, each tagged **SAMPLE DATA** |
+| S2 | Tap **Choose Meera**, then a sample request (e.g. *Wedding gifts · 20 paintings*) and **Review request** | A **What the app understood** card (20 pieces, Madhubani painting, A3, ₹1,500 per piece, 15 January) and a fit check. A budget with no *per piece / total* (try `budget Rs 30000`) asks the question first and keeps **Send** locked |
+| S3 | Tap **Send to Meera** | **Request sent to the demo artisan**, a three-line timeline (sent → opened → reply) that says *waiting*, never *delivered*, and a big **Open artisan inbox** button |
+| S4 | Tap **Open artisan inbox** | The inbox opens in a **second tab** (if the browser blocks it, a notice offers *Open the inbox in this tab*, and **Switch to buyer view** brings you straight back). It shows **Sample artisan**, a green banner in the artisan's language **and in English**, the language pills (HI MR HR GU) and one **New** request with a preview |
+| S5 | Open the request, then **Listen to request** | The full buyer message, a **summary in the artisan's language** with bullet points, and the spoken summary (neural voice, or a browser voice offline; if the device has no voice for the language it says so instead of speaking English). The buyer tab's timeline now says *opened (demo signal)* |
+| S6 | In **Your reply**, say or type `1300 rupees each, 10 days`, check the read-back, answer any *fifty or fifteen?* card, then confirm | This is the **normal artisan desk**, embedded: read-back, 3-way check and confirm gate are unchanged. On confirm: *Quote sent to the buyer* and the inbox shows **Reply sent** |
+| S7 | Switch back to the buyer tab | **The artisan's response**: ₹1,300 per piece, ₹26,000 total, 10 days, *Meets your deadline, 24 days to spare*, *Terms verified (4/4)*, the English quote, a receipt ref, and all five steps ticked. **Start over** resets the demo |
+
+> **Honest labels.** Meera and Anju are fictional. "Sent" means *saved as a thread in this browser's sample sourcing desk, where the inbox tab can read it*: it needs the same browser (it uses the same device id), and the reply comes from whoever plays the artisan. The *opened* tick is a frontend demo signal between the two tabs, not a delivery receipt.
 
 ### The quote loop (artisan side, `/app`)
 
@@ -180,14 +197,14 @@ make eval-heldout              # the HELD-OUT set (dataset/heldout.jsonl): the s
 make eval-buyer                # the BUYER-MESSAGE cases (dataset/buyer_cases.jsonl): terse messages like "150 for 3"; must all pass
 make eval-cases                # hand-labelled negotiation cases (evals/negotiation_cases.jsonl): informational per-tag scores
 python3 -m unittest discover -s tests -v
-node tests/test_flow_asr.js && node tests/test_call_flow.js && node tests/test_qr.js
+node tests/test_flow_asr.js && node tests/test_call_flow.js && node tests/test_qr.js && node tests/test_story.js
 ```
 
 > 🧪 **Held-out evaluation (empty today, on purpose).** `dataset/negotiation_gold.jsonl` is synthetic and the parser was tuned against its phrasings, so its 0.0% is not an error rate on real speech. `dataset/heldout.jsonl` is where real measurements go: rows follow `dataset/heldout.schema.json`, **must be written by someone who did not tune the parser**, must not be copied from the synthetic set, and must never be used to tune the parser afterwards (if you look at its failures to fix the parser, those rows are burned: write fresh ones). `make eval-heldout` validates the rows (a row that breaks any of these rules stops the run, with line numbers) and then reports exactly the same metrics as `make eval`, separately. Until rows exist it says so ("no rows") and **no held-out number should be quoted**. See `dataset/README.md`.
 
 > 🧪 **Grow your own buyer test set.** `dataset/buyer_cases.jsonl` keeps terse buyer messages (`150 for 3`, `150 ruppes per piece`, `reduce by 50` …) together with what a person says they mean, and `make eval-buyer` (part of `make test`) fails if the reader gets any wrong. Add every conversation that surprises you: `make read MSG="150 for 3"` shows how we read it, `make add-case` saves one (we show our reading, you say if it is right), and `make import-chat FILE=chat.txt` takes a pasted conversation (`Buyer (English)` / the message, repeated). Messages the reader gets wrong wait in `dataset/buyer_cases_pending.jsonl` until a fix makes them pass. **It is a regression set written by the team that tuned the reader: it is not an accuracy number.** See `dataset/README.md`.
 
-**552 automated tests** (24 Python files plus 3 Node suites) guard the behaviour above. Every file, what it proves:
+**552 automated tests** (24 Python files plus 4 Node suites) guard the behaviour above. Every file, what it proves:
 
 | File | Tests | What it proves |
 |---|---|---|
@@ -214,6 +231,7 @@ node tests/test_flow_asr.js && node tests/test_call_flow.js && node tests/test_q
 | `tests/test_pages.py` (+ `tests/test_call_flow.js`) | 9 | hero Flow-app markup, `390×844` CSS, `/demo`, all 20 `/noise-test` prompts, `/flow-test`, primary vs beta language honesty, demo docs, Careful-mode UI, Hands-Free Call Mode (transitions, half-duplex, 8 s re-prompts, stop words, forced choice) |
 | `tests/test_api.py` | 11 | per-device history isolation, proxy-safe rate limiting, SQLite migration, `/api/orders` + `/order/{id}` isolation, `/api/health`, `/api/flow/token` cap and `403` guard, `/api/draft` `confirm_choices` + `/api/resolve-choice`, receipt tamper detection (skipped when `fastapi` is not installed) |
 | `tests/test_landing.py` | 20 | the story page and the routes: `/landing` and `/app` always work, `/` is the story page by default and the product only when `LANDING_AT_ROOT` is explicitly off (a plain local run, `make demo` and Render all open on the story), a `thread` link is always the product so share links and the live-artisan frame keep working, every landing button and internal link resolves, the live product frame is created only when the visitor taps, nothing on the page overclaims (test count, "synthetic dataset", "targets, not results", "our estimate", Flow API "planned"), every statistic has a source link, the manifest opens `/app`, one cache version everywhere |
+| `tests/test_story.js` | Node | the buyer view, the artisan inbox and their shared module (frontend only): the two profiles match `data/sample_artisans.json` (same lead time, styles, capacity), the inbox strings are complete in en / hi / mr / hr / gu, the pure helpers (timeline, progress, delivery line, status), the demo state, no markup is ever written from data, no inline handlers, only our own origin and our own reply frame are trusted, **every `/api` path the pages use is a documented route** (no invented endpoint), neither page can post a quote itself, one cache version, the new files are precached, and the story page's main button opens the buyer view |
 | `tests/test_release_docs.py` | 13 | the README and FEATURES test counts are the real count, every test file is listed here, **FEATURES.md names every route, table, env var, module, static file and test file that exists** (and no route that does not), `docs/KNOWN_LIMITATIONS.md` says what must be said, the demo script keeps its honesty lines, the Wispr Flow API is described as planned and the token lifetime in the docs is the real one, the changelog covers every task |
 
 ---
@@ -230,6 +248,7 @@ node tests/test_flow_asr.js && node tests/test_call_flow.js && node tests/test_q
   - [docs/FLOW_KEY_DAY_OF.md](docs/FLOW_KEY_DAY_OF.md): 10-minute switch-on kit for the day Wispr grants Flow API access
   - [docs/WISPR_FLOW.md](docs/WISPR_FLOW.md) · [docs/NOISE_TEST.md](docs/NOISE_TEST.md): how Flow is used; the noise-test protocol
 - **Interactive pages:**
+  - `/static/buyer.html`: the **buyer view**, the story's first page and the target of every **Use the product** button on `/landing` (two **sample** artisan profiles, a short request, a request-to-reply timeline and the response). `/static/inbox.html` is the **artisan inbox** it opens in a second tab (**New** request, summary and **Listen to request** in the artisan's language, and the existing artisan desk embedded for the reply). Both are plain static pages: no backend route was added for them
   - `/landing`: the story page for a first-time visitor (the problem with sourced statistics, how it works, why it is not just a translator, market and risks, install on a phone, and a **Try it live** button that loads the real product in a phone frame on wide screens). English only. `/` opens it everywhere by default (a plain local run, `make demo`, the Docker image and Render); set `LANDING_AT_ROOT=false` to make `/` the product instead
   - `/app`: the artisan's trade desk, always (the installed app opens here). `/` is the same page only when `LANDING_AT_ROOT` is explicitly off, and a `/?thread=…` link (a share link, or the live-artisan frame) is always the trade desk (**Speak with Wispr Flow (app)** hero mode, **Careful mode** forced-choice twin confirmation, **Start Call** hands-free loop, language selector, 3-way Terms Verified gate, Price Sanity Check)
   - `/sourcing`: the buyer's sourcing desk (brief → ranked sample artisans → threads → quote comparison → accept; live artisan desk; share link + QR)
@@ -247,7 +266,7 @@ make demo
 DEMO_MODE=true docker compose up --build
 ```
 
-- **Phone hotspot tip:** college/hackathon hall Wi-Fi sometimes blocks `edge-tts` or Chrome Web Speech endpoints. Tethering via a phone hotspot enables the Indian neural voices and live Web Speech; if the internet drops completely, the PWA service worker (`sw.js`, cache `vyapar-voice-shell-v26`) serves cached pages and speaks via the browser's `speechSynthesis` fallback (shown in the top-right status badge via `/api/health`).
+- **Phone hotspot tip:** college/hackathon hall Wi-Fi sometimes blocks `edge-tts` or Chrome Web Speech endpoints. Tethering via a phone hotspot enables the Indian neural voices and live Web Speech; if the internet drops completely, the PWA service worker (`sw.js`, cache `vyapar-voice-shell-v27`) serves cached pages and speaks via the browser's `speechSynthesis` fallback (shown in the top-right status badge via `/api/health`).
 - **`DEMO_MODE=true`:** raises per-IP rate limits for back-to-back judge testing without disabling any safety or verification gate.
 
 ### Configuration (all optional)
@@ -323,9 +342,10 @@ vyapar-voice/
 │                             #   buyer_cases.jsonl + buyer_cases_pending.jsonl + eval_buyer.py (the buyer-message dataset you grow yourself)
 ├── evals/                    # negotiation_cases.jsonl + run_eval.py (informational)
 ├── docs/                     # DEMO_SCRIPT, KNOWN_LIMITATIONS, BACKUP_PLAN, PHONE_FLOW, FLOW_KEY_DAY_OF, WISPR_FLOW, NOISE_TEST, GIF + screenshots
-├── static/                   # PWA: landing.html (story page), index.html (the product), app.js, styles.css, sourcing.{html,js,css}, schemes.{html,js}, demo.html, noise-test.html,
+├── static/                   # PWA: landing.html (story page), buyer.html + buyer.js (buyer view), inbox.html + inbox.js (artisan inbox), story_common.js + story.css (shared by both),
+│                             #      index.html (the artisan desk), app.js, styles.css, sourcing.{html,js,css}, schemes.{html,js}, demo.html, noise-test.html,
 │                             #      flow-test.html, call_flow.js, flow_asr.js, qr.js, noise_prompts.json, manifest.json, sw.js
-├── tests/                    # 24 Python unittest files + 3 Node suites (test_flow_asr.js, test_call_flow.js, test_qr.js)
+├── tests/                    # 24 Python unittest files + 4 Node suites (test_flow_asr.js, test_call_flow.js, test_qr.js, test_story.js)
 └── .github/workflows/ci.yml  # runs exactly `make test`
 ```
 

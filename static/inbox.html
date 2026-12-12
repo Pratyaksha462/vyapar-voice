@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="description" content="The sample artisan's inbox: open a buyer's request, listen to it in your language, and reply by voice. Sample data only." />
+  <title>Vyapar-Voice — Artisan inbox (sample)</title>
+  <link rel="manifest" href="/static/manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png" />
+  <link rel="stylesheet" href="/static/styles.css?v=27" />
+  <link rel="stylesheet" href="/static/story.css?v=27" />
+</head>
+<body data-role="artisan">
+  <a class="story-skip" href="#main">Skip to content</a>
+  <div class="role-strip" aria-hidden="true"></div>
+  <main class="container story-shell" id="main">
+
+    <header class="story-top">
+      <h1 class="sr-only" id="pageH1"></h1>
+      <a class="story-brand" href="/landing" aria-label="Vyapar-Voice story page">
+        <img src="/static/icons/icon-192.png" alt="" width="30" height="30" />
+        <span>Vyapar-Voice</span>
+      </a>
+      <span class="role-chip role-artisan"><span aria-hidden="true">🧵</span> <span id="roleChipText" data-i18n="viewChip" data-cap></span></span>
+      <button type="button" class="btn btn-secondary btn-sm" id="backBuyerBtn" data-i18n="backBuyer" data-cap></button>
+    </header>
+
+    <div class="story-sample-banner artisan-banner" role="note">
+      <span class="story-sample-tag" id="sampleTag"></span>
+      <div>
+        <p id="bannerNative"></p>
+        <p class="en-line" id="bannerEn"></p>
+        <p class="en-line" id="tabNote"></p>
+      </div>
+    </div>
+
+    <div class="lang-bar">
+      <span class="field-label" id="langLabel" data-i18n="langLabel"></span>
+      <div class="lang-switch" role="radiogroup" aria-labelledby="langLabel" id="langSwitch"></div>
+    </div>
+    <p class="status-line" id="inboxStatus" role="status" aria-live="polite"></p>
+
+    <div class="inbox-grid">
+      <section class="inbox-list-wrap" aria-labelledby="inboxTitle">
+        <h2 class="story-h" id="inboxTitle" data-i18n="inbox" data-cap></h2>
+        <div id="inboxList" aria-live="polite"></div>
+      </section>
+
+      <div class="detail-placeholder" id="detailPlaceholder" data-i18n="selectHint" data-cap></div>
+
+      <section class="panel inbox-detail hidden" id="detailSection" aria-labelledby="detailTitle">
+        <div class="detail-head">
+          <h2 class="story-h" id="detailTitle" data-i18n="requestTitle" data-cap></h2>
+          <span class="story-sample-tag small" id="detailTag"></span>
+        </div>
+
+        <h3 class="story-h3" id="messageLabel" data-i18n="buyerMessage"></h3>
+        <blockquote class="buyer-message" id="buyerMessage" lang="en"></blockquote>
+
+        <div class="summary-box">
+          <div class="summary-head">
+            <h3 class="story-h3" id="summaryTitle" data-i18n="summaryTitle" data-cap></h3>
+            <button type="button" class="btn btn-primary" id="listenBtn"></button>
+          </div>
+          <p class="summary-text" id="summaryText"></p>
+          <ul class="summary-points" id="summaryPoints"></ul>
+          <div class="notice notice-info hidden" id="voiceNote" role="status"></div>
+          <div class="notice notice-bad hidden" id="summaryError" role="alert">
+            <p id="summaryErrorText"></p>
+            <button type="button" class="btn btn-secondary btn-sm" id="summaryRetry" data-i18n="retry"></button>
+          </div>
+        </div>
+
+        <div class="reply-box">
+          <h3 class="story-h3" id="replyTitle" data-i18n="replyTitle" data-cap></h3>
+          <ol class="reply-steps">
+            <li data-i18n="replyStep1"></li>
+            <li data-i18n="replyStep2"></li>
+            <li data-i18n="replyStep3"></li>
+          </ol>
+          <p class="fine" id="replyTypeHint" data-i18n="replyTypeHint"></p>
+          <p class="fine safe" id="replySafe" data-i18n="replySafe"></p>
+          <div class="frame-host" id="frameHost"></div>
+          <a class="fine-link" id="fullScreenLink" target="_blank" rel="noopener" data-i18n="fullScreen"></a>
+        </div>
+
+        <div class="notice notice-ok hidden" id="doneBanner" role="status">
+          <strong id="doneTitle" data-i18n="replyDoneTitle" data-cap></strong>
+          <p id="doneBody" data-i18n="replyDoneBody"></p>
+          <button type="button" class="btn btn-confirm btn-sm" id="doneBackBtn" data-i18n="backBuyer" data-cap></button>
+        </div>
+      </section>
+    </div>
+
+    <footer class="story-foot">
+      <span id="demoNote" data-i18n="demoNote"></span>
+      <a href="/landing">Vyapar-Voice</a>
+    </footer>
+  </main>
+
+  <script src="/static/story_common.js?v=27"></script>
+  <script src="/static/inbox.js?v=27"></script>
+</body>
+</html>

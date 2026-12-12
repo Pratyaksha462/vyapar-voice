@@ -131,6 +131,8 @@ body[data-role="artisan"] .role-strip { background: #16a34a; }
 .verify-badge.bad { color: #fca5a5; }
 .counter-history { margin: 14px 0; padding: 12px 14px; border-radius: 12px; border: 1px solid #475569; background: #0f172a; }
 .counter-history p { margin: 8px 0 0; color: #cbd5e1; }
+.counter-history .artisan-ask { color: #fde68a; font-weight: 600; }
+.counter-history strong + p + strong { display: block; margin-top: 12px; }
 .counter-form { margin-top: 16px; padding: 14px; border-radius: 14px; border: 1px solid #475569; background: #0f172a; }
 .counter-form textarea { width: 100%; min-height: 72px; padding: 10px 12px; border-radius: 10px; border: 1px solid #475569; background: #111c33; color: #f8fafc; font: inherit; resize: vertical; }
 .counter-form textarea:focus-visible { outline: 3px solid #60a5fa; outline-offset: 2px; }
@@ -225,3 +227,12 @@ body.embedded.thread-quote-sent #sendActions { display: none !important; }
   .panel, .tl-current .tl-dot, .inbox-empty.is-loading { animation: none; }
   .profile-card, .stepper .dot { transition: none; }
 }
+
+/* "Ask the buyer": the English clarifying question, typed in and ready to send */
+.ask-box { margin-top: 16px; padding: 14px 16px; border-radius: 16px; background: rgba(96, 165, 250, 0.08); border: 1px solid rgba(96, 165, 250, 0.5); }
+.ask-box .story-h3 { margin-top: 0; }
+.ask-box textarea { width: 100%; min-height: 76px; padding: 10px 12px; border-radius: 10px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font: inherit; line-height: 1.45; resize: vertical; }
+.ask-box textarea:focus-visible { outline: 3px solid #60a5fa; outline-offset: 2px; }
+.ask-box .actions { margin-top: 10px; }
+.asked-item { margin: 10px 0 0; padding-top: 8px; border-top: 1px solid rgba(147, 197, 253, 0.25); line-height: 1.5; }
+.asked-item .en-cap { margin-bottom: 2px; }

@@ -286,6 +286,11 @@
       ? `Request sent to ${name}. Their reply will appear here.`
       : `Your request is ready in ${name}'s sample inbox.`;
     $("sentQuote").textContent = state.requestText;
+    const asks = $("sentAsks");
+    clear(asks);
+    const convo = conversationBlock(state.thread, name);
+    if (convo) asks.appendChild(convo);
+    if (artisanQuestions(state.thread).length) asks.appendChild(counterForm(name, `Your answer to ${name}`, "Type your answer here…"));
     $("sentHonest").textContent = DEMO_PANE
       ? "Sample flow: play both roles in the panels beside each other."
       : "No real artisan is contacted. Open the second view to play the artisan.";
@@ -348,7 +353,9 @@
       const sig = `${t.status}|${t.updated_at}|${S.isOpened(t.id)}`;
       if (sig === state.sig && before === state.stage) return;
       state.sig = sig;
+      const askedBefore = artisanQuestions(state.thread).length;
       state.thread = t;
+      if (artisanQuestions(t).length > askedBefore && state.artisan) say(`${state.artisan.name} has a question for you.`);
       if (answered()) {
         state.stage = "replied";
         // Keep watching quoted threads so buyer follow-ups and revised quotes appear live.
@@ -410,26 +417,10 @@
       body.appendChild(el("p", { class: "notice notice-info", text: last ? `${name} replied without a quote: “${last.text}”` : `${name} replied without a quote.` }));
     }
 
-    const followups = (t.messages || []).filter((m) => m.role === "buyer" && m.kind === "question");
-    if (followups.length) {
-      const history = el("div", { class: "counter-history" }, el("strong", { text: "Your messages to the artisan" }));
-      followups.forEach((m) => history.appendChild(el("p", { text: m.text })));
-      body.appendChild(history);
-    }
+    const convo = conversationBlock(t, name);
+    if (convo) body.appendChild(convo);
     if (t.status === "quoted" && q && norm) {
-      const form = el("form", { class: "counter-form", "aria-label": "Send a counter-offer or question" });
-      const input = el("textarea", { id: "counterOfferText", rows: 2, maxlength: 600,
-        placeholder: "For example: Could you do ₹1,200 per piece and deliver in 12 days?" });
-      const sendButton = el("button", { type: "submit", class: "btn btn-secondary", disabled: state.counterBusy,
-        text: state.counterBusy ? "Sending…" : `Send to ${name}` });
-      const status = el("span", { class: "fine counter-status", role: "status", "aria-live": "polite" });
-      form.append(el("label", { class: "field-label", for: "counterOfferText", text: "Counter-offer or question" }), input,
-        el("div", { class: "counter-actions" }, sendButton, status));
-      form.addEventListener("submit", (event) => {
-        event.preventDefault();
-        sendCounterOffer(input, sendButton, status);
-      });
-      body.appendChild(form);
+      body.appendChild(counterForm(name, "Counter-offer or question", "For example: Could you do ₹1,200 per piece and deliver in 12 days?"));
     }
 
     const actions = el("div", { class: "actions" });
@@ -437,6 +428,42 @@
     again.addEventListener("click", startOver);
     actions.append(again);
     body.appendChild(actions);
+  }
+
+  function artisanQuestions(t) { return ((t && t.messages) || []).filter((m) => m.kind === "artisan_question"); }
+  function buyerMessages(t) { return ((t && t.messages) || []).filter((m) => m.role === "buyer" && m.kind === "question"); }
+
+  /** What the artisan asked the buyer, and what the buyer has said back. null when nothing was said. */
+  function conversationBlock(t, name) {
+    const asked = artisanQuestions(t);
+    const said = buyerMessages(t);
+    if (!asked.length && !said.length) return null;
+    const box = el("div", { class: "counter-history" });
+    if (asked.length) {
+      box.appendChild(el("strong", { text: `${name} asks you` }));
+      asked.forEach((m) => box.appendChild(el("p", { class: "artisan-ask", text: m.text })));
+    }
+    if (said.length) {
+      box.appendChild(el("strong", { text: "Your messages to the artisan" }));
+      said.forEach((m) => box.appendChild(el("p", { text: m.text })));
+    }
+    return box;
+  }
+
+  /** The buyer's message box: a counter-offer, a question, or the answer to the artisan's question (POST /question). */
+  function counterForm(name, label, placeholder) {
+    const form = el("form", { class: "counter-form", "aria-label": label });
+    const input = el("textarea", { id: "counterOfferText", rows: 2, maxlength: 600, placeholder });
+    const sendButton = el("button", { type: "submit", class: "btn btn-secondary", disabled: state.counterBusy,
+      text: state.counterBusy ? "Sending…" : `Send to ${name}` });
+    const status = el("span", { class: "fine counter-status", role: "status", "aria-live": "polite" });
+    form.append(el("label", { class: "field-label", for: "counterOfferText", text: label }), input,
+      el("div", { class: "counter-actions" }, sendButton, status));
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      sendCounterOffer(input, sendButton, status);
+    });
+    return form;
   }
 
   async function sendCounterOffer(input, button, status) {

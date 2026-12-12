@@ -245,6 +245,28 @@ class TestLifecycle(ApiCase):
         self.assertEqual(self.get(f"/api/threads/{by[ANJU]['id']}")["messages"][-1]["role"], "buyer")
         self.post(f"/api/threads/{by[MEERA]['id']}/question", text="Hello?", expect=409)   # a sample artisan cannot answer
 
+    def test_the_live_artisan_can_ask_the_buyer_and_it_is_not_mistaken_for_a_buyer_question(self):
+        bid = self.make_brief()
+        by = {t["artisan"]["id"]: t for t in self.send(bid, [MEERA, ANJU], live=ANJU)["threads"]}
+        live, sample = by[ANJU]["id"], by[MEERA]["id"]
+        q = self.post(f"/api/threads/{live}/ask-buyer", text="  Is 150 the price, or the number of pieces?  ")
+        last = q["messages"][-1]
+        self.assertEqual((last["role"], last["kind"], last["text"]), ("artisan", "artisan_question", "Is 150 the price, or the number of pieces?"))
+        self.assertEqual(self.get(f"/api/threads/{live}")["messages"][-1]["kind"], "artisan_question")   # the buyer's poll sees it
+        self.assertEqual(self.threads(bid)[ANJU]["messages"][-1]["kind"], "artisan_question")
+        # the buyer's answer goes the other way, through the existing route, and keeps its own role and kind
+        a = self.post(f"/api/threads/{live}/question", text="150 is the price per piece")
+        self.assertEqual([m["kind"] for m in a["messages"]], ["artisan_question", "question"])
+        self.assertEqual([m["role"] for m in a["messages"]], ["artisan", "buyer"])
+        # a sample artisan does not ask; bad input is refused; an unknown thread is 404
+        self.post(f"/api/threads/{sample}/ask-buyer", text="Hello?", expect=409)
+        self.call("POST", f"/api/threads/{live}/ask-buyer", expect=422, text="x")
+        self.call("POST", f"/api/threads/{live}/ask-buyer", expect=422, text="y" * 501)
+        self.post("/api/threads/99999/ask-buyer", text="Hello?", expect=404)
+        # once the thread is declined it takes no more questions
+        self.post(f"/api/threads/{live}/decline")
+        self.post(f"/api/threads/{live}/ask-buyer", text="Still there?", expect=409)
+
 
 class TestQuoteOnlyAfterTheConfirmGate(ApiCase):
     def setUp(self):
@@ -403,7 +425,8 @@ class TestIsolationErrorsAndHostileInput(ApiCase):
             body = {"artisan_ids": [MEERA]} if path.endswith("/send") else {}
             r = self.client.request(method, path, headers=self.other, json=body or None)
             self.assertEqual(r.status_code, 404, (method, path, r.text))
-        for path, body in ((f"/api/threads/{tid}/quote", {"draft_id": 1}), (f"/api/threads/{tid}/question", {"text": "hello?"})):
+        for path, body in ((f"/api/threads/{tid}/quote", {"draft_id": 1}), (f"/api/threads/{tid}/question", {"text": "hello?"}),
+                           (f"/api/threads/{tid}/ask-buyer", {"text": "hello?"})):
             self.assertEqual(self.client.post(path, headers=self.other, json=body).status_code, 404, path)
         self.assertEqual(self.get(f"/api/threads/{tid}")["status"], "quoted")           # untouched
         self.assertEqual(self.client.post("/api/sourcing/reset", headers=self.other).json()["threads"], 0)

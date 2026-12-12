@@ -39,6 +39,8 @@
     frame: null,
     replied: false,
     buyerMessageSig: "",
+    askSeed: "",         // the clarifying question last typed into the box (so an edit is never overwritten)
+    askDoneFor: "",      // the question already sent (the editor stays hidden until a NEW question appears)
     poller: null,
   };
 
@@ -210,6 +212,7 @@
       text.textContent = "";
     }
     renderListen();
+    renderAsk();
   }
 
   function renderDetail() {
@@ -220,9 +223,66 @@
     if (!shown) return;
     $("buyerMessage").textContent = (state.thread.brief && state.thread.brief.buyer_message_en) || "";
     renderFollowups();
+    renderAsk();
     $("fullScreenLink").setAttribute("href", S.deskUrl(state.thread.id, false));
     $("doneBanner").classList.toggle("hidden", !state.replied);
     renderSummary();
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Ask the buyer: when the reader says it cannot tell what the buyer's numbers mean, the English question to send back is
+  // typed into a box (editable) and goes to the buyer's page through the thread (POST /api/threads/{id}/ask-buyer).
+  // ---------------------------------------------------------------------------------------------
+  function askedQuestions(thread) {
+    return (thread && thread.messages || []).filter((m) => m.kind === "artisan_question");
+  }
+
+  function renderAsk() {
+    const box = $("askBox");
+    const open = !!(state.open && state.thread);
+    const question = (state.summary && state.summary.clarify) || "";
+    const asked = askedQuestions(state.thread);
+    const editable = !!question && question !== state.askDoneFor;
+    box.classList.toggle("hidden", !open || !(editable || asked.length));
+    $("askEditor").classList.toggle("hidden", !editable);
+    if (editable && state.askSeed !== question) {   // a new question: type it in (an edit of the same one is left alone)
+      $("askText").value = question;
+      state.askSeed = question;
+      $("askStatus").textContent = "";
+    }
+    const list = $("askedList");
+    clear(list);
+    asked.forEach((m) => list.appendChild(el("div", { class: "asked-item" },
+      el("span", { class: "en-cap" }, ...bi("askedLabel")), el("span", { lang: "en", text: m.text }))));
+  }
+
+  async function sendAsk() {
+    const text = $("askText").value.trim();
+    if (text.length < 2 || !state.thread) return;
+    const button = $("askSendBtn");
+    button.disabled = true;
+    try {
+      state.thread = await S.api(`/api/threads/${state.thread.id}/ask-buyer`, { method: "POST", body: JSON.stringify({ text }) });
+      state.askDoneFor = (state.summary && state.summary.clarify) || text;
+      $("askStatus").textContent = tr("askSent");
+      renderAsk();
+    } catch (err) {
+      $("askStatus").textContent = tr("askError");
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function copyAsk() {
+    const box = $("askText");
+    try {
+      await navigator.clipboard.writeText(box.value);
+    } catch (e) {
+      box.focus();
+      box.select();
+      try { document.execCommand("copy"); } catch (err) { /* the text is selected: it can be copied by hand */ }
+    }
+    $("askStatus").textContent = tr("askCopied");
   }
 
   function buyerQuestions(thread) {
@@ -283,7 +343,7 @@
     try {
       const r = await S.api("/api/translate-buyer", { method: "POST", body: JSON.stringify({ message, lang }) });
       if (lang !== state.lang) return; // the language changed while this was loading
-      state.summary = { text: r.translated_text || "", points: r.buyer_summary_points || [], lang };
+      state.summary = { text: r.translated_text || "", points: r.buyer_summary_points || [], lang, clarify: r.clarify_question_en || "" };
     } catch (err) {
       if (lang !== state.lang) return;
       state.summaryError = true;
@@ -463,7 +523,7 @@
   function resetView() {
     stopSpeaking();
     stopPolling();
-    Object.assign(state, { open: false, summary: null, summaryError: false, summaryLoading: false, frame: null, replied: false, thread: null });
+    Object.assign(state, { open: false, summary: null, summaryError: false, summaryLoading: false, frame: null, replied: false, thread: null, askSeed: "", askDoneFor: "" });
     clear($("frameHost"));
     $("doneBanner").classList.add("hidden");
     $("voiceNote").classList.add("hidden");
@@ -499,6 +559,8 @@
     renderLangPills();
     $("listenBtn").addEventListener("click", listen);
     $("summaryRetry").addEventListener("click", loadSummary);
+    $("askSendBtn").addEventListener("click", sendAsk);
+    $("askCopyBtn").addEventListener("click", copyAsk);
     $("backBuyerBtn").addEventListener("click", backToBuyer);
     $("doneBackBtn").addEventListener("click", backToBuyer);
 

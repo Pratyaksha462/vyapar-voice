@@ -2422,6 +2422,10 @@ class ThreadQuestionRequest(BaseModel):
     text: str = Field(..., min_length=2, max_length=500)
 
 
+class ThreadAskBuyerRequest(BaseModel):
+    text: str = Field(..., min_length=2, max_length=500)
+
+
 @app.post("/api/briefs/{brief_id}/send")
 def send_brief(
     brief_id: int,
@@ -2845,6 +2849,30 @@ def ask_thread_question(
         raise HTTPException(status_code=409, detail=f"This thread is already {th['status']}")
     messages = list(th["messages"])
     messages.append({"role": "buyer", "kind": "question", "text": req.text.strip(), "at": _now_iso()})
+    _save_thread(thread_id, messages=messages)
+    return _thread_dto(_load_thread(device_id, thread_id))
+
+
+@app.post("/api/threads/{thread_id}/ask-buyer")
+def ask_buyer_on_thread(
+    thread_id: int,
+    req: ThreadAskBuyerRequest,
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
+    """The live artisan's question for the BUYER ("is 150 the price or the number of pieces?"), shown on the buyer's page.
+
+    The reverse of /question. It is stored with its own kind (`artisan_question`), so nothing that reads the buyer's
+    questions (the artisan's desk, the share-link view) can mistake it for one. The buyer answers with /question."""
+    _enforce_rate_limit(request, "general")
+    device_id = _brief_device(x_device_id)
+    th = _load_thread(device_id, thread_id)
+    if th["mode"] != "live":
+        raise HTTPException(status_code=409, detail="Only the live artisan can ask the buyer; sample artisans do not ask questions")
+    if th["status"] in ("accepted", "declined"):
+        raise HTTPException(status_code=409, detail=f"This thread is already {th['status']}")
+    messages = list(th["messages"])
+    messages.append({"role": "artisan", "kind": "artisan_question", "text": req.text.strip(), "at": _now_iso()})
     _save_thread(thread_id, messages=messages)
     return _thread_dto(_load_thread(device_id, thread_id))
 

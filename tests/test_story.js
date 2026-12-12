@@ -163,11 +163,22 @@ for (const text of [js.buyer, js.inbox, js.common]) {
 }
 assert.ok(used.size >= 8, `the pages call the existing API (${[...used].join(", ")})`);
 for (const p of used) assert.ok(documented.has(p), `the frontend calls ${p}, which is not a documented route`);
-for (const needed of ["/api/brief", "/api/briefs/{}/send", "/api/briefs/{}/threads", "/api/threads/{}", "/api/translate-buyer", "/api/tts", "/api/match", "/api/briefs/{}/resolve-choice"]) {
+for (const needed of ["/api/brief", "/api/briefs/{}/send", "/api/briefs/{}/threads", "/api/threads/{}", "/api/translate-buyer", "/api/tts", "/api/match", "/api/briefs/{}/resolve-choice", "/api/threads/{}/ask-buyer", "/api/threads/{}/question"]) {
   assert.ok(used.has(needed), `the story reuses ${needed}`);
 }
 assert.ok(!/\/quote["'`]/.test(js.buyer + js.inbox), "neither page posts a quote itself: only the existing desk can, after its confirm gate");
 assert.ok(/\/app\?thread=/.test(js.common) && /deskUrl\(state\.thread\.id, true\)/.test(js.inbox), "the reply box is the existing artisan desk, embedded");
+
+// ---- "Ask the buyer": the reader's English question is typed in for the artisan, and reaches the buyer ------------------
+assert.ok(/clarify_question_en/.test(js.inbox) && /\$\("askText"\)\.value = question/.test(js.inbox), "the inbox types the reader's clarifying question into the box");
+assert.ok(/\/ask-buyer`/.test(js.inbox), "the inbox sends it through the ask-buyer route");
+assert.ok(/kind === "artisan_question"/.test(js.inbox) && /kind === "artisan_question"/.test(js.buyer), "both sides read the artisan's question by its own kind");
+assert.ok(/counterForm\(name, `Your answer to \$\{name\}`/.test(js.buyer), "the buyer can answer while still waiting for a quote");
+for (const id of ["askBox", "askText", "askSendBtn", "askCopyBtn", "askStatus", "askedList", "askEditor"]) assert.ok(html.inbox.includes(`id="${id}"`), `inbox.html has #${id}`);
+assert.ok(html.buyer.includes('id="sentAsks"'), "buyer.html has a place for the artisan's questions");
+for (const key of ["askTitle", "askHint", "askSend", "askCopy", "askCopied", "askSent", "askError", "askedLabel"]) {
+  for (const l of langs) assert.ok(Story.INBOX_I18N[l][key], `${l}.${key} exists`);
+}
 
 // ---- the one-screen demo (static/two-sided-demo.*): both roles side by side, joined by same-origin messages -------------
 const demo = { html: read("static", "two-sided-demo.html"), js: read("static", "two-sided-demo.js"), css: read("static", "two-sided-demo.css") };

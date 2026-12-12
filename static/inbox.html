@@ -9,8 +9,8 @@
   <title>Vyapar-Voice — Artisan inbox (sample)</title>
   <link rel="manifest" href="/static/manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png" />
-  <link rel="stylesheet" href="/static/styles.css?v=38" />
-  <link rel="stylesheet" href="/static/story.css?v=38" />
+  <link rel="stylesheet" href="/static/styles.css?v=39" />
+  <link rel="stylesheet" href="/static/story.css?v=39" />
 </head>
 <body data-role="artisan">
   <a class="story-skip" href="#main">Skip to content</a>
@@ -78,6 +78,20 @@
           </div>
         </div>
 
+        <div class="ask-box hidden" id="askBox" aria-live="polite">
+          <h3 class="story-h3" id="askTitle" data-i18n="askTitle" data-cap></h3>
+          <div id="askEditor">
+            <p class="fine" data-i18n="askHint"></p>
+            <textarea id="askText" rows="3" maxlength="500" lang="en" aria-labelledby="askTitle"></textarea>
+            <div class="actions">
+              <button type="button" class="btn btn-primary btn-sm" id="askSendBtn" data-i18n="askSend" data-cap></button>
+              <button type="button" class="btn btn-secondary btn-sm" id="askCopyBtn" data-i18n="askCopy"></button>
+            </div>
+          </div>
+          <p class="fine" id="askStatus" role="status"></p>
+          <div id="askedList"></div>
+        </div>
+
         <div class="reply-box">
           <h3 class="story-h3" id="replyTitle" data-i18n="replyTitle" data-cap></h3>
           <ol class="reply-steps">
@@ -105,7 +119,7 @@
     </footer>
   </main>
 
-  <script src="/static/story_common.js?v=38"></script>
-  <script src="/static/inbox.js?v=38"></script>
+  <script src="/static/story_common.js?v=39"></script>
+  <script src="/static/inbox.js?v=39"></script>
 </body>
 </html>

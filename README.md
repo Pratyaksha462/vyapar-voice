@@ -84,6 +84,7 @@ One screen, two roles: the **Buyer** on the left and the **Artisan** on the righ
 | S5 | Artisan: say (green mic) or type `1400 rupees each, 12 days`, **Create quote from text**, check the read-back, answer a *fifty or fifteen?* card if one is shown, then **Confirm & send quote to buyer** | The normal artisan desk in a simplified one-screen form: read-back, **✓ N of N terms match**, floor and deadline guards and the confirm gate are unchanged. On confirm: *Quote sent to the buyer*, and the send buttons disappear |
 | S6 | Look left | **The artisan's response**: ₹1,400 per piece, ₹16,800 total, 12 days, *Meets your deadline*, *Terms verified (4/4)*, the English quote, a receipt ref, and a **Counter-offer or question** box |
 | S7 | Buyer: type a counter-offer (*Could you do 1,200 per piece and deliver in 10 days?*) and send | The artisan pane shows **Buyer follow-up**, re-summarises it in the artisan's language (a haggle is read as a haggle) and forwards it to the reply box. **Start over** resets both panes |
+| S8 | Buyer sends something unclear (*150 for 3*) | The summary says it cannot tell the price from the quantity, and an **Ask the buyer** box appears with the English question **already typed in** (editable; **Send to buyer** or **Copy**). The buyer pane shows *Meera asks you* with an answer box; the answer comes back as a clear follow-up. A clear message such as *15000 is too much, lets do 12000 perpiece, total piece 20 only* is read as ₹12,000 per piece, 20 pieces, and asks nothing |
 
 The two pages also work **separately** (`/static/buyer.html` and `/static/inbox.html`): **Open artisan inbox** then opens the inbox in a second tab (with an in-page, same-tab fallback and a way back).
 
@@ -170,7 +171,7 @@ flowchart LR
 
 | Layer | Tech | Notes |
 |-------|------|-------|
-| API | **FastAPI** (51 routes) | quote loop (`/api/draft`, `/api/edit`, `/api/resolve-choice`, `/api/reply`, `/api/readback`, `/api/confirm`, `/api/orders`), buyer reader (`/api/translate-buyer`), shop (`/api/profile`, `/api/floors`, `/api/deals`, `/api/history`), sourcing (`/api/brief`, `/api/match`, `/api/briefs/…`, `/api/threads/…`, `/api/shared/threads/…`), `/api/schemes`, speech (`/api/tts`, `/api/transcribe`, `/api/flow/token`), `/api/health`, `/api/status`. Every data route is scoped by `X-Device-Id`; per-IP rate limits. Full table in [FEATURES.md §4](FEATURES.md#4-api-reference) |
+| API | **FastAPI** (52 routes) | quote loop (`/api/draft`, `/api/edit`, `/api/resolve-choice`, `/api/reply`, `/api/readback`, `/api/confirm`, `/api/orders`), buyer reader (`/api/translate-buyer`), shop (`/api/profile`, `/api/floors`, `/api/deals`, `/api/history`), sourcing (`/api/brief`, `/api/match`, `/api/briefs/…`, `/api/threads/…`, `/api/shared/threads/…`), `/api/schemes`, speech (`/api/tts`, `/api/transcribe`, `/api/flow/token`), `/api/health`, `/api/status`. Every data route is scoped by `X-Device-Id`; per-IP rate limits. Full table in [FEATURES.md §4](FEATURES.md#4-api-reference) |
 | Storage | **SQLite** | `drafts`, `deals`, `deal_turns`, `orders`, `shop_profiles`, `price_floors`, `declared_ids`, `briefs`, `threads`, `app_secrets` (in the `vyapar_data` Docker volume) |
 | Understanding | **Zero-Key Pan-India parser** | spoken numbers (*do, das, pachas…*), native digits in 7 scripts, scales (`सौ` to `करोड़`), trade jargon (`2 kodi`, `zari`), qty × unit price = **order total** (+ optional GST), automatic fallback if optional LLM/Whisper keys are unset or fail |
 | Guards | pure-function modules | `verify`, `basis` (per piece / total), `floor`, `deadlines`, `confusables`, `pricing`, `receipt`: each has its own tests |
@@ -206,7 +207,7 @@ node tests/test_flow_asr.js && node tests/test_call_flow.js && node tests/test_q
 
 > 🧪 **Grow your own buyer test set.** `dataset/buyer_cases.jsonl` keeps terse buyer messages (`150 for 3`, `150 ruppes per piece`, `reduce by 50` …) together with what a person says they mean, and `make eval-buyer` (part of `make test`) fails if the reader gets any wrong. Add every conversation that surprises you: `make read MSG="150 for 3"` shows how we read it, `make add-case` saves one (we show our reading, you say if it is right), and `make import-chat FILE=chat.txt` takes a pasted conversation (`Buyer (English)` / the message, repeated). Messages the reader gets wrong wait in `dataset/buyer_cases_pending.jsonl` until a fix makes them pass. **It is a regression set written by the team that tuned the reader: it is not an accuracy number.** See `dataset/README.md`.
 
-**552 automated tests** (24 Python files plus 4 Node suites) guard the behaviour above. Every file, what it proves:
+**553 automated tests** (24 Python files plus 4 Node suites) guard the behaviour above. Every file, what it proves:
 
 | File | Tests | What it proves |
 |---|---|---|
@@ -268,7 +269,7 @@ make demo
 DEMO_MODE=true docker compose up --build
 ```
 
-- **Phone hotspot tip:** college/hackathon hall Wi-Fi sometimes blocks `edge-tts` or Chrome Web Speech endpoints. Tethering via a phone hotspot enables the Indian neural voices and live Web Speech; if the internet drops completely, the PWA service worker (`sw.js`, cache `vyapar-voice-shell-v38`) serves cached pages and speaks via the browser's `speechSynthesis` fallback (shown in the top-right status badge via `/api/health`).
+- **Phone hotspot tip:** college/hackathon hall Wi-Fi sometimes blocks `edge-tts` or Chrome Web Speech endpoints. Tethering via a phone hotspot enables the Indian neural voices and live Web Speech; if the internet drops completely, the PWA service worker (`sw.js`, cache `vyapar-voice-shell-v39`) serves cached pages and speaks via the browser's `speechSynthesis` fallback (shown in the top-right status badge via `/api/health`).
 - **`DEMO_MODE=true`:** raises per-IP rate limits for back-to-back judge testing without disabling any safety or verification gate.
 
 ### Configuration (all optional)

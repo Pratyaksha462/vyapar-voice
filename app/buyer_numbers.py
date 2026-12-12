@@ -83,6 +83,9 @@ _CEILING_AFTER = re.compile(r"(?:max\b|maximum\b|or\s+less\b|or\s+below\b|or\s+u
 _QTY_BEFORE = re.compile(
     r"(?:need|needs|needed|want|wants|wanted|require[sd]?|requirement(?:\s+is)?|order(?:ing)?|buy(?:ing)?|purchase|"
     r"looking\s+(?:for|to\s+buy)|send(?:\s+me)?|supply|get\s+me|give\s+me|qty|quantity|moq|minimum\s+order|min\s+order|"
+    # "total piece 20", "total pieces: 20", "number of pieces 20", "pieces: 20": the count of pieces, said before the number
+    r"total\s+(?:pieces?|pcs?|qty|quantity|units?|items?|nos?)|(?:number|no\.?|count)\s+of\s+(?:pieces?|pcs?|units?|items?|sarees?)|"
+    r"(?:pieces?|pcs?|units?)\s*[:=]|"
     r"hame|hamein|mujhe|mala|mane)\s*(?:is|of|:|=)?\s*(?:about|around|approx\.?|approximately|total|of|at\s+least)?\s*$"
 )
 _QTY_AFTER = re.compile(
@@ -91,7 +94,7 @@ _QTY_AFTER = re.compile(
 )
 _PRICE_BEFORE = re.compile(
     r"(?:pay(?:ing)?|offer(?:ing)?|bid(?:ding)?|price|rate|cost|quote[d]?|make\s+it|do\s+it|(?:can|could|will|would)\s+(?:you|u)\s+do|"
-    r"we\s+can\s+do|i\s+can\s+do|how\s+about|what\s+about|final|last|best|lowest|reduce\s+to|lower\s+to|down\s+to|"
+    r"we\s+can\s+do|i\s+can\s+do|let(?:'|’)?s\s+do|how\s+about|what\s+about|final|last|best|lowest|reduce\s+to|lower\s+to|down\s+to|"
     r"come\s+down\s+to|settle\s+(?:at|for|on)|(?:can|will)\s+(?:pay|give|offer)|ready\s+to\s+pay|"
     r"my\s+(?:price|offer|budget)\s+is|do|rs\.?|₹|\$)\s*(?:is|of|:|=|to)?\s*(?:about|around|approx\.?|approximately|just|only)?\s*"
     + _CUR_OPT + r"$"
@@ -106,7 +109,7 @@ _TOTAL_BEFORE = re.compile(r"total(?:\s+(?:price|amount|cost|order))?\s*(?:is|of
 # the price being pushed back on or compared with ("700 is high", "we saw 800 on your site"): a reference, not the offer
 _REFERENCE_AFTER = re.compile(r"(?:is|are|seems|looks|feels)\s+(?:a\s+bit\s+|bit\s+|too\s+|very\s+|quite\s+|little\s+)?(?:high|much|expensive|costly|steep|more|heavy)")
 _REFERENCE_BEFORE = re.compile(r"(?:was|saw|seen|see|quoted|said|earlier|before|currently|listed|website|site|catalog(?:ue)?)\s*(?:at|is|on|of|for)?\s*" + _CUR_OPT + r"$")
-_HAGGLE_WORDS = re.compile(r"make\s+it|do\s+it|final|last|best|lowest|reduce\s+to|lower\s+to|down\s+to|come\s+down|settle|bid")
+_HAGGLE_WORDS = re.compile(r"make\s+it|do\s+it|let(?:'|’)?s\s+do|final|last|best|lowest|reduce\s+to|lower\s+to|down\s+to|come\s+down|settle|bid")
 _APPROX_BEFORE = re.compile(r"(?:about|around|approx\.?|approximately|roughly|nearly|almost|maybe|~)\s*" + _CUR_OPT + r"$")
 _UNIT_AFTER = re.compile(
     r"(?:pieces?|pcs?|units?|sarees?|sets?|meters?|metres?|yards?|kg|nos?\b|पीस|नग|साड़ी|साडी|साड्या|મીટર|નંગ|પીસ|સાડી)"
@@ -326,6 +329,19 @@ def resolve_buyer_numbers(
                 continue
 
         unresolved.append((span, raw))
+
+    # 3-ref. The price a buyer pushes back on ("15000 is too much, lets do 12000") comes BEFORE the offer in the sentence, so
+    # the loop above saw it while no price was known yet. Now that the offer is placed, a leftover number that reads as the
+    # price being pushed back on (or "we saw N on your site") is a reference, not something unclear.
+    if unresolved and (price is not None or known_amounts):
+        remaining: List[Tuple[Span, str]] = []
+        for span, raw in unresolved:
+            before, after = _ctx(lower, *span)
+            if _REFERENCE_AFTER.match(after) or _REFERENCE_BEFORE.search(before):
+                readings.append(f"reference price {raw}")
+            else:
+                remaining.append((span, raw))
+        unresolved = remaining
 
     # 3b. "150 total for 3" / "3 for 150 total": two bare numbers joined by "for" where the word total sits next to one of them.
     if cue == "total" and len(unresolved) == 2 and price is None and quantity is None:

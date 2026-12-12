@@ -259,7 +259,7 @@ class TestApiAndBadges(unittest.TestCase):
         sw = (ROOT / "static" / "sw.js").read_text(encoding="utf-8")
         for asset in ('"/schemes"', '"/sourcing"', "schemes.js", "sourcing.js", "sourcing.css"):
             self.assertIn(asset, sw)
-        index = self.client.get("/").text
+        index = self.client.get("/app").text   # the product page (`/` is the story page by default since M6)
         for needle in ('href="/schemes"', 'id="myIds"', 'id="tipCard"', "self-declared"):
             self.assertIn(needle, index)
 

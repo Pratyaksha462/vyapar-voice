@@ -30,7 +30,7 @@ Use this 10-minute guide ONLY once an organization-level **Wispr Flow API key** 
      - `Final Transcript` captures the phrase and `Detected Language` is populated
      - Live message log shows `auth` (with `[REDACTED]` token), equal-duration `append` packets, and `commit`
 4. **Enable in main app**
-   - Open `/` → **🎤 Live Mic (Browser / API)** → verify engine toggle is set to **Auto** (badge shows **Wispr Flow**).
+   - Open `/app` → **🎤 Live Mic (Browser / API)** → verify engine toggle is set to **Auto** (badge shows **Wispr Flow**).
    - Keep **"Speak with Wispr Flow (app)"** ready on mobile/laptop as instant backup.
 
 ---

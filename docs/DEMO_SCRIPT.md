@@ -1,6 +1,6 @@
 # Vyapar-Voice — 3-Minute Finale Demo Script (`0:00–3:00`)
 
-Target total time: **3:00 minutes** (leaves room for 1 quick Q&A follow-up). Open `http://localhost:8000/demo` (split-screen) in one tab (on Docker and Render `/` is the story page, so for the stage use `/demo` or `/app`, not `/`) and have `/noise-test` + terminal test summary open in another tab.
+Target total time: **3:00 minutes** (leaves room for 1 quick Q&A follow-up). Open `http://localhost:8000/demo` (split-screen) in one tab (`/` is the story page everywhere, so for the stage use `/demo` or `/app`, not `/`) and have `/noise-test` + terminal test summary open in another tab.
 
 ---
 

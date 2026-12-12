@@ -491,9 +491,10 @@ def _is_demo_mode() -> bool:
 
 
 def _landing_at_root() -> bool:
-    """True when `/` should open the story page (landing.html) instead of the product. The Dockerfile turns it on (so the
-    Render URL opens on the story); a plain local run and the test-suite leave it off, so `/` is the product as before."""
-    return os.getenv("LANDING_AT_ROOT", "").strip().lower() in ("1", "true", "yes", "on")
+    """True when `/` should open the story page (landing.html) instead of the product. It is ON by default, so a plain
+    local run, `make demo` and the Render URL all open on the story, with the product at `/app`. Only an explicit
+    `LANDING_AT_ROOT=false` (or 0 / no / off) makes `/` the product again."""
+    return os.getenv("LANDING_AT_ROOT", "").strip().lower() not in ("0", "false", "no", "off")
 
 
 def _effective_rate_limit(bucket: str) -> Tuple[int, int]:
@@ -2912,8 +2913,8 @@ def serve_app() -> FileResponse:
 
 @app.get("/")
 def serve_home(request: Request) -> FileResponse:
-    # With LANDING_AT_ROOT on, the root URL opens the story page. A link that carries `thread` (a share link, or the
-    # sourcing page's live-artisan frame) is the product, so those keep working unchanged.
+    # The root URL opens the story page (unless LANDING_AT_ROOT is explicitly off). A link that carries `thread` (a share
+    # link, or the sourcing page's live-artisan frame) is the product, so those keep working unchanged.
     if _landing_at_root() and "thread" not in request.query_params:
         return serve_landing()
     return serve_app()

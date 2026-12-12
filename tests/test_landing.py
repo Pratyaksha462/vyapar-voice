@@ -1,9 +1,9 @@
 """M5: the landing (story) page, the product at /app, and the LANDING_AT_ROOT front door.
 
-The rules these tests pin: `/landing` and `/app` always work; `/` is the product unless LANDING_AT_ROOT is on (the Dockerfile
-turns it on, so the Render URL opens on the story); a link with a `thread` parameter is always the product, so share links and
-the sourcing page's live-artisan frames keep working; the live product frame on the landing is created only when the visitor
-taps; and nothing on the landing page overclaims."""
+The rules these tests pin: `/landing` and `/app` always work; `/` is the story page by default (M6: a plain local run, `make
+demo` and Render all open on it) and the product only when LANDING_AT_ROOT is explicitly off; a link with a `thread`
+parameter is always the product, so share links and the sourcing page's live-artisan frames keep working; the live product
+frame on the landing is created only when the visitor taps; and nothing on the landing page overclaims."""
 
 import json
 import os
@@ -62,10 +62,16 @@ class TestRoutes(unittest.TestCase):
                 with_params = self.get("/app?thread=1&share=x", flag)
                 self.assertTrue(product_page(with_params.text))
 
-    def test_by_default_the_root_is_still_the_product(self):
-        self.assertTrue(product_page(self.get("/").text))
-        self.assertTrue(product_page(self.get("/?thread=3&share=abc").text))
-        for off in ("false", "0", "", "no", "off"):
+    def test_by_default_the_root_is_the_story(self):
+        # M6: with no environment variable at all (a plain local run, `make demo`, Render) `/` opens the story page
+        home = self.get("/")
+        self.assertTrue(landing_page(home.text))
+        self.assertFalse(product_page(home.text))
+        self.assertTrue(landing_page(self.get("/?utm_source=judges").text))
+        self.assertTrue(landing_page(self.get("/", "").text))      # an empty value counts as "not set"
+
+    def test_only_an_explicit_off_makes_the_root_the_product(self):
+        for off in ("false", "0", "no", "off", "FALSE", " Off "):
             with self.subTest(flag=off):
                 self.assertTrue(product_page(self.get("/", off).text))
 
@@ -76,10 +82,12 @@ class TestRoutes(unittest.TestCase):
         self.assertTrue(landing_page(self.get("/?utm_source=judges", "true").text))
 
     def test_a_link_with_a_thread_is_always_the_product(self):
-        # share links (/?thread=ID&share=TOKEN) and the sourcing page's live-artisan frame (/?thread=ID&embedded=1)
-        for path in ("/?thread=7&share=AQAAAA.xyz", "/?thread=7&embedded=1", "/?thread=7"):
-            with self.subTest(path=path):
-                self.assertTrue(product_page(self.get(path, "true").text))
+        # share links (/?thread=ID&share=TOKEN) and the sourcing page's live-artisan frame (/?thread=ID&embedded=1),
+        # whatever the flag says, including no flag at all (the default)
+        for flag in (None, "true", "false"):
+            for path in ("/?thread=7&share=AQAAAA.xyz", "/?thread=7&embedded=1", "/?thread=7"):
+                with self.subTest(path=path, flag=flag):
+                    self.assertTrue(product_page(self.get(path, flag).text))
 
     def test_every_internal_link_on_the_landing_resolves(self):
         hrefs = set(re.findall(r'href="([^"]+)"', LANDING)) | set(re.findall(r'src="([^"]+)"', LANDING))

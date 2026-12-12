@@ -5,7 +5,7 @@ Everything in Vyapar-Voice is designed to run cleanly even if venue Wi-Fi, exter
 ---
 
 ## Level 1 — Live Render + Wispr Flow App (Ideal Path)
-- Open `https://vyapar-voice.onrender.com/demo` on laptop and `/` on phone (PWA installed).
+- Open `https://vyapar-voice.onrender.com/demo` on laptop and `/app` on phone (PWA installed; `/` is the story page).
 - Keep the hero mode **🎙️ Speak with Wispr Flow (app)** active (`localStorage` persists it).
 - Keep an Android/iPhone with Wispr Flow keyboard installed ([docs/PHONE_FLOW.md](PHONE_FLOW.md)) ready next to the laptop.
 

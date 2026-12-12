@@ -347,7 +347,7 @@ See [section 2.6](#26-journey-e-schemes-and-my-ids). The page builds from `GET /
 
 ### F19. Demo and judge tooling
 
-- **`/landing`** (task M5): a story page for a first-time visitor, with a drawing of the "fifty or fifteen?" moment (labelled *Illustration of the real flow*) and, on screens 900 px or wider, a **Try it live** button that loads the real product (`/app`) in a phone-sized frame only after a tap (so no microphone prompt or autofocus happens unasked). Statistics carry source links; the market funnel's last bar and the pilot targets are labelled *our estimate* and *targets, not results*. The Docker image opens on it (`LANDING_AT_ROOT=true`); the stage demo should use `/demo` or `/app`. `tests/test_landing.py` (19).
+- **`/landing`** (task M5): a story page for a first-time visitor, with a drawing of the "fifty or fifteen?" moment (labelled *Illustration of the real flow*) and, on screens 900 px or wider, a **Try it live** button that loads the real product (`/app`) in a phone-sized frame only after a tap (so no microphone prompt or autofocus happens unasked). Statistics carry source links; the market funnel's last bar and the pilot targets are labelled *our estimate* and *targets, not results*. `/` opens it everywhere by default (task M6: a plain local run, `make demo`, Docker and Render; set `LANDING_AT_ROOT=false` to make `/` the product); the stage demo should use `/demo` or `/app`. `tests/test_landing.py` (20).
 - **`/demo`**: two-sided split screen: an English buyer's WhatsApp-style chat ↔ the artisan's desk, linked by `postMessage` (origin and frame checked).
 - **`/noise-test`**: 20 prompts × (A) Browser mic, (B) Flow-app dictation, (C) Flow API (shows *not run – no key* when unconfigured) across quiet/medium/loud, with CSV export (`static/noise_prompts.json`, `docs/NOISE_TEST.md`).
 - **`/flow-test`**: Wispr Flow WebSocket debug console with runtime-tunable chunk size/timeouts and a redacted frame log.
@@ -370,7 +370,7 @@ Conventions: all data routes are scoped by the `X-Device-Id` header (≤ 64 char
 
 | Method and path | Purpose | Notes |
 |---|---|---|
-| `GET /` | the artisan's trade desk (PWA shell), or the story page when `LANDING_AT_ROOT` is on | a request with a `thread` query parameter (share link, live-artisan frame) is always the trade desk |
+| `GET /` | the story page by default; the artisan's trade desk (PWA shell) only when `LANDING_AT_ROOT` is explicitly off | a request with a `thread` query parameter (share link, live-artisan frame) is always the trade desk |
 | `GET /app` | the artisan's trade desk, always | the installed PWA opens here (`manifest.start_url`) |
 | `GET /landing` | the story page, always | English only |
 | `GET /sw.js` | service worker | served from root for scope |
@@ -523,7 +523,7 @@ Nothing is required. All variables are optional:
 | `VYAPAR_TODAY` | today (IST) | pin "today" as `YYYY-MM-DD` when rehearsing deadline demos |
 | `DEMO_MODE` | off | `true` raises rate limits for judge testing; no gate is disabled |
 | `PUBLIC_BASE_URL` | request host | host inside share links (e.g. `https://vyapar-voice.onrender.com`) |
-| `LANDING_AT_ROOT` | off (the Dockerfile and `docker-compose.yml` set `true`) | `true`, `1`, `yes` or `on` makes `/` open the story page; `/app` is always the product and `/landing` always the story |
+| `LANDING_AT_ROOT` | on (the Dockerfile and `docker-compose.yml` also set `true` explicitly) | `/` opens the story page unless this is `false`, `0`, `no` or `off`, which makes `/` the product; `/app` is always the product and `/landing` always the story |
 | `SHARE_SECRET` | random, persisted | signs share links; change it to revoke every link |
 | `WISPR_FLOW_API_KEY` | unset | **planned**: enables `POST /api/flow/token` and live streaming (`fl-…`) once Wispr grants access; inert while unset |
 | `WISPR_FLOW_BASE` | Wispr default | override the Flow API base URL |
@@ -534,7 +534,7 @@ Nothing is required. All variables are optional:
 | `ASR_API_KEY`, `ASR_MODEL` | unset, `whisper-1` | optional server-side transcription |
 | `RATE_LIMIT_TTS` / `_LLM` / `_FLOW_TOKEN` / `_GENERAL` / `_SHARE` | 120 / 100 / 20 / 240 / 30 per minute | per-IP limits |
 
-Run: `docker compose up --build` (port 8000; `/` is the story page, the product is at `/app`) · `make demo` (= `DEMO_MODE=true docker compose up --build`) · locally `pip install -r requirements.txt && DB_PATH=./dev.db uvicorn app.main:app --port 8000` (the default `DB_PATH` is the Docker volume path).
+Run: `docker compose up --build` (port 8000; `/` is the story page, the product is at `/app`) · `make demo` (= `DEMO_MODE=true docker compose up --build`) · locally `pip install -r requirements.txt && DB_PATH=./dev.db uvicorn app.main:app --port 8000` (the default `DB_PATH` is the Docker volume path; `/` is the story page there too, the product is at `/app`).
 
 ---
 
@@ -620,7 +620,7 @@ make import-chat FILE=chat.txt # review every Buyer line of a pasted conversatio
 
 ### 11.2 What is automated
 
-**551 automated tests** across 24 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
+**552 automated tests** across 24 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
 
 | Area | Test files |
 |---|---|

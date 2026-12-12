@@ -369,6 +369,13 @@ See [section 2.6](#26-journey-e-schemes-and-my-ids). The page builds from `GET /
 - **Tests:** `tests/test_llm_assist.py` (fake HTTP client only): a valid suggestion, a hallucinated number rejected, a timeout, the breaker, the cache, never auto-applied (the draft is the rules' own and no draft is confirmed), no personal field sent, free shipping and a changed number rejected in a reword, the existing overwrite path guarded, the card and its five-language strings. Run end to end in a real browser against a fake endpoint.
 - **Limits:** the privacy trade-off (a spoken name cannot be removed), and the model cannot help where the rules' own number reading fails (a number word the engine does not know is not "in the transcript"). See `docs/KNOWN_LIMITATIONS.md`.
 
+### F24. Dev-time expansion and the review queue (task U2, `scripts/llm_expand.py`, `scripts/review_queue.py`)
+
+- **What:** two developer scripts that use the configured model to *propose* material for people to review, with **no runtime code**: nothing under `app/` or `static/` imports or reads any of it. `llm_expand.py glossary` proposes craft / unit / number-word candidates per language (skipping what the product already understands); `paraphrase` makes variants of seed utterances that keep the seed's gold labels (a variant is kept only if its numbers, currency and per-piece / total cue are still said, by the same validator as the assist; the rules' misreads are flagged); `disagree` queues utterances where the rules and the model read the numbers differently, or where the model's reading failed the checks.
+- **Where it goes:** only `dataset/review_queue/*.jsonl`, every row `status: pending`, `source: llm_synthetic`, `review: needs_native_review`. `review_queue.py` lists, shows, edits, accepts and rejects. **Accepting** appends one line to `dataset/glossary_additions.jsonl` (a list for a person to apply by hand) or one gold-format line to `dataset/failures.jsonl` (read by `make eval-llm`; a development set, never the held-out set), marks the row, refuses an inconsistent gold block, needs the true reading for a disagreement and never accepts twice. **Never auto-merged**: the language packs, `data/`, the gold set and the held-out set are not touched, and accepted rows stay `needs_native_review` unless a reviewer says a native speaker looked.
+- **Safety:** no model configured means nothing is written (exit 2); `--dry-run` calls nothing; a cap on model calls per run; the model sees only the seed utterances or the vocabulary requests the script builds.
+- **Tests:** `tests/test_llm_expand.py` (fake model): the three modes, pending / llm_synthetic / needs_native_review, no duplicates on a second run, only the queue directory written, nothing merged, accept / reject / edit rules, and a check that the runtime never mentions any of it.
+
 ### F19. Demo and judge tooling
 
 - **`/landing`** (task M5): a story page for a first-time visitor, with a drawing of the "fifty or fifteen?" moment (labelled *Illustration of the real flow*) and, on screens 900 px or wider, a **Try it live** button that loads the real product (`/app`) in a phone-sized frame only after a tap (so no microphone prompt or autofocus happens unasked). Statistics carry source links; the market funnel's last bar and the pilot targets are labelled *our estimate* and *targets, not results*. `/` opens it everywhere by default (task M6: a plain local run, `make demo`, Docker and Render; set `LANDING_AT_ROOT=false` to make `/` the product). Its main **Use the product** buttons open the **one-screen buyer + artisan demo** (F21, tasks M7 and M8; the link carries `?new=1` so a visitor from the story page starts a fresh demo), and the artisan app stays one click away (**Open the artisan app**, and the installed app still opens `/app`); the stage demo should use `/static/two-sided-demo.html`, `/demo` or `/app`. `tests/test_landing.py` (20).
@@ -649,7 +656,7 @@ make import-chat FILE=chat.txt # review every Buyer line of a pasted conversatio
 
 ### 11.2 What is automated
 
-**695 automated tests** across 29 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
+**719 automated tests** across 30 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
 
 | Area | Test files |
 |---|---|
@@ -659,7 +666,7 @@ make import-chat FILE=chat.txt # review every Buyer line of a pasted conversatio
 | buyer reader and acceptance | `tests/test_buyer_language.py`, `tests/test_acceptance.py`, `tests/test_buyer_numbers.py` |
 | receipts, price check, who is selling | `tests/test_receipt.py`, `tests/test_pricing.py`, `tests/test_seller.py` |
 | the artisan's own end (buyers, orders, buyer details) | `tests/test_artisan.py` |
-| API, pages, speech, provider keys, LLM assist | `tests/test_api.py`, `tests/test_pages.py`, `tests/test_glossary.py`, `tests/test_llm_config.py`, `tests/test_llm_assist.py`, `tests/test_call_flow.js` |
+| API, pages, speech, provider keys, LLM assist | `tests/test_api.py`, `tests/test_pages.py`, `tests/test_glossary.py`, `tests/test_llm_config.py`, `tests/test_llm_assist.py`, `tests/test_llm_expand.py`, `tests/test_call_flow.js` |
 | sourcing | `tests/test_sourcing_data.py`, `tests/test_crafts.py`, `tests/test_brief.py`, `tests/test_threads.py` |
 | share link, QR | `tests/test_share.py`, `tests/test_qr.js` |
 | buyer view, artisan inbox | `tests/test_story.js` |

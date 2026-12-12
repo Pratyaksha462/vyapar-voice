@@ -72,3 +72,28 @@ product removes phone numbers, e-mail addresses, links, UPI ids and long ids fir
 **cannot remove a name that is spoken inside the sentence**, and the provider sees the quantity, price and product being discussed.
 Check the provider's data-use terms; use a provider you trust, or leave the flags off: the rules work without any of this. Keys are
 read from the environment only, never logged, never returned by the API, and never committed (`.env` is git-ignored).
+
+## 4. Growing the test data and the vocabulary (dev time only, no runtime code)
+
+Two scripts use the same model settings to propose material **for people to review**. The product never reads their output.
+
+```
+python3 scripts/llm_expand.py glossary   --langs hi mr gu hr --per-lang 20   # craft / unit / number-word candidates per language
+python3 scripts/llm_expand.py paraphrase --limit 20 --variants 3             # variants of seed utterances, each with the seed's gold labels
+python3 scripts/llm_expand.py disagree   --count 15                          # the rules vs the model on generated utterances
+python3 scripts/review_queue.py list                                         # then decide, row by row
+python3 scripts/review_queue.py accept ID    |  reject ID --reason "..."  |  edit ID --set field=value
+```
+
+* They write **only** to `dataset/review_queue/*.jsonl`, every row `status: pending`, `source: llm_synthetic`,
+  `review: needs_native_review`. Without a configured model they say so and write nothing; `--dry-run` shows what they would ask.
+* **glossary** skips terms the product already understands (an existing number word, a known product or unit), so a reviewer sees only
+  what is new. **paraphrase** keeps a variant only if the seed's own numbers, currency and per-piece / total cue are still *said* in it
+  (the same validator as the assist), and records whether the rules read it correctly: the ones they misread are the interesting rows.
+  **disagree** queues an utterance only where the rules and the model read a quantity, price, lead time or currency differently (or where
+  the model's reading failed the checks, which is how hallucinations are found).
+* `review_queue.py accept` writes one line to `dataset/glossary_additions.jsonl` (a list for a person to add to the language packs by
+  hand) or one gold-format line to `dataset/failures.jsonl` (what `make eval-llm` reads), refuses a gold block that contradicts itself,
+  asks for the true reading of a disagreement (only a person can say who was right) and never accepts a row twice. It does **not** edit
+  `app/`, `data/`, the gold set or the held-out set. Accepted rows stay `needs_native_review` unless `--native-reviewed` is given.
+* `failures.jsonl` is a development set, never the held-out set.

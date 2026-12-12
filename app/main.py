@@ -308,6 +308,7 @@ def init_db() -> None:
             ("terms_fingerprint", "TEXT NOT NULL DEFAULT ''"),
             ("receipt_ref", "TEXT NOT NULL DEFAULT ''"),
             ("delivery_by", "TEXT NOT NULL DEFAULT ''"),
+            ("seller", "TEXT NOT NULL DEFAULT ''"),   # who is selling (JSON snapshot taken when the order was made); '' on older orders
         ):
             if col_name not in order_cols:
                 conn.execute(f"ALTER TABLE orders ADD COLUMN {col_name} {col_def}")
@@ -545,6 +546,53 @@ def _get_shop_profile(device_id: str) -> Dict[str, Any]:
             (device_id,),
         ).fetchone()
     return dict(row) if row else empty
+
+
+def _seller_from_profile(device_id: str) -> Optional[Dict[str, Any]]:
+    """Who is selling, from the artisan's own saved profile. Everything here is self-declared: nothing is checked by anyone."""
+    prof = _get_shop_profile(device_id)
+    shop = str(prof.get("shop_name") or "").strip()
+    owner = str(prof.get("owner_name") or "").strip()
+    place = str(prof.get("city") or "").strip()
+    name = shop or owner
+    if not name and not place:
+        return None
+    return {
+        "kind": "artisan", "name": name, "owner": owner if shop and owner and owner != shop else "",
+        "craft": "", "place": place, "gstin": str(prof.get("gstin") or "").strip(),
+        "note": "self-declared by the artisan; not verified",
+    }
+
+
+def _seller_from_sample(artisan: Dict[str, Any]) -> Dict[str, Any]:
+    """The seller on an order made from a sample artisan's thread: the fictional artisan, never the device's own profile."""
+    return {
+        "kind": "sample", "name": str(artisan.get("name") or ""), "owner": "", "craft": str(artisan.get("craft") or ""),
+        "place": str(artisan.get("cluster") or ""), "gstin": "",
+        "note": "SAMPLE ARTISAN: fictional demo data",
+    }
+
+
+def _seller_from_json(raw: Any) -> Optional[Dict[str, Any]]:
+    if not raw:
+        return None
+    try:
+        data = json.loads(str(raw))
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(data, dict) or not (str(data.get("name") or "").strip() or str(data.get("place") or "").strip()):
+        return None
+    return {k: str(data.get(k) or "") for k in ("kind", "name", "owner", "craft", "place", "gstin", "note")}
+
+
+def _seller_line(seller: Dict[str, Any]) -> str:
+    """One line for the WhatsApp summary: Name (place) [SAMPLE ARTISAN, fictional]."""
+    line = seller.get("name") or ""
+    if seller.get("place"):
+        line = f"{line} ({seller['place']})" if line else seller["place"]
+    if seller.get("kind") == "sample":
+        line += " [SAMPLE ARTISAN, fictional]"
+    return line.strip()
 
 
 def _get_floors(device_id: str) -> List[Dict[str, Any]]:
@@ -1676,7 +1724,9 @@ def create_order(
     return _create_order_from_draft(device_id, req.draft_id, req.deal_id, str(request.base_url).rstrip("/"))
 
 
-def _create_order_from_draft(device_id: str, draft_id: int, deal_id: Optional[int], base_url: str) -> Dict[str, Any]:
+def _create_order_from_draft(
+    device_id: str, draft_id: int, deal_id: Optional[int], base_url: str, seller: Optional[Dict[str, Any]] = None
+) -> Dict[str, Any]:
     """The one place an order, its fingerprint and its receipt reference are made (used by /api/orders and
     by accepting a quote in a sourcing thread)."""
     with sqlite3.connect(DB_PATH) as conn:
@@ -1763,7 +1813,9 @@ def _create_order_from_draft(device_id: str, draft_id: int, deal_id: Optional[in
         delivery_by = delivery_terms_for_order(ent).strip()
 
         prof = _get_shop_profile(device_id)
-        upi_id = str(prof.get("upi_id") or "").strip()
+        seller_obj = seller or _seller_from_profile(device_id)
+        # A fictional sample artisan has no UPI: the device's own one is never printed under their name
+        upi_id = "" if (seller_obj and seller_obj.get("kind") == "sample") else str(prof.get("upi_id") or "").strip()
         payment_details = (
             f"UPI ID: {upi_id} (or Bank Transfer upon dispatch)"
             if upi_id
@@ -1797,9 +1849,9 @@ def _create_order_from_draft(device_id: str, draft_id: int, deal_id: Optional[in
                 order_id, device_id, draft_id, deal_id, product, quantity, qty_value,
                 unit_price, currency, total_amount, formatted_total, lead_time, payment_details, created_at,
                 confirmation_transcript, confirmed_at_utc, confirmed_at_ist, engine_used,
-                device_id_hash, terms_fingerprint, receipt_ref, delivery_by
+                device_id_hash, terms_fingerprint, receipt_ref, delivery_by, seller
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 order_id,
@@ -1824,6 +1876,7 @@ def _create_order_from_draft(device_id: str, draft_id: int, deal_id: Optional[in
                 terms_fingerprint,
                 receipt_ref,
                 delivery_by,
+                json.dumps(seller_obj, ensure_ascii=False) if seller_obj else "",
             ),
         )
         if target_deal_id:
@@ -1843,7 +1896,8 @@ def _create_order_from_draft(device_id: str, draft_id: int, deal_id: Optional[in
     )
     summary_text = (
         f"Order Confirmed ({order_id[:8]})\n"
-        f"Product: {product}\n"
+        + (f"Seller: {_seller_line(seller_obj)}\n" if seller_obj else "")
+        + f"Product: {product}\n"
         f"Quantity: {quantity}\n"
         f"Unit Price: {unit_price_str} ({currency})\n"
         f"Total: {formatted_total}\n"
@@ -1871,6 +1925,7 @@ def _create_order_from_draft(device_id: str, draft_id: int, deal_id: Optional[in
         "device_id_hash": device_id_hash,
         "terms_fingerprint": terms_fingerprint,
         "receipt_ref": receipt_ref,
+        "seller": seller_obj,
         "summary_text": summary_text,
         "whatsapp_url": f"https://wa.me/?text={quote(summary_text)}",
     }
@@ -1915,7 +1970,7 @@ def get_order_confirmation_page(order_id: str, request: Request, back: Optional[
             SELECT order_id, product, quantity, unit_price, currency, formatted_total,
                    lead_time, payment_details, created_at, confirmation_transcript,
                    confirmed_at_utc, confirmed_at_ist, engine_used, device_id_hash,
-                   terms_fingerprint, receipt_ref, delivery_by, device_id
+                   terms_fingerprint, receipt_ref, delivery_by, device_id, seller
             FROM orders
             WHERE order_id = ?
             """,
@@ -1946,6 +2001,21 @@ def get_order_confirmation_page(order_id: str, request: Request, back: Optional[
         "<p><strong>Artisan IDs (self-declared, not verified by anyone):</strong> " + html.escape(", ".join(declared)) + "</p>"
         if declared else ""
     )
+    seller = _seller_from_json(row_dict.get("seller"))
+    seller_html = ""
+    if seller:
+        seller_lines = [f"<strong>Seller:</strong> {html.escape(seller['name'] or seller['place'])}"]
+        if seller["kind"] == "sample":
+            seller_lines[0] += ' <span class="sample-tag">SAMPLE ARTISAN · fictional demo data</span>'
+        if seller["owner"]:
+            seller_lines.append("Owner: " + html.escape(seller["owner"]))
+        if seller["craft"]:
+            seller_lines.append("Craft: " + html.escape(seller["craft"]))
+        if seller["place"] and seller["name"]:
+            seller_lines.append("Place: " + html.escape(seller["place"]))
+        if seller["gstin"]:
+            seller_lines.append("GSTIN (typed in by the seller; Vyapar-Voice does not check it): " + html.escape(seller["gstin"]))
+        seller_html = '<div class="seller-box">' + "<br />".join(seller_lines) + "</div>"
     sub_line = (
         "SIMULATED demo record: a sample artisan's scripted reply, not a real trade"
         if str(row_dict.get("engine_used") or "").upper().startswith("SIMULATED")
@@ -1956,7 +2026,8 @@ def get_order_confirmation_page(order_id: str, request: Request, back: Optional[
     full_url = f"{base_url}/order/{row_dict['order_id']}"
     wa_summary = (
         f"Order Confirmed ({row_dict['order_id'][:8]})\n"
-        f"Product: {row_dict['product']} | Qty: {row_dict['quantity']} | "
+        + (f"Seller: {_seller_line(seller)}\n" if seller else "")
+        + f"Product: {row_dict['product']} | Qty: {row_dict['quantity']} | "
         f"Unit: {unit_price_str} ({currency}) | Total: {row_dict['formatted_total']} | "
         f"Lead Time: {row_dict['lead_time']}\n"
         + (f"Delivery By: {row_dict['delivery_by']}\n" if row_dict.get("delivery_by") else "")
@@ -2032,6 +2103,25 @@ def get_order_confirmation_page(order_id: str, request: Request, back: Optional[
     th, td {{ border: 1px solid #cbd5e1; padding: 10px 12px; text-align: left; }}
     th {{ background: #f8fafc; font-weight: 700; color: #334155; }}
     .total-cell {{ font-weight: 800; font-size: 1.05rem; }}
+    .seller-box {{
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-size: 0.92rem;
+      margin-bottom: 18px;
+    }}
+    .sample-tag {{
+      display: inline-block;
+      margin-left: 6px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #fef3c7;
+      border: 1px solid #ca8a04;
+      color: #713f12;
+      font-size: 0.72rem;
+      font-weight: 700;
+    }}
     .pay-box {{
       background: #f8fafc;
       border: 1px solid #cbd5e1;
@@ -2074,6 +2164,8 @@ def get_order_confirmation_page(order_id: str, request: Request, back: Optional[
     </div>
 
     {receipt_blocks['stamp_html']}
+
+    {seller_html}
 
     <table>
       <thead>
@@ -2773,7 +2865,10 @@ async def simulate_thread(
     brief_rec = th["brief"]
     script = simulated_reply_script(artisan, brief_rec["brief"])
     ctx = engine_context(brief_rec["brief"], brief_rec["entities"])
-    result = await generate_b2b_draft(script["text"], "hi", buyer_context=ctx)
+    result = await generate_b2b_draft(
+        script["text"], "hi", buyer_context=ctx,
+        shop_profile={"shop_name": f"{artisan['name']}, sample artisan", "city": str(artisan.get("cluster") or "")},
+    )
     messages = list(th["messages"])
 
     def reply_without_quote(note: str) -> Dict[str, Any]:
@@ -2814,7 +2909,11 @@ def accept_thread(
     th = _load_thread(device_id, thread_id)
     if th["status"] != "quoted" or not th["quote"]:
         raise HTTPException(status_code=409, detail="Only a quoted thread can be accepted")
-    order = _create_order_from_draft(device_id, int(th["quote"]["draft_id"]), None, str(request.base_url).rstrip("/"))
+    sample = _sample_artisan(th["artisan_id"])
+    order = _create_order_from_draft(
+        device_id, int(th["quote"]["draft_id"]), None, str(request.base_url).rstrip("/"),
+        seller=_seller_from_sample(sample) if sample else None,
+    )
     quote = dict(th["quote"])
     quote["order"] = {
         "order_id": order["order_id"], "order_url": order["order_url"], "receipt_ref": order["receipt_ref"],

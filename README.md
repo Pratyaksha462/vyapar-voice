@@ -207,7 +207,7 @@ node tests/test_call_flow.js && node tests/test_qr.js && node tests/test_story.j
 
 > 🧪 **Grow your own buyer test set.** `dataset/buyer_cases.jsonl` keeps terse buyer messages (`150 for 3`, `150 ruppes per piece`, `reduce by 50` …) together with what a person says they mean, and `make eval-buyer` (part of `make test`) fails if the reader gets any wrong. Add every conversation that surprises you: `make read MSG="150 for 3"` shows how we read it, `make add-case` saves one (we show our reading, you say if it is right), and `make import-chat FILE=chat.txt` takes a pasted conversation (`Buyer (English)` / the message, repeated). Messages the reader gets wrong wait in `dataset/buyer_cases_pending.jsonl` until a fix makes them pass. **It is a regression set written by the team that tuned the reader: it is not an accuracy number.** See `dataset/README.md`.
 
-**567 automated tests** (25 Python files plus 3 Node suites) guard the behaviour above. Every file, what it proves:
+**584 automated tests** (26 Python files plus 3 Node suites) guard the behaviour above. Every file, what it proves:
 
 | File | Tests | What it proves |
 |---|---|---|
@@ -225,6 +225,7 @@ node tests/test_call_flow.js && node tests/test_qr.js && node tests/test_story.j
 | `tests/test_receipt.py` | 4 | canonical terms SHA-256 stability, tamper detection, one-way device hashing, IST timestamps, XSS escaping in receipt rendering |
 | `tests/test_pricing.py` | 4 | per-device price sanity (`unusual`, `no_history`, `ok`, currency flip, cross-device privacy) |
 | `tests/test_sourcing_data.py` | 16 | eight fictional artisans in four crafts (first name only, `sample: true`, no contact fields anywhere), craft keywords en/hi/mr/gu, the reference-data loader (survives the Docker volume), Madhubani / Sikki read back in every script |
+| `tests/test_seller.py` | 17 | **who is selling is on the deal**: the proforma and the WhatsApp summary name the seller (the artisan's own saved profile on their desk, the fictional sample artisan on a sample thread, never the device's profile or UPI under a fictional name), the seller is a snapshot that is not part of the tamper-evident terms (the fingerprint does not change), everything is escaped, an older order still opens, a simulated quote is signed by the sample artisan; the first-run setup card is hidden by default, never in the demo, keeps what is already saved, and exists in en / hi / mr / hr / gu in the right script |
 | `tests/test_crafts.py` | 17 | the craft pictures (real small JPEGs, labelled *Illustrative image*, alt text, never attached to a person), every craft's sample requests read cleanly and fit only that craft's artisans, a saree's one standard size is the craft's own and never shown as the buyer's words, Pattachitra named in every language, a request for each new craft goes brief → match → send → simulated quote, the credit and the landing's crafts section |
 | `tests/test_brief.py` | 50 | hi / en / Hinglish / mr / gu briefs, numbers never borrowed across fields, the "per piece or total?" choice, deterministic ranking with reasons and tie-breakers, capacity/deadline exclusion, "nothing invented", SAMPLE DATA label, cross-device 404s, XSS-safe page |
 | `tests/test_threads.py` | 38 | thread lifecycle, **a quote only after the artisan's confirm gate**, simulated replies through the real pipeline, per-piece / total normalisation, deadline feasibility, Cheapest/Fastest only from data, isolation, hostile text, `postMessage` checks, SIMULATED receipts |
@@ -258,7 +259,7 @@ node tests/test_call_flow.js && node tests/test_qr.js && node tests/test_story.j
   - `/schemes`: the scheme passport (static, sourced, **not official**)
   - `/demo`: two-sided split-screen demo (English buyer WhatsApp chat ↔ artisan trade desk via `postMessage`)
   - `/noise-test`: 20-prompt **(A) Browser mic** vs **(B) typed or pasted text** noise harness across quiet / medium / loud, plus CSV export (also where any other speech service is scored)
-  - `/order/<uuid>`: server-rendered proforma order confirmation with the IST confirmation stamp, terms SHA-256 fingerprint, WhatsApp link and `GET /api/orders/<uuid>/verify`
+  - `/order/<uuid>`: server-rendered proforma order confirmation with a **Seller** block (the artisan's saved profile, or the labelled sample artisan), the IST confirmation stamp, terms SHA-256 fingerprint, WhatsApp link and `GET /api/orders/<uuid>/verify`
 
 ### Local Docker boot & hotspot tips
 
@@ -268,7 +269,7 @@ make demo
 DEMO_MODE=true docker compose up --build
 ```
 
-- **Phone hotspot tip:** college/hackathon hall Wi-Fi sometimes blocks `edge-tts` or Chrome Web Speech endpoints. Tethering via a phone hotspot enables the Indian neural voices and live Web Speech; if the internet drops completely, the PWA service worker (`sw.js`, cache `vyapar-voice-shell-v43`) serves cached pages and speaks via the browser's `speechSynthesis` fallback (shown in the top-right status badge via `/api/health`).
+- **Phone hotspot tip:** college/hackathon hall Wi-Fi sometimes blocks `edge-tts` or Chrome Web Speech endpoints. Tethering via a phone hotspot enables the Indian neural voices and live Web Speech; if the internet drops completely, the PWA service worker (`sw.js`, cache `vyapar-voice-shell-v45`) serves cached pages and speaks via the browser's `speechSynthesis` fallback (shown in the top-right status badge via `/api/health`).
 - **`DEMO_MODE=true`:** raises per-IP rate limits for back-to-back judge testing without disabling any safety or verification gate.
 
 ### Configuration (all optional)
@@ -347,7 +348,7 @@ vyapar-voice/
 │                             #      index.html (the artisan desk), app.js, styles.css, sourcing.{html,js,css}, schemes.{html,js}, demo.html, noise-test.html,
 │                             #      call_flow.js, qr.js, noise_prompts.json, manifest.json, sw.js,
 │                             #      img/crafts/ (three illustrations of the demo crafts)
-├── tests/                    # 25 Python unittest files + 3 Node suites (test_call_flow.js, test_qr.js, test_story.js)
+├── tests/                    # 26 Python unittest files + 3 Node suites (test_call_flow.js, test_qr.js, test_story.js)
 └── .github/workflows/ci.yml  # runs exactly `make test`
 ```
 

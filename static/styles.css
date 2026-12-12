@@ -276,6 +276,10 @@ h1 { margin: 0; font-size: 1.6rem; }
   overflow-wrap: anywhere;
 }
 .edit-hint { margin: 6px 0 0; font-size: 0.75rem; color: var(--muted); }
+.setup-card { border: 2px solid #eab308; }
+.setup-card .card-label { font-size: 1.05rem; color: var(--text, #f8fafc); text-transform: none; letter-spacing: 0; }
+.setup-card .edit-hint { font-size: 0.85rem; }
+.setup-card .action-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 
 .highlight {
   background: #fef08a;

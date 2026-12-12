@@ -18,7 +18,7 @@
   <meta name="apple-mobile-web-app-title" content="VyaparVoice" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 
-  <link rel="stylesheet" href="/static/styles.css?v=43" />
+  <link rel="stylesheet" href="/static/styles.css?v=45" />
 </head>
 <body>
   <main class="container app-shell">
@@ -45,6 +45,24 @@
 
     <!-- TAB 1: NEGOTIATE WORKSPACE -->
     <section id="tab-negotiate" class="tab-panel">
+      <!-- First run only (a fresh desk with no profile, never inside the demo's artisan pane): asked once, then used on every quote and order -->
+      <section id="setupCard" class="card setup-card hidden" aria-labelledby="setupTitle">
+        <div class="card-label" id="setupTitle">Set up your desk once</div>
+        <p class="edit-hint" id="setupHint">30 seconds. Your name and place go on every quote and order, so you never type them again.</p>
+        <form id="setupForm" class="shop-form" autocomplete="off">
+          <label class="field-label"><span id="setupNameLabel">Your name or shop name</span>
+            <input id="setupName" type="text" maxlength="120" placeholder="e.g. Kashi Handloom Works" /></label>
+          <label class="field-label"><span id="setupPlaceLabel">Your craft and place</span>
+            <input id="setupPlace" type="text" maxlength="80" placeholder="e.g. Banarasi sarees, Varanasi" /></label>
+          <label class="field-label"><span id="setupUpiLabel">UPI ID (optional)</span>
+            <input id="setupUpi" type="text" maxlength="80" placeholder="e.g. shopname@bank" /></label>
+          <div class="action-row">
+            <button type="submit" class="btn btn-primary" id="setupSave">Save and start</button>
+            <button type="button" class="btn btn-secondary" id="setupSkip">Not now</button>
+          </div>
+          <p id="setupStatus" class="edit-hint" role="status" aria-live="polite"></p>
+        </form>
+      </section>
       <!-- Shown only when the desk is opened as /?thread=ID from the buyer's /sourcing page -->
       <div id="threadBanner" class="thread-banner hidden" role="status">
         <div id="threadBannerTitle" class="thread-banner-title"></div>
@@ -564,7 +582,7 @@
     </div>
   </div>
 
-  <script src="/static/call_flow.js?v=43"></script>
-  <script src="/static/app.js?v=43"></script>
+  <script src="/static/call_flow.js?v=45"></script>
+  <script src="/static/app.js?v=45"></script>
 </body>
 </html>

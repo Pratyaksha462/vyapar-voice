@@ -460,12 +460,115 @@ function formatInrCompact(val) {
   return `₹${num.toLocaleString("en-IN")}`;
 }
 
+
+// --- First-run setup (asked once, then used on every quote and order) ---
+// Shown only on a fresh desk (no name, shop or place saved yet), and never inside the demo's artisan pane (the artisan there
+// is a fictional sample). It saves through the same PUT /api/profile as the My Shop tab, keeping everything else already saved.
+// hi / mr / hr / gu are pending native review; the beta languages fall back to English.
+const SETUP_I18N = {
+  en: {
+    title: "Set up your desk once", hint: "30 seconds. Your name and place go on every quote and order, so you never type them again.",
+    name: "Your name or shop name", namePh: "e.g. Kashi Handloom Works", place: "Your craft and place", placePh: "e.g. Banarasi sarees, Varanasi",
+    upi: "UPI ID (optional)", upiPh: "e.g. shopname@bank", save: "Save and start", skip: "Not now",
+    saved: "Saved. It will appear on every quote and order.", error: "Could not save. Please try again.", need: "Please add your name or shop name.",
+  },
+  hi: {
+    title: "अपना डेस्क एक बार सेट करें", hint: "30 सेकंड। आपका नाम और जगह हर कोटेशन और ऑर्डर पर अपने-आप आएगी, दोबारा नहीं लिखना पड़ेगा।",
+    name: "आपका नाम या दुकान का नाम", namePh: "जैसे: काशी हैंडलूम वर्क्स", place: "आपका शिल्प और जगह", placePh: "जैसे: बनारसी साड़ी, वाराणसी",
+    upi: "UPI आईडी (वैकल्पिक)", upiPh: "जैसे: dukaan@bank", save: "सेव करें और शुरू करें", skip: "अभी नहीं",
+    saved: "सेव हो गया। यह हर कोटेशन और ऑर्डर पर आएगा।", error: "सेव नहीं हो सका। फिर कोशिश करें।", need: "कृपया अपना नाम या दुकान का नाम लिखें।",
+  },
+  mr: {
+    title: "तुमचा डेस्क एकदाच सेट करा", hint: "30 सेकंद. तुमचे नाव आणि ठिकाण प्रत्येक कोटेशन आणि ऑर्डरवर आपोआप येईल, पुन्हा लिहावे लागणार नाही.",
+    name: "तुमचे नाव किंवा दुकानाचे नाव", namePh: "उदा. काशी हँडलूम वर्क्स", place: "तुमची कला आणि ठिकाण", placePh: "उदा. बनारसी साडी, वाराणसी",
+    upi: "UPI आयडी (ऐच्छिक)", upiPh: "उदा. dukaan@bank", save: "सेव्ह करा आणि सुरू करा", skip: "आत्ता नको",
+    saved: "सेव्ह झाले. हे प्रत्येक कोटेशन आणि ऑर्डरवर येईल.", error: "सेव्ह करता आले नाही. पुन्हा प्रयत्न करा.", need: "कृपया तुमचे नाव किंवा दुकानाचे नाव लिहा.",
+  },
+  hr: {
+    title: "अपणा डेस्क एक बार सेट कर लो", hint: "30 सेकंड। थारा नाम अर जगह हर कोटेशन अर ऑर्डर पै आपणे-आप आ ज्यागी, फेर नहीं लिखणा पड़ैगा।",
+    name: "थारा नाम या दुकान का नाम", namePh: "जिसे: काशी हैंडलूम वर्क्स", place: "थारा शिल्प अर जगह", placePh: "जिसे: बनारसी साड़ी, वाराणसी",
+    upi: "UPI आईडी (मरजी हो तो)", upiPh: "जिसे: dukaan@bank", save: "सेव करो अर शुरू करो", skip: "अब नहीं",
+    saved: "सेव हो गया। यो हर कोटेशन अर ऑर्डर पै आवैगा।", error: "सेव कोनी हो सक्या। फेर कोशिश करो।", need: "कृपया थारा नाम या दुकान का नाम लिखो।",
+  },
+  gu: {
+    title: "તમારું ડેસ્ક એકવાર સેટ કરો", hint: "30 સેકન્ડ. તમારું નામ અને જગ્યા દરેક કોટેશન અને ઓર્ડર પર આપમેળે આવશે, ફરીથી લખવું નહીં પડે.",
+    name: "તમારું નામ અથવા દુકાનનું નામ", namePh: "દા.ત. કાશી હેન્ડલૂમ વર્ક્સ", place: "તમારી કળા અને જગ્યા", placePh: "દા.ત. બનારસી સાડી, વારાણસી",
+    upi: "UPI આઈડી (વૈકલ્પિક)", upiPh: "દા.ત. dukaan@bank", save: "સેવ કરો અને શરૂ કરો", skip: "હમણાં નહીં",
+    saved: "સેવ થઈ ગયું. તે દરેક કોટેશન અને ઓર્ડર પર આવશે.", error: "સેવ થઈ શક્યું નથી. ફરી પ્રયત્ન કરો.", need: "કૃપા કરીને તમારું નામ અથવા દુકાનનું નામ લખો.",
+  },
+};
+const SETUP_SKIP_KEY = "vyaparSetupSkipped";
+function setupText() { return SETUP_I18N[state.lang] || SETUP_I18N.en; }
+function applySetupLanguage() {
+  const card = document.getElementById("setupCard");
+  if (!card) return;
+  const t = setupText();
+  const set = (id, key, attr) => { const n = document.getElementById(id); if (n) { if (attr) n.setAttribute(attr, t[key]); else n.textContent = t[key]; } };
+  set("setupTitle", "title"); set("setupHint", "hint"); set("setupNameLabel", "name"); set("setupPlaceLabel", "place"); set("setupUpiLabel", "upi");
+  set("setupName", "namePh", "placeholder"); set("setupPlace", "placePh", "placeholder"); set("setupUpi", "upiPh", "placeholder");
+  set("setupSave", "save"); set("setupSkip", "skip");
+  card.setAttribute("lang", state.lang === "hr" ? "hi" : (SETUP_I18N[state.lang] ? state.lang : "en"));
+}
+function profileIsEmpty(p) {
+  return !String((p && p.shop_name) || "").trim() && !String((p && p.owner_name) || "").trim() && !String((p && p.city) || "").trim();
+}
+function maybeShowSetup(profile) {
+  const card = document.getElementById("setupCard");
+  if (!card) return;
+  let skipped = false;
+  try { skipped = localStorage.getItem(SETUP_SKIP_KEY) === "1"; } catch {}
+  const demoPane = document.body.classList.contains("embedded") || document.body.classList.contains("thread-mode");
+  const show = !demoPane && !skipped && profileIsEmpty(profile);
+  card.classList.toggle("hidden", !show);
+  if (show) applySetupLanguage();
+}
+(function wireSetup() {
+  const form = document.getElementById("setupForm");
+  if (!form) return;
+  document.getElementById("setupSkip").addEventListener("click", () => {
+    try { localStorage.setItem(SETUP_SKIP_KEY, "1"); } catch {}
+    document.getElementById("setupCard").classList.add("hidden");
+  });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const t = setupText();
+    const status = document.getElementById("setupStatus");
+    const name = (document.getElementById("setupName").value || "").trim();
+    if (!name) { status.textContent = t.need; document.getElementById("setupName").focus(); return; }
+    const saved = state.shopProfile || {};
+    const payload = {
+      shop_name: name,
+      owner_name: String(saved.owner_name || ""),
+      city: (document.getElementById("setupPlace").value || "").trim(),
+      upi_id: (document.getElementById("setupUpi").value || "").trim(),
+      gstin: String(saved.gstin || ""),
+      gst_percent: Number(saved.gst_percent || 0),
+    }; // price_floor and declared_ids are left out on purpose: the server then keeps what is saved
+    try {
+      const res = await fetch("/api/profile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", "X-Device-Id": state.deviceId },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      state.shopProfile = await res.json();
+      status.textContent = t.saved;
+      form.querySelectorAll("input, button").forEach((n) => { n.disabled = true; });
+      loadShopProfile();
+      setTimeout(() => document.getElementById("setupCard").classList.add("hidden"), 2200);
+    } catch {
+      status.textContent = t.error;
+    }
+  });
+})();
+
 async function loadShopProfile() {
   try {
     const res = await fetch("/api/profile", { headers: { "X-Device-Id": state.deviceId } });
     if (!res.ok) return;
     const data = await res.json();
     state.shopProfile = data;
+    maybeShowSetup(data);
     if (els.shopNameInput) els.shopNameInput.value = data.shop_name || "";
     if (els.ownerNameInput) els.ownerNameInput.value = data.owner_name || "";
     if (els.shopCityInput) els.shopCityInput.value = data.city || "";
@@ -2151,6 +2254,7 @@ async function setLang(lang, { rerender = true } = {}) {
   const changed = lang !== state.lang;
   state.lang = lang;
   try { localStorage.setItem("vyaparLang", lang); } catch {}
+  applySetupLanguage();
 
   els.langPills.forEach((pill) => {
     const active = pill.dataset.lang === lang;

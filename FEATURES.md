@@ -144,7 +144,7 @@ flowchart LR
     UI -->|"/api/confirm /orders"| REC
 ```
 
-The back end is **one FastAPI module** (`app/main.py`, routes, SQLite access, rate limits) over small, pure-function modules (engine, verify, floor, deadlines, brief, …). The front end is **static files** served from `/static` (service worker `static/sw.js`, network-first, cache name `vyapar-voice-shell-v43`). All state is in one SQLite file, scoped by the `X-Device-Id` header (a random id the browser generates and keeps in `localStorage`).
+The back end is **one FastAPI module** (`app/main.py`, routes, SQLite access, rate limits) over small, pure-function modules (engine, verify, floor, deadlines, brief, …). The front end is **static files** served from `/static` (service worker `static/sw.js`, network-first, cache name `vyapar-voice-shell-v45`). All state is in one SQLite file, scoped by the `X-Device-Id` header (a random id the browser generates and keeps in `localStorage`).
 
 ### 2.2 Journey A: the artisan quotes a buyer
 
@@ -308,14 +308,14 @@ Described in [section 2.3](#23-journey-b-the-buyer-says-yes-task-m1). Tests: `te
 
 ### F12. Deals, history, shop profile, quote sheet
 
-- **What:** **Deals & History** keeps one thread per buyer (`deals` + `deal_turns`) with the conversation log; **Recent Quotes** shows the newest 8 quotes *of this device* and reloads one into the draft card; **My Shop** stores shop name, owner, city, UPI ID, GSTIN, GST %, price floor and the self-declared IDs; a formal printable **Quote Sheet / PDF** (`@media print`) carries the shop details, order total and ID badges.
+- **What:** **Deals & History** keeps one thread per buyer (`deals` + `deal_turns`) with the conversation log; **Recent Quotes** shows the newest 8 quotes *of this device* and reloads one into the draft card; **My Shop** stores shop name, owner, city, UPI ID, GSTIN, GST %, price floor and the self-declared IDs; a formal printable **Quote Sheet / PDF** (`@media print`) carries the shop details, order total and ID badges. **First run (task M13):** a fresh desk with no profile shows one small card at the top of Negotiate, asked once: *your name or shop name*, *your craft and place* (saved in the existing city / craft cluster field), *UPI ID (optional)*, in the desk's language (hi / mr / hr / gu / en; the beta languages show English). It saves through the same `PUT /api/profile`, keeps everything else already saved (GSTIN, GST %, floors, IDs), is never shown inside the demo's embedded artisan pane (that artisan is a fictional sample), and **Not now** is remembered on the device.
 - **API:** `GET/POST /api/deals`, `GET /api/deals/{deal_id}`, `GET /api/history`, `GET/PUT /api/profile`.
 - **Tests:** `tests/test_api.py` (per-device isolation, migration), `tests/test_schemes.py` (IDs on the quote sheet).
 
 ### F13. Orders and tamper-evident receipts (`app/receipt.py`)
 
 - **What:** `POST /api/orders` turns a *confirmed* draft into an order (400 if unconfirmed, unanswered basis or unconfirmed below-floor). `/order/{order_id}` is a server-rendered, print-friendly **proforma** with: terms, IST voice-confirmation stamp, one-way **device hash**, **terms SHA-256 fingerprint**, receipt ref and a WhatsApp link. `GET /api/orders/{order_id}/verify` recomputes the fingerprint and reports `match` / tamper.
-- **How:** `canonical_order_terms` → `compute_terms_fingerprint` (SHA-256 over canonical quantity, price, currency, lead time, total, product, delivery) → `compute_receipt_ref`. All rendered values are HTML-escaped. Orders created from simulated threads are stamped **SIMULATED**.
+- **How:** `canonical_order_terms` → `compute_terms_fingerprint` (SHA-256 over canonical quantity, price, currency, lead time, total, product, delivery) → `compute_receipt_ref`. All rendered values are HTML-escaped. Orders created from simulated threads are stamped **SIMULATED**. **Who is selling (task M13):** the proforma and the WhatsApp summary carry a **Seller** block taken at the moment the order is made (a snapshot in `orders.seller`, not part of the fingerprint): on the artisan's own desk it is their saved profile (name, place, GSTIN typed in by them and labelled as not checked by Vyapar-Voice); on a sample artisan's thread it is the fictional sample artisan with a **SAMPLE ARTISAN** tag, and the device's own UPI is not printed under that name. An order made before this existed has no seller block and still opens. A simulated quote's English draft is signed by the sample artisan.
 - **Tests:** `tests/test_receipt.py`, `tests/test_api.py`, `tests/test_threads.py`.
 - **Limits:** a proforma record, **not** a contract, signature, or e-invoice.
 
@@ -341,7 +341,7 @@ See [section 2.6](#26-journey-e-schemes-and-my-ids). The page builds from `GET /
 ### F18. Offline-tolerant PWA
 
 - **What:** installable (manifest + `beforeinstallprompt`), mobile-first (`390×844` keyboard UX), three tabs, primary reviewed languages (hi, mr, hr, gu) plus a collapsible *More languages (beta)*, an online/offline badge fed by `/api/health`.
-- **How:** `static/sw.js` is network-first for pages and caches the shell only; **its cache name must be bumped whenever any static file changes** (currently `vyapar-voice-shell-v43`; asset URLs carry `?v=43`). Everything that reads or writes data needs the server.
+- **How:** `static/sw.js` is network-first for pages and caches the shell only; **its cache name must be bumped whenever any static file changes** (currently `vyapar-voice-shell-v45`; asset URLs carry `?v=45`). Everything that reads or writes data needs the server.
 - **Tests:** `tests/test_pages.py`, `tests/test_release_docs.py` (no stale version quoted).
 
 ### F21. Buyer → artisan story (tasks M7 and M8): the **Use the product** experience
@@ -445,7 +445,7 @@ Static assets are served under `/static/*` with `Cache-Control: no-cache`. The b
 | `shop_profiles` | device_id, shop_name, owner_name, city, upi_id, gstin, gst_percent | My Shop |
 | `deals` | id, device_id, title, status, buyer_entities, latest_entities, latest_draft_id, total_inr | one per buyer negotiation |
 | `deal_turns` | id, deal_id, device_id, role, lang, primary_text, secondary_text, confirmed, draft_id | the conversation log |
-| `orders` | order_id (UUID), device_id, draft_id, deal_id, product, quantity, unit_price, currency, total_amount, lead_time, payment_details, confirmation_*, engine_used, device_id_hash, terms_fingerprint, receipt_ref, delivery_by | order confirmations |
+| `orders` | order_id (UUID), device_id, draft_id, deal_id, product, quantity, unit_price, currency, total_amount, lead_time, payment_details, confirmation_*, engine_used, device_id_hash, terms_fingerprint, receipt_ref, delivery_by, seller (JSON snapshot, may be empty) | order confirmations |
 | `price_floors` | device_id, product, currency, amount, source | floor prices (`product="*"` = all) |
 | `declared_ids` | device_id, id_key, declared | My IDs (self-declared) |
 | `briefs` | id, device_id, text, lang, entities_json | sourcing briefs |
@@ -574,7 +574,7 @@ Buyer-side understanding: English, Hinglish (Roman Hindi), Hindi, Marathi, Gujar
 | `static/inbox.html` + `inbox.js` | the artisan inbox (F21): New request, summary and Listen in hi / mr / hr / gu with English captions, the existing desk embedded for the reply |
 | `static/story_common.js` | shared by both: profile and request content, inbox strings, pure helpers (Node-tested), demo state, API helper |
 | `static/story.css` | layout for both story pages; reuses the product's theme, buttons and language pills |
-| `static/manifest.json`, `static/sw.js` | PWA install (`start_url` is `/app`) and offline shell (cache `vyapar-voice-shell-v43`) |
+| `static/manifest.json`, `static/sw.js` | PWA install (`start_url` is `/app`) and offline shell (cache `vyapar-voice-shell-v45`) |
 
 No framework, no bundler, no build step. Pure logic is kept in small files that run in both the browser and Node so it can be unit-tested.
 
@@ -627,7 +627,7 @@ make import-chat FILE=chat.txt # review every Buyer line of a pasted conversatio
 
 ### 11.2 What is automated
 
-**567 automated tests** across 25 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
+**584 automated tests** across 26 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
 
 | Area | Test files |
 |---|---|
@@ -635,7 +635,7 @@ make import-chat FILE=chat.txt # review every Buyer line of a pasted conversatio
 | forced choices | `tests/test_confusables.py`, `tests/test_price_basis.py`, `tests/test_floor.py` |
 | dates and deadlines | `tests/test_deadlines.py`, `tests/test_buyer_deadline.py` |
 | buyer reader and acceptance | `tests/test_buyer_language.py`, `tests/test_acceptance.py`, `tests/test_buyer_numbers.py` |
-| receipts, price check | `tests/test_receipt.py`, `tests/test_pricing.py` |
+| receipts, price check, who is selling | `tests/test_receipt.py`, `tests/test_pricing.py`, `tests/test_seller.py` |
 | API, pages, speech | `tests/test_api.py`, `tests/test_pages.py`, `tests/test_glossary.py`, `tests/test_call_flow.js` |
 | sourcing | `tests/test_sourcing_data.py`, `tests/test_crafts.py`, `tests/test_brief.py`, `tests/test_threads.py` |
 | share link, QR | `tests/test_share.py`, `tests/test_qr.js` |

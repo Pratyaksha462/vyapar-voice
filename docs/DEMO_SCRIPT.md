@@ -85,7 +85,7 @@ Use it as an extended cut (about 4:00 in total), or drop the `1:30–1:50` price
 
 ## Optional 45 seconds: the artisan's own end (`/artisan`, **My Work** in the desk)
 
-Use it after the story if the room asks *"and what does the artisan see day to day?"*. It is separate from the sample demo.
+Use it after the story if the room asks *"and what does the artisan see day to day?"*. It is separate from the sample demo. **How to get there from the demo:** tap the amber **The artisan's own end: My Work** link in the demo's header (or **Open My Work** under the artisan's reply, or **My Work** on the proforma). Right after a demo run it honestly shows **0 real orders, ₹0 and "+1 sample"**: the demo's artisan is fictional, so nothing it sells is counted. For the numbers to move, go to the desk (**Reply to a buyer by voice**), tap a sample buyer inquiry, reply and confirm.
 
 | Time | Do | You should see | Say |
 |---|---|---|---|

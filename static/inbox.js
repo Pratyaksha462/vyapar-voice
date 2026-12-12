@@ -374,7 +374,9 @@
     try {
       const r = await S.api("/api/translate-buyer", {
         method: "POST",
-        body: JSON.stringify({ message, lang, thread_id: state.threadId || null }),
+        // record: false = only translate. Reading the same request again (a reload, a language change, a follow-up) must not
+        // save another "buyer waiting for a reply" on the artisan's own end.
+        body: JSON.stringify({ message, lang, thread_id: state.threadId || null, record: false }),
       });
       if (lang !== state.lang) return; // the language changed while this was loading
       state.summary = { text: r.translated_text || "", points: r.buyer_summary_points || [], lang, clarify: r.clarify_question_en || "" };

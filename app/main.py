@@ -366,6 +366,9 @@ class TranslateBuyerRequest(BaseModel):
     lang: str = "hi"
     deal_id: Optional[int] = None
     thread_id: Optional[int] = None
+    # False = only translate: do not save this message as a buyer negotiation. The sample demo's inbox reads the same request
+    # again on every load and language change; recording each read made one request look like several buyers waiting.
+    record: bool = True
 
 
 class ConfirmRequest(BaseModel):
@@ -1420,7 +1423,7 @@ async def translate_buyer(
     device_id = _clean_device_id(x_device_id)
     last_quote = _last_confirmed_quote(device_id, req.deal_id) or _last_thread_quote(device_id, req.thread_id)
     res = await translate_buyer_message(message, req.lang, last_quote=last_quote)
-    if device_id:
+    if device_id and req.record:
         with sqlite3.connect(DB_PATH) as conn:
             deal_id = _ensure_deal(
                 conn,
@@ -1685,6 +1688,12 @@ def _asked_from_entities(raw: Any) -> Dict[str, str]:
     return out
 
 
+def _is_sample_order(row: Any) -> bool:
+    """A sample order: scripted by a sample artisan (SIMULATED), or made while a person played a fictional sample artisan."""
+    seller = _seller_from_json(row["seller"] if "seller" in row.keys() else "")
+    return str(row["engine_used"] or "").upper().startswith("SIMULATED") or bool(seller and seller["kind"] == "sample")
+
+
 def _price_text(value: Any, currency: str) -> str:
     sym = {"USD": "$", "EUR": "€", "GBP": "£"}.get(str(currency or "INR").upper(), "₹")
     if value is None:
@@ -1709,7 +1718,7 @@ def artisan_overview(
     device_id = _clean_device_id(x_device_id)
     out: Dict[str, Any] = {
         "profile": None,
-        "summary": {"buyers": 0, "needs_reply": 0, "open_deals": 0, "orders": 0, "orders_total_inr": 0.0, "simulated_orders": 0},
+        "summary": {"buyers": 0, "sample_buyers": 0, "needs_reply": 0, "open_deals": 0, "orders": 0, "orders_total_inr": 0.0, "simulated_orders": 0},
         "buyers": [], "orders": [], "sample_data_note": "Orders marked SIMULATED come from the sample demo, not from a real trade.",
     }
     if not device_id:
@@ -1745,31 +1754,67 @@ def artisan_overview(
             """,
             (device_id,),
         ).fetchall()
-        # the headline numbers are real orders only: a SIMULATED order (the sample demo) is listed, tagged, and counted apart
+        # The headline numbers are REAL orders only. A sample order is listed and tagged but counted apart: one scripted by a
+        # sample artisan (engine SIMULATED) and one a person typed while playing a fictional sample artisan (seller kind "sample").
+        not_sample = "UPPER(engine_used) NOT LIKE 'SIMULATED%' AND seller NOT LIKE '%\"kind\": \"sample\"%'"
         totals = conn.execute(
             "SELECT COUNT(*), COALESCE(SUM(CASE WHEN UPPER(currency) = 'INR' THEN total_amount ELSE 0 END), 0) "
-            "FROM orders WHERE device_id = ? AND UPPER(engine_used) NOT LIKE 'SIMULATED%'",
+            f"FROM orders WHERE device_id = ? AND {not_sample}",
             (device_id,),
         ).fetchone()
         simulated_count = conn.execute(
-            "SELECT COUNT(*) FROM orders WHERE device_id = ? AND UPPER(engine_used) LIKE 'SIMULATED%'", (device_id,)
+            f"SELECT COUNT(*) FROM orders WHERE device_id = ? AND NOT ({not_sample})", (device_id,)
         ).fetchone()[0]
         thread_rows = conn.execute(
             """
-            SELECT t.quote_json, b.text FROM threads t JOIN briefs b ON b.id = t.brief_id
-            WHERE b.device_id = ? AND t.quote_json IS NOT NULL ORDER BY t.id DESC LIMIT 300
+            SELECT t.quote_json, t.messages_json, b.text, b.entities_json FROM threads t JOIN briefs b ON b.id = t.brief_id
+            WHERE b.device_id = ? ORDER BY t.id DESC LIMIT 300
             """,
             (device_id,),
         ).fetchall()
 
     request_of_order: Dict[str, str] = {}      # an order made from a sourcing request is labelled with that request
+    sample_request_texts: set = set()           # what a sourcing request told the artisan (on this device that is the sample demo)
     for tr in thread_rows:
         try:
-            oid = ((json.loads(tr["quote_json"]) or {}).get("order") or {}).get("order_id")
-        except (TypeError, ValueError):
+            oid = ((json.loads(tr["quote_json"]) if tr["quote_json"] else None) or {}).get("order", {}).get("order_id")
+        except (TypeError, ValueError, AttributeError):
             oid = None
         if oid:
             request_of_order[str(oid)] = " ".join(str(tr["text"] or "").split())[:80]
+        try:                                    # the request itself, as the artisan is shown it (the inbox and the desk read this text)
+            stored = json.loads(tr["entities_json"] or "{}")
+            shown = stored.get("buyer_message_en") or (buyer_message_en(stored["brief"]) if stored.get("brief") else "")
+            if str(shown).strip():
+                sample_request_texts.add(" ".join(str(shown).split()))
+        except (TypeError, ValueError, KeyError, AttributeError):
+            pass
+        try:                                    # and the buyer's follow-ups on that request
+            for msg in json.loads(tr["messages_json"] or "[]"):
+                if isinstance(msg, dict) and msg.get("role") == "buyer" and str(msg.get("text") or "").strip():
+                    sample_request_texts.add(" ".join(str(msg["text"]).split()))
+        except (TypeError, ValueError):
+            pass
+
+    def _first_buyer_text(deal_id: int) -> str:
+        for t in turns_by_deal.get(deal_id, []):
+            if t["role"] == "buyer" and str(t["primary_text"] or "").strip():
+                return " ".join(str(t["primary_text"]).split())
+        return ""
+
+    # A negotiation whose first message is a sourcing request's own message is the SAMPLE demo's request, read again by the
+    # desk each time it loads (a reload, Back): not a buyer waiting for a reply. Keep the one that got furthest, drop the copies.
+    sample_deal_of: Dict[int, str] = {}
+    best_sample: Dict[str, tuple] = {}
+    for d in deals:
+        text = _first_buyer_text(int(d["id"]))
+        if text and text in sample_request_texts:
+            sample_deal_of[int(d["id"])] = text
+            turns = turns_by_deal.get(int(d["id"]), [])
+            score = (1 if (d["status"] == "confirmed" or any(t["role"] != "buyer" for t in turns)) else 0, str(d["updated_at"] or ""), int(d["id"]))
+            if text not in best_sample or score > best_sample[text][0]:
+                best_sample[text] = (score, int(d["id"]))
+    dropped_copies = {did for did, text in sample_deal_of.items() if best_sample[text][1] != did}
 
     def _first_buyer_words(deal_id: int) -> str:
         for t in turns_by_deal.get(deal_id, []):
@@ -1796,16 +1841,20 @@ def artisan_overview(
 
     buyers = []
     for d in deals:
+        if int(d["id"]) in dropped_copies:
+            continue
         turns = turns_by_deal.get(int(d["id"]), [])
         last = turns[-1] if turns else None
         mine = orders_by_deal.get(int(d["id"]), [])
+        is_sample = int(d["id"]) in sample_deal_of
         buyers.append({
             "deal_id": int(d["id"]),
             "label": label_of_deal[int(d["id"])] or "Buyer",
             "title": str(d["title"] or ""),
             "buyer_name": str(d["buyer_name"] or ""), "buyer_place": str(d["buyer_place"] or ""), "buyer_note": str(d["buyer_note"] or ""),
             "status": str(d["status"] or "negotiating"),
-            "needs_reply": bool(last and last["role"] == "buyer" and d["status"] != "confirmed"),
+            "sample": is_sample,
+            "needs_reply": bool(not is_sample and last and last["role"] == "buyer" and d["status"] != "confirmed"),
             "updated_at": str(d["updated_at"] or ""),
             "message_count": len(turns),
             "last_text": " ".join(str(last["primary_text"] or "").split())[:160] if last else "",
@@ -1816,7 +1865,7 @@ def artisan_overview(
             "orders": len(mine),
             "orders_total_inr": float(sum(
                 float(o["total_amount"] or 0) for o in mine
-                if str(o["currency"] or "INR").upper() == "INR" and not str(o["engine_used"] or "").upper().startswith("SIMULATED")
+                if str(o["currency"] or "INR").upper() == "INR" and not _is_sample_order(o)
             )),
         })
     buyers.sort(key=lambda b: (not b["needs_reply"], ""))      # stable: those waiting for a reply first, the rest stay newest first
@@ -1825,6 +1874,7 @@ def artisan_overview(
     for o in order_rows:
         row = dict(o)
         engine = str(row.get("engine_used") or "")
+        seller_obj = _seller_from_json(row.get("seller"))
         label = label_of_deal.get(int(row["deal_id"])) if row.get("deal_id") else ""
         orders.append({
             "order_id": row["order_id"], "order_url": f"/order/{row['order_id']}",
@@ -1835,16 +1885,18 @@ def artisan_overview(
             "formatted_total": row["formatted_total"], "lead_time": row["lead_time"], "delivery_by": row["delivery_by"],
             "created_at": row["created_at"], "confirmed_at_ist": row["confirmed_at_ist"], "receipt_ref": row["receipt_ref"],
             "simulated": engine.upper().startswith("SIMULATED"),
+            "sample": _is_sample_order(row),                    # simulated, or sold by a fictional sample artisan: never in the real numbers
             "verified": bool(verify_order_fingerprint(row)["verified"]),
-            "seller": _seller_from_json(row.get("seller")),
+            "seller": seller_obj,
         })
 
     out["buyers"] = buyers
     out["orders"] = orders
     out["summary"] = {
-        "buyers": len(buyers),
+        "buyers": sum(1 for b in buyers if not b["sample"]),
+        "sample_buyers": sum(1 for b in buyers if b["sample"]),
         "needs_reply": sum(1 for b in buyers if b["needs_reply"]),
-        "open_deals": sum(1 for b in buyers if b["status"] != "confirmed"),
+        "open_deals": sum(1 for b in buyers if b["status"] != "confirmed" and not b["sample"]),
         "orders": int(totals[0]) if totals else 0,
         "orders_total_inr": float(totals[1]) if totals else 0.0,
         "simulated_orders": int(simulated_count or 0),
@@ -2435,6 +2487,7 @@ def get_order_confirmation_page(order_id: str, request: Request, back: Optional[
     <div class="actions no-print">
       <a class="btn btn-wa" href="{esc(wa_href)}" target="_blank" rel="noopener">💬 Share order on WhatsApp</a>
       <a class="btn btn-home" href="{esc(back_href)}">{esc(back_label)}</a>
+      {'' if back_href == "/artisan" else '<a class="btn btn-home" href="/artisan">📋 My Work</a>'}
     </div>
   </main>
 </body>

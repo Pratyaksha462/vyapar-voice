@@ -144,7 +144,7 @@ flowchart LR
     UI -->|"/api/confirm /orders"| REC
 ```
 
-The back end is **one FastAPI module** (`app/main.py`, routes, SQLite access, rate limits) over small, pure-function modules (engine, verify, floor, deadlines, brief, …). The front end is **static files** served from `/static` (service worker `static/sw.js`, network-first, cache name `vyapar-voice-shell-v46`). All state is in one SQLite file, scoped by the `X-Device-Id` header (a random id the browser generates and keeps in `localStorage`).
+The back end is **one FastAPI module** (`app/main.py`, routes, SQLite access, rate limits) over small, pure-function modules (engine, verify, floor, deadlines, brief, …). The front end is **static files** served from `/static` (service worker `static/sw.js`, network-first, cache name `vyapar-voice-shell-v47`). All state is in one SQLite file, scoped by the `X-Device-Id` header (a random id the browser generates and keeps in `localStorage`).
 
 ### 2.2 Journey A: the artisan quotes a buyer
 
@@ -341,7 +341,7 @@ See [section 2.6](#26-journey-e-schemes-and-my-ids). The page builds from `GET /
 ### F18. Offline-tolerant PWA
 
 - **What:** installable (manifest + `beforeinstallprompt`), mobile-first (`390×844` keyboard UX), three tabs, primary reviewed languages (hi, mr, hr, gu) plus a collapsible *More languages (beta)*, an online/offline badge fed by `/api/health`.
-- **How:** `static/sw.js` is network-first for pages and caches the shell only; **its cache name must be bumped whenever any static file changes** (currently `vyapar-voice-shell-v46`; asset URLs carry `?v=46`). Everything that reads or writes data needs the server.
+- **How:** `static/sw.js` is network-first for pages and caches the shell only; **its cache name must be bumped whenever any static file changes** (currently `vyapar-voice-shell-v47`; asset URLs carry `?v=47`). Everything that reads or writes data needs the server.
 - **Tests:** `tests/test_pages.py`, `tests/test_release_docs.py` (no stale version quoted).
 
 ### F21. Buyer → artisan story (tasks M7 and M8): the **Use the product** experience
@@ -356,8 +356,8 @@ See [section 2.6](#26-journey-e-schemes-and-my-ids). The page builds from `GET /
 
 ### F22. The artisan's own end (task M14): `/artisan`, **My Work**
 
-- **What:** the artisan's end of the product, separate from the sample demo (which stays as it was). It answers what an artisan opens the app for: *who is waiting for my reply, who are my buyers, what did I confirm?* Three views under four numbers: **Today** (needs your reply, latest orders), **Buyers** (a card per saved negotiation: name, place, what they asked for in their own words, last message, orders and value; open one for the conversation, the orders with them and a small form for what you know about them: name or company, city or country, a private note) and **Orders** (every confirmed order: product, quantity, price, total, lead time, delivery date, receipt reference with a **Receipt checked** badge, the proforma link). The big green **Reply to a buyer by voice** button is always on screen and goes to the desk; **Reply** on a buyer opens that buyer's saved negotiation in the desk (`/app?deal=ID`), and the desk has a **My Work** link back.
-- **The four numbers:** *waiting for your reply*, *orders confirmed*, *confirmed value*, *buyers*. They count **real orders only**: a SIMULATED order (the sample demo) is listed and tagged and shown as "+N sample", never added to the value. Waiting = the last message in a saved negotiation is the buyer's and it is not confirmed yet.
+- **What:** the artisan's end of the product, separate from the sample demo (which stays as it was). It answers what an artisan opens the app for: *who is waiting for my reply, who are my buyers, what did I confirm?* Three views under four numbers: **Today** (needs your reply, latest orders), **Buyers** (a card per saved negotiation: name, place, what they asked for in their own words, last message, orders and value; open one for the conversation, the orders with them and a small form for what you know about them: name or company, city or country, a private note) and **Orders** (every confirmed order: product, quantity, price, total, lead time, delivery date, receipt reference with a **Receipt checked** badge, the proforma link). The big green **Reply to a buyer by voice** button is always on screen and goes to the desk. **Ways in:** the **📋 My Work** badge in the desk's header, an amber link in the one-screen demo's header (and its footer), **Open My Work** in the artisan inbox once a reply is sent (`target="_top"`, so it leaves the demo's frame), a **My Work** button on every proforma (it says *Back to My Work* when you came from there), and the story page's footer and artisan call to action; **Reply** on a buyer opens that buyer's saved negotiation in the desk (`/app?deal=ID`), and the desk has a **My Work** link back.
+- **The four numbers:** *waiting for your reply*, *orders confirmed*, *confirmed value*, *buyers*. They count **real orders only**: a **sample** order is listed and tagged (**SIMULATED**, scripted by a sample artisan, or **SAMPLE**, typed by a person playing a fictional sample artisan: its seller is the sample artisan) and shown as "+N sample", never added to the value or the count. The same holds for buyers: on the one device that is both buyer and artisan (the demo), the desk reads the sourcing request again on every load and saves each read; `GET /api/artisan/overview` recognises those copies by their text, keeps the one that got furthest, marks it **SAMPLE**, and never counts it as someone waiting ("Buyers 0, +1 sample"). The inbox's own summary call sends `record: false` so it saves nothing at all. Waiting = the last message in a saved negotiation is the buyer's and it is not confirmed yet.
 - **How:** one read, `GET /api/artisan/overview` (device-scoped like every list; nothing invented: what a buyer asked is read from their own saved message). The only write is `PUT /api/deals/{deal_id}/buyer`, three additive columns on `deals` (`buyer_name`, `buyer_place`, `buyer_note`). A buyer with no name is shown by the deal's title; a title that is only a price (`$2`) is replaced by the buyer's first words. Every receipt is re-checked when the list is read (a changed order shows *Receipt does not match*). An order made from a sourcing request is labelled with that request. The page is built without markup written from data, in hi / mr / hr / gu / en (the desk's own language setting), and is part of the offline shell.
 - **What it does not have, on purpose:** no buyer accounts, contact numbers or identity checks (a buyer here is a saved negotiation plus what the artisan typed), no payments, nothing shared between devices.
 - **Tests:** `tests/test_artisan.py`. **Limits:** see `docs/KNOWN_LIMITATIONS.md`.
@@ -411,7 +411,7 @@ Conventions: all data routes are scoped by the `X-Device-Id` header (≤ 64 char
 | `POST /api/resolve-choice` | answer a forced-choice card | `{entities, chosen_term, chosen_value, chosen_option, …}` |
 | `POST /api/reply` | re-render the buyer-language reply for existing entities | |
 | `POST /api/readback` | re-render the native read-back | |
-| `POST /api/translate-buyer` | summarise the buyer's message for the artisan | `{message, lang, deal_id, thread_id}`; uses the deal's or thread's last confirmed quote for a bare "yes"; unclear numbers add `buyer_numbers`, `clarify_question_en`, `number_note`; empty → 400 |
+| `POST /api/translate-buyer` | summarise the buyer's message for the artisan | `{message, lang, deal_id, thread_id, record}` (`record: false` = only translate, save no negotiation; the demo's inbox uses it); uses the deal's or thread's last confirmed quote for a bare "yes"; unclear numbers add `buyer_numbers`, `clarify_question_en`, `number_note`; empty → 400 |
 | `POST /api/confirm` | mark a draft confirmed (with transcript, engine) | **409** if below the floor and not overridden |
 | `GET /api/deals` | list this device's deals | |
 | `POST /api/deals` | create a deal `{title}` | |
@@ -586,7 +586,7 @@ Buyer-side understanding: English, Hinglish (Roman Hindi), Hindi, Marathi, Gujar
 | `static/inbox.html` + `inbox.js` | the artisan inbox (F21): New request, summary and Listen in hi / mr / hr / gu with English captions, the existing desk embedded for the reply |
 | `static/story_common.js` | shared by both: profile and request content, inbox strings, pure helpers (Node-tested), demo state, API helper |
 | `static/story.css` | layout for both story pages; reuses the product's theme, buttons and language pills |
-| `static/manifest.json`, `static/sw.js` | PWA install (`start_url` is `/app`) and offline shell (cache `vyapar-voice-shell-v46`) |
+| `static/manifest.json`, `static/sw.js` | PWA install (`start_url` is `/app`) and offline shell (cache `vyapar-voice-shell-v47`) |
 
 No framework, no bundler, no build step. Pure logic is kept in small files that run in both the browser and Node so it can be unit-tested.
 
@@ -639,7 +639,7 @@ make import-chat FILE=chat.txt # review every Buyer line of a pasted conversatio
 
 ### 11.2 What is automated
 
-**605 automated tests** across 27 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
+**615 automated tests** across 27 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
 
 | Area | Test files |
 |---|---|

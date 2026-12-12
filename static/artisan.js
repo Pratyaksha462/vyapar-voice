@@ -20,13 +20,13 @@
       reply: "Reply", open: "Open", replyByVoice: "🎙 Reply to a buyer by voice", openProforma: "Open proforma", back: "← Back",
       save: "Save", saved: "Saved", retry: "Try again", loadError: "Could not load your work. Check the connection.",
       chipWaiting: "Reply needed", chipNegotiating: "Negotiating", chipConfirmed: "Confirmed",
-      asked: "Asked for", perPiece: "per piece", inTotal: "in total", by: "by", messages: "Messages: {n}", ordersLine: "Orders: {n} · {total}",
+      asked: "Asked for", perPiece: "per piece", inTotal: "in total", by: "by", messages: "Messages: {n}", ordersLine: "Orders: {n} · {total}", ordersCount: "Orders: {n}",
       buyerDetails: "Buyer details", fName: "Name or company", fPlace: "City or country", fNote: "Your note",
       keptHere: "Typed by you and kept only on this phone. Nobody checks it.",
       conversation: "Conversation", youWord: "You", buyerWord: "Buyer", ordersWith: "Orders with this buyer", noOrdersWith: "No orders with this buyer yet.",
       deliveryBy: "Delivery by", leadTime: "Lead time", receipt: "Receipt", receiptOk: "Receipt checked ✓", receiptBad: "Receipt does not match",
       each: "each", total: "total",
-      sampleNote: "Orders marked SIMULATED come from the sample demo, not from a real trade.",
+      sampleNote: "Orders marked SIMULATED or SAMPLE come from the sample demo, not from a real trade.",
     },
     hi: {
       title: "मेरा काम", idMissing: "अपना नाम और जगह जोड़ें", deskLink: "🎙 डेस्क", shopLink: "🏪 मेरी दुकान",
@@ -38,13 +38,13 @@
       reply: "जवाब दें", open: "खोलें", replyByVoice: "🎙 बोलकर खरीदार को जवाब दें", openProforma: "प्रोफॉर्मा खोलें", back: "← वापस",
       save: "सेव करें", saved: "सेव हो गया", retry: "फिर कोशिश करें", loadError: "आपका काम लोड नहीं हो सका। कनेक्शन जाँचें।",
       chipWaiting: "जवाब बाकी", chipNegotiating: "बातचीत जारी", chipConfirmed: "पक्का",
-      asked: "माँगा है", perPiece: "प्रति पीस", inTotal: "कुल", by: "तक", messages: "संदेश: {n}", ordersLine: "ऑर्डर: {n} · {total}",
+      asked: "माँगा है", perPiece: "प्रति पीस", inTotal: "कुल", by: "तक", messages: "संदेश: {n}", ordersLine: "ऑर्डर: {n} · {total}", ordersCount: "ऑर्डर: {n}",
       buyerDetails: "खरीदार की जानकारी", fName: "नाम या कंपनी", fPlace: "शहर या देश", fNote: "आपका नोट",
       keptHere: "आपने लिखा है और सिर्फ़ इसी फ़ोन में रहता है। इसे कोई जाँचता नहीं।",
       conversation: "बातचीत", youWord: "आप", buyerWord: "खरीदार", ordersWith: "इस खरीदार के ऑर्डर", noOrdersWith: "इस खरीदार से अभी कोई ऑर्डर नहीं।",
       deliveryBy: "डिलीवरी की तारीख", leadTime: "समय", receipt: "रसीद", receiptOk: "रसीद ठीक है ✓", receiptBad: "रसीद मेल नहीं खाती",
       each: "प्रति पीस", total: "कुल",
-      sampleNote: "SIMULATED वाले ऑर्डर सैंपल डेमो के हैं, असली सौदे के नहीं।",
+      sampleNote: "SIMULATED या SAMPLE वाले ऑर्डर सैंपल डेमो के हैं, असली सौदे के नहीं।",
     },
     mr: {
       title: "माझे काम", idMissing: "तुमचे नाव आणि ठिकाण जोडा", deskLink: "🎙 डेस्क", shopLink: "🏪 माझी दुकान",
@@ -56,13 +56,13 @@
       reply: "उत्तर द्या", open: "उघडा", replyByVoice: "🎙 बोलून खरेदीदाराला उत्तर द्या", openProforma: "प्रोफॉर्मा उघडा", back: "← मागे",
       save: "सेव्ह करा", saved: "सेव्ह झाले", retry: "पुन्हा प्रयत्न करा", loadError: "तुमचे काम लोड होऊ शकले नाही. कनेक्शन तपासा.",
       chipWaiting: "उत्तर बाकी", chipNegotiating: "बोलणी सुरू", chipConfirmed: "पक्के",
-      asked: "मागितले आहे", perPiece: "प्रति नग", inTotal: "एकूण", by: "पर्यंत", messages: "संदेश: {n}", ordersLine: "ऑर्डर: {n} · {total}",
+      asked: "मागितले आहे", perPiece: "प्रति नग", inTotal: "एकूण", by: "पर्यंत", messages: "संदेश: {n}", ordersLine: "ऑर्डर: {n} · {total}", ordersCount: "ऑर्डर: {n}",
       buyerDetails: "खरेदीदाराची माहिती", fName: "नाव किंवा कंपनी", fPlace: "शहर किंवा देश", fNote: "तुमची नोंद",
       keptHere: "तुम्ही लिहिले आहे आणि फक्त याच फोनमध्ये राहते. ते कोणी तपासत नाही.",
       conversation: "संभाषण", youWord: "तुम्ही", buyerWord: "खरेदीदार", ordersWith: "या खरेदीदाराच्या ऑर्डर", noOrdersWith: "या खरेदीदाराकडून अजून ऑर्डर नाही.",
       deliveryBy: "डिलिव्हरी तारीख", leadTime: "वेळ", receipt: "पावती", receiptOk: "पावती बरोबर ✓", receiptBad: "पावती जुळत नाही",
       each: "प्रति नग", total: "एकूण",
-      sampleNote: "SIMULATED असलेल्या ऑर्डर नमुना डेमोच्या आहेत, खऱ्या व्यवहाराच्या नाहीत.",
+      sampleNote: "SIMULATED किंवा SAMPLE असलेल्या ऑर्डर नमुना डेमोच्या आहेत, खऱ्या व्यवहाराच्या नाहीत.",
     },
     hr: {
       title: "मेरा काम", idMissing: "अपणा नाम अर जगह जोड़ ले", deskLink: "🎙 डेस्क", shopLink: "🏪 म्हारी दुकान",
@@ -74,13 +74,13 @@
       reply: "जवाब दे", open: "खोल", replyByVoice: "🎙 बोलकै खरीदार नै जवाब दे", openProforma: "प्रोफॉर्मा खोल", back: "← पाछै",
       save: "सेव करो", saved: "सेव हो गया", retry: "फेर कोशिश करो", loadError: "थारा काम लोड कोनी हो सक्या। कनेक्शन देख ले।",
       chipWaiting: "जवाब बाकी", chipNegotiating: "बातचीत चाल रही", chipConfirmed: "पक्का",
-      asked: "माँग्या सै", perPiece: "प्रति पीस", inTotal: "कुल", by: "तक", messages: "संदेश: {n}", ordersLine: "ऑर्डर: {n} · {total}",
+      asked: "माँग्या सै", perPiece: "प्रति पीस", inTotal: "कुल", by: "तक", messages: "संदेश: {n}", ordersLine: "ऑर्डर: {n} · {total}", ordersCount: "ऑर्डर: {n}",
       buyerDetails: "खरीदार की जाणकारी", fName: "नाम या कंपनी", fPlace: "शहर या देस", fNote: "थारा नोट",
       keptHere: "थमनै लिख्या सै अर सिर्फ इसे फोन में रहवै सै। इसनै कोई जाँचै कोनी।",
       conversation: "बातचीत", youWord: "थम", buyerWord: "खरीदार", ordersWith: "इस खरीदार के ऑर्डर", noOrdersWith: "इस खरीदार तै अभी कोई ऑर्डर कोनी।",
       deliveryBy: "डिलीवरी की तारीख", leadTime: "टेम", receipt: "रसीद", receiptOk: "रसीद ठीक सै ✓", receiptBad: "रसीद मेल कोनी खांदी",
       each: "प्रति पीस", total: "कुल",
-      sampleNote: "SIMULATED आळे ऑर्डर सैंपल डेमो के सै, असली सौदे के कोनी।",
+      sampleNote: "SIMULATED या SAMPLE आळे ऑर्डर सैंपल डेमो के सै, असली सौदे के कोनी।",
     },
     gu: {
       title: "મારું કામ", idMissing: "તમારું નામ અને જગ્યા ઉમેરો", deskLink: "🎙 ડેસ્ક", shopLink: "🏪 મારી દુકાન",
@@ -92,13 +92,13 @@
       reply: "જવાબ આપો", open: "ખોલો", replyByVoice: "🎙 બોલીને ખરીદદારને જવાબ આપો", openProforma: "પ્રોફોર્મા ખોલો", back: "← પાછા",
       save: "સેવ કરો", saved: "સેવ થયું", retry: "ફરી પ્રયત્ન કરો", loadError: "તમારું કામ લોડ થઈ શક્યું નથી. કનેક્શન તપાસો.",
       chipWaiting: "જવાબ બાકી", chipNegotiating: "વાતચીત ચાલુ", chipConfirmed: "પાક્કું",
-      asked: "માંગ્યું છે", perPiece: "પ્રતિ પીસ", inTotal: "કુલ", by: "સુધી", messages: "સંદેશ: {n}", ordersLine: "ઓર્ડર: {n} · {total}",
+      asked: "માંગ્યું છે", perPiece: "પ્રતિ પીસ", inTotal: "કુલ", by: "સુધી", messages: "સંદેશ: {n}", ordersLine: "ઓર્ડર: {n} · {total}", ordersCount: "ઓર્ડર: {n}",
       buyerDetails: "ખરીદદારની માહિતી", fName: "નામ અથવા કંપની", fPlace: "શહેર અથવા દેશ", fNote: "તમારી નોંધ",
       keptHere: "તમે લખેલું છે અને ફક્ત આ ફોનમાં જ રહે છે. તેને કોઈ તપાસતું નથી.",
       conversation: "વાતચીત", youWord: "તમે", buyerWord: "ખરીદદાર", ordersWith: "આ ખરીદદારના ઓર્ડર", noOrdersWith: "આ ખરીદદાર સાથે હજી કોઈ ઓર્ડર નથી.",
       deliveryBy: "ડિલિવરીની તારીખ", leadTime: "સમય", receipt: "રસીદ", receiptOk: "રસીદ બરાબર ✓", receiptBad: "રસીદ મળતી નથી",
       each: "પ્રતિ પીસ", total: "કુલ",
-      sampleNote: "SIMULATED વાળા ઓર્ડર નમૂનાના ડેમોના છે, સાચા વેપારના નથી.",
+      sampleNote: "SIMULATED અથવા SAMPLE વાળા ઓર્ડર નમૂનાના ડેમોના છે, સાચા વેપારના નથી.",
     },
   };
   const LOCALE = { hi: "hi-IN", mr: "mr-IN", hr: "hi-IN", gu: "gu-IN", en: "en-IN" };
@@ -174,6 +174,7 @@
     return parts.length ? `${tr("asked")}: ${parts.join(" · ")}` : "";
   }
   function statusChip(b) {
+    if (b.sample) return el("span", { class: "ar-chip sim", text: "SAMPLE" });
     if (b.needs_reply) return el("span", { class: "ar-chip waiting", text: tr("chipWaiting") });
     if (b.status === "confirmed") return el("span", { class: "ar-chip confirmed", text: tr("chipConfirmed") });
     return el("span", { class: "ar-chip negotiating", text: tr("chipNegotiating") });
@@ -185,7 +186,7 @@
     const open = el("button", { type: "button", class: "btn btn-small btn-secondary", text: tr("open") });
     open.addEventListener("click", () => openBuyer(b.deal_id));
     const meta = [tr("messages", { n: b.message_count })];
-    if (b.orders) meta.push(tr("ordersLine", { n: b.orders, total: inr(b.orders_total_inr) }));
+    if (b.orders) meta.push(b.orders_total_inr > 0 ? tr("ordersLine", { n: b.orders, total: inr(b.orders_total_inr) }) : tr("ordersCount", { n: b.orders }));
     return el("article", { class: `ar-card ar-buyer${b.needs_reply ? " is-waiting" : ""}`, "data-deal": String(b.deal_id) },
       el("div", { class: "ar-card-head" }, el("strong", { text: b.label }), statusChip(b)),
       where ? el("p", { class: "ar-sub", text: where }) : null,
@@ -204,7 +205,9 @@
     const when = [o.lead_time ? `${tr("leadTime")}: ${o.lead_time}` : "", o.delivery_by ? `${tr("deliveryBy")}: ${o.delivery_by}` : ""].filter(Boolean).join(" · ");
     return el("article", { class: "ar-card ar-order", "data-order": String(o.order_id).slice(0, 8) },
       el("div", { class: "ar-card-head" }, el("strong", { text: o.product }),
-        o.simulated ? el("span", { class: "ar-chip sim", text: "SIMULATED" }) : el("span", { class: "ar-chip confirmed", text: tr("chipConfirmed") })),
+        o.simulated ? el("span", { class: "ar-chip sim", text: "SIMULATED" })
+          : o.sample ? el("span", { class: "ar-chip sim", text: "SAMPLE" })
+          : el("span", { class: "ar-chip confirmed", text: tr("chipConfirmed") })),
       o.buyer_label ? el("p", { class: "ar-sub", text: o.buyer_label }) : null,
       el("p", { class: "ar-asked", text: money.join(" · ") }),
       when ? el("p", { class: "ar-meta", text: when }) : null,
@@ -252,14 +255,14 @@
   function renderStats() {
     const box = $("arStats");
     clear(box);
-    const s = (state.data && state.data.summary) || { buyers: 0, needs_reply: 0, orders: 0, orders_total_inr: 0, simulated_orders: 0 };
+    const s = (state.data && state.data.summary) || { buyers: 0, sample_buyers: 0, needs_reply: 0, orders: 0, orders_total_inr: 0, simulated_orders: 0 };
     const tile = (n, label, extra, alert) => el("div", { class: `ar-stat${alert ? " is-alert" : ""}` },
       el("div", { class: "ar-stat-n", text: String(n) }), el("div", { class: "ar-stat-l", text: label }), extra ? el("div", { class: "ar-stat-x", text: extra }) : null);
     box.append(
       tile(s.needs_reply, tr("statWaiting"), "", s.needs_reply > 0),
       tile(s.orders, tr("statOrders"), s.simulated_orders ? tr("statSample", { n: s.simulated_orders }) : ""),
       tile(inr(s.orders_total_inr), tr("statValue"), ""),
-      tile(s.buyers, tr("statBuyers"), ""));
+      tile(s.buyers, tr("statBuyers"), s.sample_buyers ? tr("statSample", { n: s.sample_buyers }) : ""));
   }
 
   function renderToday(pane) {

@@ -100,7 +100,7 @@ class TestTheOverview(ApiCase):
     def test_a_new_device_gets_an_honest_empty_home(self):
         out = self.overview(self.b)
         self.assertEqual((out["buyers"], out["orders"], out["profile"]), ([], [], None))
-        self.assertEqual(out["summary"], {"buyers": 0, "needs_reply": 0, "open_deals": 0, "orders": 0, "orders_total_inr": 0.0, "simulated_orders": 0})
+        self.assertEqual(out["summary"], {"buyers": 0, "sample_buyers": 0, "needs_reply": 0, "open_deals": 0, "orders": 0, "orders_total_inr": 0.0, "simulated_orders": 0})
 
     def test_who_is_waiting_for_a_reply_comes_first_and_what_they_asked_is_read_from_their_message(self):
         answered = self.buyer_message(MSG_STOLE)
@@ -143,6 +143,27 @@ class TestTheOverview(ApiCase):
         self.assertFalse([o for o in out["orders"] if not o["simulated"]][0]["simulated"])
         self.assertIn("SIMULATED", out["sample_data_note"])
 
+    def test_an_order_a_person_typed_while_playing_a_sample_artisan_is_a_sample_too(self):
+        """The one-screen demo: a person plays the fictional sample artisan and types the reply (no SIMULATED engine). The
+        seller on that order is the sample artisan, so it is never added to the real numbers."""
+        brief_id = self.call("POST", "/api/brief", text=BRIEF)["brief_id"]
+        thread = self.call("POST", f"/api/briefs/{brief_id}/send", artisan_ids=["sample-08"], live_artisan_id="sample-08")["threads"][0]
+        self.assertEqual(thread["mode"], "live")
+        d = self.call("POST", "/api/draft", transcript="banarasi saree 10 pieces 9500 rupees each 20 days", lang="hi")
+        self.call("POST", "/api/confirm", draft_id=d["draft_id"])
+        self.call("POST", f"/api/threads/{thread['id']}/quote", draft_id=d["draft_id"])
+        self.call("POST", f"/api/threads/{thread['id']}/accept")
+        out = self.overview()
+        order = out["orders"][0]
+        self.assertEqual((order["simulated"], order["sample"], order["seller"]["kind"]), (False, True, "sample"))
+        self.assertEqual((out["summary"]["orders"], out["summary"]["orders_total_inr"], out["summary"]["simulated_orders"]), (0, 0.0, 1))
+        self.assertEqual([(b["orders"], b["orders_total_inr"]) for b in out["buyers"]], [(1, 0.0)], "the buyer shows the order but no money")
+
+    def test_a_real_order_is_not_a_sample(self):
+        self.confirmed_order(self.buyer_message(MSG_STOLE))
+        order = self.overview()["orders"][0]
+        self.assertEqual((order["simulated"], order["sample"]), (False, False))
+
     def test_the_profile_is_the_identity_shown_at_the_top(self):
         self.call("PUT", "/api/profile", shop_name="Kashi Handloom Works", city="Varanasi")
         self.assertEqual(self.overview()["profile"], {"name": "Kashi Handloom Works", "place": "Varanasi"})
@@ -170,6 +191,72 @@ class TestTheOverview(ApiCase):
         long_deal = self.buyer_message("Can you do 100 handloom scarves for 2 dollars each? We are a shop in Dubai.")
         long_label = next(b["label"] for b in self.overview()["buyers"] if b["deal_id"] == long_deal)
         self.assertTrue(long_label.endswith("…") and not long_label.endswith(" ea…"), long_label)     # cut between words
+
+
+class TestReadingARequestAgainIsNotAnotherBuyer(ApiCase):
+    """The sample demo's inbox reads the same request on every load and language change. That must not look like new buyers."""
+
+    def test_translate_only_saves_nothing(self):
+        out = self.call("POST", "/api/translate-buyer", message=MSG_SILK, lang="hi", record=False)
+        self.assertNotIn("deal_id", out)
+        self.assertEqual(out["buyer_entities"]["quantity"], "50 sarees")           # it still reads the message
+        self.assertEqual(self.overview()["buyers"], [])
+
+    def test_by_default_a_pasted_buyer_message_is_still_a_buyer(self):
+        for _ in range(3):
+            self.call("POST", "/api/translate-buyer", message=MSG_SILK, lang="hi", record=False)
+        deal = self.buyer_message(MSG_SILK)
+        buyers = self.overview()["buyers"]
+        self.assertEqual([b["deal_id"] for b in buyers], [deal])
+        self.assertTrue(buyers[0]["needs_reply"])
+
+    def test_the_inbox_asks_for_a_translation_only(self):
+        inbox = (ROOT / "static" / "inbox.js").read_text(encoding="utf-8")
+        call = inbox[inbox.index('"/api/translate-buyer"'):][:400]
+        self.assertIn("record: false", call)
+
+
+class TestTheSampleDemosRequestIsNotABuyerWaiting(ApiCase):
+    """On the one device that is both buyer and artisan (the demo), the desk reads the sourcing request again each time it
+    loads (a reload, Back) and saves each read. Those copies are one sample request, not several buyers waiting."""
+
+    def demo_request(self):
+        brief_id = self.call("POST", "/api/brief", text=BRIEF)["brief_id"]
+        thread = self.call("POST", f"/api/briefs/{brief_id}/send", artisan_ids=["sample-08"], live_artisan_id="sample-08")["threads"][0]
+        full = self.call("GET", f"/api/threads/{thread['id']}")
+        return thread["id"], full["brief"]["buyer_message_en"]       # the text the inbox and the desk are shown
+
+    def test_many_reads_of_the_same_request_are_one_sample_buyer_and_nobody_is_waiting(self):
+        _, text = self.demo_request()
+        for _ in range(4):
+            self.call("POST", "/api/translate-buyer", message=text, lang="hi")          # what the desk does on every load
+        out = self.overview()
+        self.assertEqual(len(out["buyers"]), 1, "the copies are collapsed")
+        self.assertTrue(out["buyers"][0]["sample"])
+        self.assertFalse(out["buyers"][0]["needs_reply"])
+        self.assertEqual((out["summary"]["buyers"], out["summary"]["sample_buyers"], out["summary"]["needs_reply"]), (0, 1, 0))
+
+    def test_the_copy_that_got_furthest_is_the_one_kept(self):
+        thread_id, text = self.demo_request()
+        first = self.call("POST", "/api/translate-buyer", message=text, lang="hi")["deal_id"]            # the desk's own deal for this request
+        d = self.call("POST", "/api/draft", transcript="banarasi saree 10 pieces 9500 rupees each 20 days", lang="hi", deal_id=first)
+        self.call("POST", "/api/confirm", draft_id=d["draft_id"], deal_id=first)
+        self.call("POST", f"/api/threads/{thread_id}/quote", draft_id=d["draft_id"])
+        self.call("POST", f"/api/threads/{thread_id}/accept")
+        for _ in range(3):
+            self.call("POST", "/api/translate-buyer", message=text, lang="hi")                         # later reloads
+        out = self.overview()
+        self.assertEqual([b["deal_id"] for b in out["buyers"]], [first])
+        self.assertEqual((out["buyers"][0]["status"], out["buyers"][0]["orders"], out["buyers"][0]["orders_total_inr"]), ("confirmed", 1, 0.0))
+        self.assertEqual((out["summary"]["orders"], out["summary"]["orders_total_inr"], out["summary"]["simulated_orders"], out["summary"]["needs_reply"]), (0, 0.0, 1, 0))
+
+    def test_a_real_buyer_message_that_is_not_a_sourcing_request_still_waits(self):
+        self.demo_request()
+        deal = self.buyer_message(MSG_SILK)
+        out = self.overview()
+        by_id = {b["deal_id"]: b for b in out["buyers"]}
+        self.assertTrue(by_id[deal]["needs_reply"] and not by_id[deal]["sample"])
+        self.assertEqual((out["summary"]["buyers"], out["summary"]["needs_reply"]), (1, 1))
 
 
 class TestWhatTheArtisanKnowsAboutABuyer(ApiCase):
@@ -263,6 +350,39 @@ class TestThePage(unittest.TestCase):
         self.assertIn("/app?deal=", ARTISAN_JS)
         self.assertIn("/app?tab=shop", ARTISAN_HTML)
 
+    def test_the_way_in_from_the_demo_the_landing_and_the_proforma(self):
+        demo = (ROOT / "static" / "two-sided-demo.html").read_text(encoding="utf-8")
+        inbox = (ROOT / "static" / "inbox.html").read_text(encoding="utf-8")
+        landing = (ROOT / "static" / "landing.html").read_text(encoding="utf-8")
+        self.assertIn('href="/artisan" id="demoWorkLink"', demo)                  # the one-screen demo: always visible in its header
+        self.assertIn('<a href="/artisan">My Work</a>', demo)                      # and in its footer
+        self.assertRegex(inbox, r'id="doneWorkLink" href="/artisan" target="_top"')   # after the reply, from inside the demo's frame, to the whole page
+        self.assertGreaterEqual(landing.count('href="/artisan"'), 2)              # the story page: the footer and the artisan call to action
+        if HAS_FASTAPI:
+            self.assertIn('{\'\' if back_href == "/artisan"', (ROOT / "app" / "main.py").read_text(encoding="utf-8"))
+
+    @unittest.skipUnless(HAS_FASTAPI, "fastapi/testclient not installed")
+    def test_the_proforma_links_to_my_work_without_doubling_it(self):
+        tmp = tempfile.TemporaryDirectory()
+        old_path = main_mod.DB_PATH
+        main_mod.DB_PATH = Path(tmp.name) / "t.db"
+        try:
+            main_mod.init_db()
+            with TestClient(main_mod.app) as client:
+                h = {"X-Device-Id": "proforma-device"}
+                d = client.post("/api/draft", headers=h, json={"transcript": "cotton stole 20 pieces 700 rupees each 12 days", "lang": "hi"}).json()
+                client.post("/api/confirm", headers=h, json={"draft_id": d["draft_id"]})
+                order = client.post("/api/orders", headers=h, json={"draft_id": d["draft_id"]}).json()
+                plain = client.get(order["order_url"]).text
+                from_work = client.get(order["order_url"] + "?back=/artisan").text
+        finally:
+            main_mod.DB_PATH = old_path
+            tmp.cleanup()
+        self.assertEqual(plain.count('href="/artisan">📋 My Work'), 1)
+        self.assertIn("← Back to Live Demo", plain)
+        self.assertIn("← Back to My Work", from_work)
+        self.assertEqual(from_work.count("📋 My Work"), 0, "when it already goes back to My Work there is no second link")
+
     def test_it_works_offline_like_the_rest_of_the_shell(self):
         sw = (ROOT / "static" / "sw.js").read_text(encoding="utf-8")
         for item in ('"/artisan"', "/static/artisan.js?v=", "/static/artisan.css?v="):
@@ -289,8 +409,8 @@ class TestThePage(unittest.TestCase):
         for lang, script in (("hi", r"[\u0900-\u097F]"), ("mr", r"[\u0900-\u097F]"), ("hr", r"[\u0900-\u097F]"), ("gu", r"[\u0A80-\u0AFF]")):
             for key, text in packs[lang].items():
                 self.assertRegex(text, script, (lang, key))
-                stripped = re.sub(r"SIMULATED|\{n\}|\{total\}", "", text)
-                self.assertNotRegex(stripped, r"[A-Za-z]", (lang, key))        # only the fixed word SIMULATED is Latin
+                stripped = re.sub(r"SIMULATED|SAMPLE|\{n\}|\{total\}", "", text)
+                self.assertNotRegex(stripped, r"[A-Za-z]", (lang, key))        # only the fixed words SIMULATED and SAMPLE are Latin
 
     def test_the_credit_and_the_honest_labels_are_there(self):
         self.assertIn("SIMULATED", ARTISAN_JS)

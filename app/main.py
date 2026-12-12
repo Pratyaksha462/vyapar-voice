@@ -252,6 +252,10 @@ def init_db() -> None:
             """
         )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_deals_device ON deals(device_id, updated_at DESC)")
+        deal_cols = {row[1] for row in conn.execute("PRAGMA table_info(deals)")}
+        for col_name in ("buyer_name", "buyer_place", "buyer_note"):          # typed by the artisan, kept on this device only
+            if col_name not in deal_cols:
+                conn.execute(f"ALTER TABLE deals ADD COLUMN {col_name} TEXT NOT NULL DEFAULT ''")
 
         conn.execute(
             """
@@ -388,6 +392,13 @@ class ShopProfileRequest(BaseModel):
     price_floor: Optional[float] = Field(default=None, ge=0.0, le=10_000_000.0)
     # "My IDs": SELF-DECLARED tick boxes (artisan_card, pm_vishwakarma, gi_craft, udyam). Never checked, never "verified".
     declared_ids: Optional[Dict[str, bool]] = None
+
+
+class BuyerDetailsRequest(BaseModel):
+    """What the artisan knows about a buyer. Typed by the artisan, kept on this device, never checked by anyone."""
+    buyer_name: str = Field(default="", max_length=80)
+    buyer_place: str = Field(default="", max_length=80)
+    buyer_note: str = Field(default="", max_length=300)
 
 
 class FloorRequest(BaseModel):
@@ -1647,6 +1658,226 @@ def get_deal(
 HISTORY_LIMIT = 8
 
 
+# ---------------------------------------------------------------------------
+# The artisan's own end (M14): who is waiting, which buyers, which orders
+# ---------------------------------------------------------------------------
+def _asked_from_entities(raw: Any) -> Dict[str, str]:
+    """What a buyer asked for, in the buyer's own words (read from the saved entities, nothing invented)."""
+    try:
+        ent = json.loads(raw) if isinstance(raw, str) and raw else (raw if isinstance(raw, dict) else {})
+    except (TypeError, ValueError):
+        ent = {}
+    if not isinstance(ent, dict):
+        return {}
+    out: Dict[str, str] = {}
+    product = str(ent.get("product") or "").strip()
+    if product and product != "handcrafted order":
+        out["product"] = product
+    if ent.get("quantity"):
+        out["quantity"] = str(ent["quantity"])
+    price = ent.get("formatted_total") or ent.get("price")
+    if price:
+        out["price"] = str(price)
+        out["price_scope"] = "total" if ent.get("price_scope") == "total" else "unit"
+    deadline = ent.get("deadline_label") or ent.get("timeline")
+    if deadline:
+        out["deadline"] = str(deadline)
+    return out
+
+
+def _price_text(value: Any, currency: str) -> str:
+    sym = {"USD": "$", "EUR": "€", "GBP": "£"}.get(str(currency or "INR").upper(), "₹")
+    if value is None:
+        return "As agreed"
+    num = float(value)
+    return f"{sym}{int(num) if num.is_integer() else f'{num:g}'}"
+
+
+@app.get("/artisan", include_in_schema=False)
+def serve_artisan() -> FileResponse:
+    return FileResponse(STATIC_DIR / "artisan.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/artisan/overview")
+def artisan_overview(
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
+    """Everything the artisan's home page shows, in one read: the buyers (one per saved negotiation), who is waiting for a
+    reply, and the confirmed orders. Device-scoped like every other list; nothing here is invented."""
+    _enforce_rate_limit(request, "general")
+    device_id = _clean_device_id(x_device_id)
+    out: Dict[str, Any] = {
+        "profile": None,
+        "summary": {"buyers": 0, "needs_reply": 0, "open_deals": 0, "orders": 0, "orders_total_inr": 0.0, "simulated_orders": 0},
+        "buyers": [], "orders": [], "sample_data_note": "Orders marked SIMULATED come from the sample demo, not from a real trade.",
+    }
+    if not device_id:
+        return out
+    seller = _seller_from_profile(device_id)
+    if seller:
+        out["profile"] = {"name": seller["name"], "place": seller["place"]}
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        deals = conn.execute(
+            """
+            SELECT id, title, status, buyer_entities, latest_entities, total_inr, created_at, updated_at,
+                   buyer_name, buyer_place, buyer_note
+            FROM deals WHERE device_id = ? ORDER BY updated_at DESC, id DESC LIMIT 100
+            """,
+            (device_id,),
+        ).fetchall()
+        turns_by_deal: Dict[int, List[sqlite3.Row]] = {}
+        if deals:
+            marks = ",".join("?" for _ in deals)
+            for t in conn.execute(
+                f"SELECT deal_id, role, lang, primary_text, created_at FROM deal_turns "
+                f"WHERE device_id = ? AND deal_id IN ({marks}) ORDER BY id ASC",
+                (device_id, *[d["id"] for d in deals]),
+            ).fetchall():
+                turns_by_deal.setdefault(int(t["deal_id"]), []).append(t)
+        order_rows = conn.execute(
+            """
+            SELECT order_id, deal_id, product, quantity, unit_price, currency, total_amount, formatted_total,
+                   lead_time, delivery_by, created_at, confirmed_at_utc, confirmed_at_ist, engine_used,
+                   device_id_hash, terms_fingerprint, receipt_ref, seller
+            FROM orders WHERE device_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 100
+            """,
+            (device_id,),
+        ).fetchall()
+        # the headline numbers are real orders only: a SIMULATED order (the sample demo) is listed, tagged, and counted apart
+        totals = conn.execute(
+            "SELECT COUNT(*), COALESCE(SUM(CASE WHEN UPPER(currency) = 'INR' THEN total_amount ELSE 0 END), 0) "
+            "FROM orders WHERE device_id = ? AND UPPER(engine_used) NOT LIKE 'SIMULATED%'",
+            (device_id,),
+        ).fetchone()
+        simulated_count = conn.execute(
+            "SELECT COUNT(*) FROM orders WHERE device_id = ? AND UPPER(engine_used) LIKE 'SIMULATED%'", (device_id,)
+        ).fetchone()[0]
+        thread_rows = conn.execute(
+            """
+            SELECT t.quote_json, b.text FROM threads t JOIN briefs b ON b.id = t.brief_id
+            WHERE b.device_id = ? AND t.quote_json IS NOT NULL ORDER BY t.id DESC LIMIT 300
+            """,
+            (device_id,),
+        ).fetchall()
+
+    request_of_order: Dict[str, str] = {}      # an order made from a sourcing request is labelled with that request
+    for tr in thread_rows:
+        try:
+            oid = ((json.loads(tr["quote_json"]) or {}).get("order") or {}).get("order_id")
+        except (TypeError, ValueError):
+            oid = None
+        if oid:
+            request_of_order[str(oid)] = " ".join(str(tr["text"] or "").split())[:80]
+
+    def _first_buyer_words(deal_id: int) -> str:
+        for t in turns_by_deal.get(deal_id, []):
+            if t["role"] == "buyer" and str(t["primary_text"] or "").strip():
+                words = " ".join(str(t["primary_text"]).split())
+                return words if len(words) <= 48 else words[:48].rsplit(" ", 1)[0] + "…"      # cut between words, not in one
+        return ""
+
+    def _buyer_label(d: sqlite3.Row) -> str:
+        """The name the artisan gave, else the deal's title; a title that is only a price ("$2") is no name, so use the buyer's own first words."""
+        name = str(d["buyer_name"] or "").strip()
+        title = str(d["title"] or "").strip()
+        if name:
+            return name
+        if title and re.search(r"[^\W\d_]", title):
+            return title
+        return _first_buyer_words(int(d["id"])) or title
+
+    label_of_deal = {int(d["id"]): _buyer_label(d) for d in deals}
+    orders_by_deal: Dict[int, List[sqlite3.Row]] = {}
+    for o in order_rows:
+        if o["deal_id"]:
+            orders_by_deal.setdefault(int(o["deal_id"]), []).append(o)
+
+    buyers = []
+    for d in deals:
+        turns = turns_by_deal.get(int(d["id"]), [])
+        last = turns[-1] if turns else None
+        mine = orders_by_deal.get(int(d["id"]), [])
+        buyers.append({
+            "deal_id": int(d["id"]),
+            "label": label_of_deal[int(d["id"])] or "Buyer",
+            "title": str(d["title"] or ""),
+            "buyer_name": str(d["buyer_name"] or ""), "buyer_place": str(d["buyer_place"] or ""), "buyer_note": str(d["buyer_note"] or ""),
+            "status": str(d["status"] or "negotiating"),
+            "needs_reply": bool(last and last["role"] == "buyer" and d["status"] != "confirmed"),
+            "updated_at": str(d["updated_at"] or ""),
+            "message_count": len(turns),
+            "last_text": " ".join(str(last["primary_text"] or "").split())[:160] if last else "",
+            "last_role": str(last["role"]) if last else "",
+            "last_lang": str(last["lang"]) if last else "",
+            "asked": _asked_from_entities(d["buyer_entities"]),
+            "latest_quote": _asked_from_entities(d["latest_entities"]),
+            "orders": len(mine),
+            "orders_total_inr": float(sum(
+                float(o["total_amount"] or 0) for o in mine
+                if str(o["currency"] or "INR").upper() == "INR" and not str(o["engine_used"] or "").upper().startswith("SIMULATED")
+            )),
+        })
+    buyers.sort(key=lambda b: (not b["needs_reply"], ""))      # stable: those waiting for a reply first, the rest stay newest first
+
+    orders = []
+    for o in order_rows:
+        row = dict(o)
+        engine = str(row.get("engine_used") or "")
+        label = label_of_deal.get(int(row["deal_id"])) if row.get("deal_id") else ""
+        orders.append({
+            "order_id": row["order_id"], "order_url": f"/order/{row['order_id']}",
+            "deal_id": int(row["deal_id"]) if row.get("deal_id") else None,
+            "buyer_label": label or request_of_order.get(str(row["order_id"]), ""),
+            "product": row["product"], "quantity": row["quantity"],
+            "unit_price_display": _price_text(row["unit_price"], row["currency"]), "currency": row["currency"],
+            "formatted_total": row["formatted_total"], "lead_time": row["lead_time"], "delivery_by": row["delivery_by"],
+            "created_at": row["created_at"], "confirmed_at_ist": row["confirmed_at_ist"], "receipt_ref": row["receipt_ref"],
+            "simulated": engine.upper().startswith("SIMULATED"),
+            "verified": bool(verify_order_fingerprint(row)["verified"]),
+            "seller": _seller_from_json(row.get("seller")),
+        })
+
+    out["buyers"] = buyers
+    out["orders"] = orders
+    out["summary"] = {
+        "buyers": len(buyers),
+        "needs_reply": sum(1 for b in buyers if b["needs_reply"]),
+        "open_deals": sum(1 for b in buyers if b["status"] != "confirmed"),
+        "orders": int(totals[0]) if totals else 0,
+        "orders_total_inr": float(totals[1]) if totals else 0.0,
+        "simulated_orders": int(simulated_count or 0),
+    }
+    return out
+
+
+@app.put("/api/deals/{deal_id}/buyer")
+def update_buyer_details(
+    deal_id: int,
+    req: BuyerDetailsRequest,
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None, alias="X-Device-Id"),
+) -> Dict[str, Any]:
+    """Save what the artisan knows about this buyer (name or company, place, a private note). Device-scoped."""
+    _enforce_rate_limit(request, "general")
+    device_id = _clean_device_id(x_device_id)
+    if not device_id:
+        raise HTTPException(status_code=400, detail="Missing X-Device-Id header")
+    name = " ".join(req.buyer_name.split())
+    place = " ".join(req.buyer_place.split())
+    note = req.buyer_note.strip()
+    with sqlite3.connect(DB_PATH) as conn:
+        cur = conn.execute(
+            "UPDATE deals SET buyer_name = ?, buyer_place = ?, buyer_note = ?, updated_at = updated_at WHERE id = ? AND device_id = ?",
+            (name, place, note, deal_id, device_id),
+        )
+        conn.commit()
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Deal not found")
+    return {"deal_id": deal_id, "buyer_name": name, "buyer_place": place, "buyer_note": note}
+
+
 @app.get("/api/history")
 def get_history(
     request: Request,
@@ -2037,7 +2268,7 @@ def get_order_confirmation_page(order_id: str, request: Request, back: Optional[
     wa_href = f"https://wa.me/?text={quote(wa_summary)}"
 
     back_href = _safe_back_path(back)
-    back_label = "← Back to Live Demo" if back_href == "/demo" else "← Back to Demo"
+    back_label = "← Back to Live Demo" if back_href == "/demo" else ("← Back to My Work" if back_href == "/artisan" else "← Back to Demo")
 
     esc = html.escape
     body = f"""<!DOCTYPE html>

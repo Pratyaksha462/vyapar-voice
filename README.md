@@ -37,6 +37,7 @@ Built by **Pratyaksha Newalkar** for the **Scaler “India Runs on Voice” hack
 | 🔢 | **Terse buyer numbers** | `150 for 3` is flagged as unclear (never "150 pieces"); `150 ruppes per piece` is a per-piece price; `reduce by 50`, `10% off` and `under 150` are a discount and a ceiling; and you get the English question to send the buyer |
 | 🧾 | **Receipts** | order page with a SHA-256 terms fingerprint and an IST confirmation stamp; later edits are detectable |
 | 🛍 | **Buyer → artisan story** | the main **Use the product** button opens **one screen with both roles**: a buyer compares two **sample** artisan profiles and sends a short request; the artisan pane opens it by itself, summarises and reads it in the artisan's language, and takes the reply through the normal checked composer; the buyer sees the confirmed response and can send a counter-offer |
+| 📋 | **The artisan's own end** (`/artisan`, **My Work** in the desk) | what an artisan needs at their end, apart from the sample demo: **Today** (who is waiting for a reply, latest orders), **Buyers** (each buyer with what they asked for, the conversation and a name, place and private note you type), **Orders** (every confirmed order with a receipt check and the proforma); four numbers at the top that count real orders only; hi / mr / hr / gu / en; **Reply by voice** is always one tap away and opens that buyer in the desk |
 | 🔎 | **Sourcing desk** | read a buyer brief, rank six **fictional sample** artisans with reasons, send to several, compare quotes, accept one |
 | 📱 | **Share link + QR** | a live artisan answers from another phone through a 2-hour, single-request link |
 | 🏛️ | **Scheme passport + My IDs** | five government schemes (static, sourced, **not official**) and self-declared IDs that are never called "verified" |
@@ -171,7 +172,7 @@ flowchart LR
 
 | Layer | Tech | Notes |
 |-------|------|-------|
-| API | **FastAPI** (50 routes) | quote loop (`/api/draft`, `/api/edit`, `/api/resolve-choice`, `/api/reply`, `/api/readback`, `/api/confirm`, `/api/orders`), buyer reader (`/api/translate-buyer`), shop (`/api/profile`, `/api/floors`, `/api/deals`, `/api/history`), sourcing (`/api/brief`, `/api/match`, `/api/briefs/…`, `/api/threads/…`, `/api/shared/threads/…`), `/api/schemes`, speech (`/api/tts`, `/api/transcribe`, `/api/glossary`), `/api/health`, `/api/status`. Every data route is scoped by `X-Device-Id`; per-IP rate limits. Full table in [FEATURES.md §4](FEATURES.md#4-api-reference) |
+| API | **FastAPI** (53 routes) | quote loop (`/api/draft`, `/api/edit`, `/api/resolve-choice`, `/api/reply`, `/api/readback`, `/api/confirm`, `/api/orders`), buyer reader (`/api/translate-buyer`), shop (`/api/profile`, `/api/floors`, `/api/deals`, `/api/history`), the artisan's home (`/api/artisan/overview`), sourcing (`/api/brief`, `/api/match`, `/api/briefs/…`, `/api/threads/…`, `/api/shared/threads/…`), `/api/schemes`, speech (`/api/tts`, `/api/transcribe`, `/api/glossary`), `/api/health`, `/api/status`. Every data route is scoped by `X-Device-Id`; per-IP rate limits. Full table in [FEATURES.md §4](FEATURES.md#4-api-reference) |
 | Storage | **SQLite** | `drafts`, `deals`, `deal_turns`, `orders`, `shop_profiles`, `price_floors`, `declared_ids`, `briefs`, `threads`, `app_secrets` (in the `vyapar_data` Docker volume) |
 | Understanding | **Zero-Key Pan-India parser** | spoken numbers (*do, das, pachas…*), native digits in 7 scripts, scales (`सौ` to `करोड़`), trade jargon (`2 kodi`, `zari`), qty × unit price = **order total** (+ optional GST), automatic fallback if optional LLM/Whisper keys are unset or fail |
 | Guards | pure-function modules | `verify`, `basis` (per piece / total), `floor`, `deadlines`, `confusables`, `pricing`, `receipt`: each has its own tests |
@@ -207,7 +208,7 @@ node tests/test_call_flow.js && node tests/test_qr.js && node tests/test_story.j
 
 > 🧪 **Grow your own buyer test set.** `dataset/buyer_cases.jsonl` keeps terse buyer messages (`150 for 3`, `150 ruppes per piece`, `reduce by 50` …) together with what a person says they mean, and `make eval-buyer` (part of `make test`) fails if the reader gets any wrong. Add every conversation that surprises you: `make read MSG="150 for 3"` shows how we read it, `make add-case` saves one (we show our reading, you say if it is right), and `make import-chat FILE=chat.txt` takes a pasted conversation (`Buyer (English)` / the message, repeated). Messages the reader gets wrong wait in `dataset/buyer_cases_pending.jsonl` until a fix makes them pass. **It is a regression set written by the team that tuned the reader: it is not an accuracy number.** See `dataset/README.md`.
 
-**584 automated tests** (26 Python files plus 3 Node suites) guard the behaviour above. Every file, what it proves:
+**605 automated tests** (27 Python files plus 3 Node suites) guard the behaviour above. Every file, what it proves:
 
 | File | Tests | What it proves |
 |---|---|---|
@@ -225,6 +226,7 @@ node tests/test_call_flow.js && node tests/test_qr.js && node tests/test_story.j
 | `tests/test_receipt.py` | 4 | canonical terms SHA-256 stability, tamper detection, one-way device hashing, IST timestamps, XSS escaping in receipt rendering |
 | `tests/test_pricing.py` | 4 | per-device price sanity (`unusual`, `no_history`, `ok`, currency flip, cross-device privacy) |
 | `tests/test_sourcing_data.py` | 16 | eight fictional artisans in four crafts (first name only, `sample: true`, no contact fields anywhere), craft keywords en/hi/mr/gu, the reference-data loader (survives the Docker volume), Madhubani / Sikki read back in every script |
+| `tests/test_artisan.py` | 21 | **the artisan's own end** (`/artisan`): one read gives the buyers (who is waiting for a reply first, what each asked for, read from their own message), the confirmed orders (each receipt re-checked, tampering shows) and the numbers at the top (real orders only: a SIMULATED order is listed and tagged, never added to the confirmed value); details typed about a buyer are tidied, saved per device and never move an old buyer up the list; a title that is only a price is not used as a name; one device never sees another's; the page writes no markup from data, has no inline handlers, uses only documented routes, works offline, and has every string in en / hi / mr / hr / gu in the right script; plus the buyer-reader fix this page exposed (*can you do 100 scarves for 2 dollars each* is not an offer of 100, while *can you do 700 for 50 pieces* still is) |
 | `tests/test_seller.py` | 17 | **who is selling is on the deal**: the proforma and the WhatsApp summary name the seller (the artisan's own saved profile on their desk, the fictional sample artisan on a sample thread, never the device's profile or UPI under a fictional name), the seller is a snapshot that is not part of the tamper-evident terms (the fingerprint does not change), everything is escaped, an older order still opens, a simulated quote is signed by the sample artisan; the first-run setup card is hidden by default, never in the demo, keeps what is already saved, and exists in en / hi / mr / hr / gu in the right script |
 | `tests/test_crafts.py` | 17 | the craft pictures (real small JPEGs, labelled *Illustrative image*, alt text, never attached to a person), every craft's sample requests read cleanly and fit only that craft's artisans, a saree's one standard size is the craft's own and never shown as the buyer's words, Pattachitra named in every language, a request for each new craft goes brief → match → send → simulated quote, the credit and the landing's crafts section |
 | `tests/test_brief.py` | 50 | hi / en / Hinglish / mr / gu briefs, numbers never borrowed across fields, the "per piece or total?" choice, deterministic ranking with reasons and tie-breakers, capacity/deadline exclusion, "nothing invented", SAMPLE DATA label, cross-device 404s, XSS-safe page |
@@ -269,7 +271,7 @@ make demo
 DEMO_MODE=true docker compose up --build
 ```
 
-- **Phone hotspot tip:** college/hackathon hall Wi-Fi sometimes blocks `edge-tts` or Chrome Web Speech endpoints. Tethering via a phone hotspot enables the Indian neural voices and live Web Speech; if the internet drops completely, the PWA service worker (`sw.js`, cache `vyapar-voice-shell-v45`) serves cached pages and speaks via the browser's `speechSynthesis` fallback (shown in the top-right status badge via `/api/health`).
+- **Phone hotspot tip:** college/hackathon hall Wi-Fi sometimes blocks `edge-tts` or Chrome Web Speech endpoints. Tethering via a phone hotspot enables the Indian neural voices and live Web Speech; if the internet drops completely, the PWA service worker (`sw.js`, cache `vyapar-voice-shell-v46`) serves cached pages and speaks via the browser's `speechSynthesis` fallback (shown in the top-right status badge via `/api/health`).
 - **`DEMO_MODE=true`:** raises per-IP rate limits for back-to-back judge testing without disabling any safety or verification gate.
 
 ### Configuration (all optional)
@@ -346,9 +348,9 @@ vyapar-voice/
 ├── docs/                     # DEMO_SCRIPT, KNOWN_LIMITATIONS, BACKUP_PLAN, PHONE_SETUP, NOISE_TEST, GIF + screenshots
 ├── static/                   # PWA: landing.html (story page), two-sided-demo.{html,js,css} (the one-screen demo), buyer.html + buyer.js (buyer view), inbox.html + inbox.js (artisan inbox), story_common.js + story.css (shared by both),
 │                             #      index.html (the artisan desk), app.js, styles.css, sourcing.{html,js,css}, schemes.{html,js}, demo.html, noise-test.html,
-│                             #      call_flow.js, qr.js, noise_prompts.json, manifest.json, sw.js,
+│                             #      artisan.{html,js,css} (the artisan's own end), call_flow.js, qr.js, noise_prompts.json, manifest.json, sw.js,
 │                             #      img/crafts/ (three illustrations of the demo crafts)
-├── tests/                    # 26 Python unittest files + 3 Node suites (test_call_flow.js, test_qr.js, test_story.js)
+├── tests/                    # 27 Python unittest files + 3 Node suites (test_call_flow.js, test_qr.js, test_story.js)
 └── .github/workflows/ci.yml  # runs exactly `make test`
 ```
 

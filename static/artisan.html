@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="description" content="The artisan's own end of Vyapar-Voice: who is waiting for a reply, the buyers, and the confirmed orders." />
+  <title>Vyapar-Voice — My work</title>
+
+  <link rel="manifest" href="/static/manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="VyaparVoice" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+
+  <link rel="stylesheet" href="/static/styles.css?v=46" />
+  <link rel="stylesheet" href="/static/artisan.css?v=46" />
+</head>
+<body class="artisan-home">
+  <main class="container app-shell" id="arMain">
+    <header class="header">
+      <div>
+        <h1 id="arTitle">मेरा काम</h1>
+        <p class="subtitle" id="arIdentity"></p>
+      </div>
+      <div class="header-badges">
+        <a class="badge" href="/app" id="arDeskLink">🎙 डेस्क</a>
+        <a class="badge" href="/app?tab=shop" id="arShopLink">🏪 मेरी दुकान</a>
+      </div>
+    </header>
+
+    <div class="lang-row ar-lang" id="arLangs" role="radiogroup" aria-label="Language"></div>
+
+    <section class="ar-stats" id="arStats" aria-live="polite"></section>
+
+    <nav class="app-tabs" role="tablist" aria-label="Sections" id="arTabs">
+      <button type="button" class="app-tab active" data-tab="today" role="tab" aria-selected="true" id="arTabToday">आज</button>
+      <button type="button" class="app-tab" data-tab="buyers" role="tab" aria-selected="false" id="arTabBuyers">खरीदार</button>
+      <button type="button" class="app-tab" data-tab="orders" role="tab" aria-selected="false" id="arTabOrders">ऑर्डर</button>
+    </nav>
+
+    <p class="ar-error hidden" id="arError" role="alert">
+      <span id="arErrorText"></span>
+      <button type="button" class="btn btn-small btn-secondary" id="arRetry"></button>
+    </p>
+
+    <section id="pane-today" class="tab-panel" aria-labelledby="arTabToday"></section>
+    <section id="pane-buyers" class="tab-panel hidden" aria-labelledby="arTabBuyers"></section>
+    <section id="pane-orders" class="tab-panel hidden" aria-labelledby="arTabOrders"></section>
+
+    <p class="edit-hint ar-sample-note hidden" id="arSampleNote"></p>
+
+    <div class="ar-cta">
+      <a class="btn btn-confirm ar-reply" href="/app" id="arReplyBtn">🎙</a>
+    </div>
+    <p class="sr-only" id="arStatus" role="status" aria-live="polite"></p>
+  </main>
+  <script src="/static/artisan.js?v=46"></script>
+</body>
+</html>

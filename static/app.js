@@ -711,7 +711,7 @@ function renderDealsList() {
   });
 }
 
-async function resumeDeal(dealId) {
+async function resumeDeal(dealId, { keepTab = false } = {}) {
   try {
     const res = await fetch(`/api/deals/${dealId}`, { headers: { "X-Device-Id": state.deviceId } });
     if (!res.ok) return;
@@ -728,7 +728,7 @@ async function resumeDeal(dealId) {
       confirmed: Boolean(t.confirmed),
     }));
     renderThread();
-    switchTab("negotiate");
+    if (!keepTab) switchTab("negotiate");
     els.statusText.textContent = `Resumed Deal #${deal.id} (${deal.title}).`;
   } catch {}
 }
@@ -3226,9 +3226,13 @@ if (THREAD_ID !== null) {
   // Thread quotes must use only the active buyer request, never a stale local negotiation.
   startNewDealSession({ quiet: true });
   initThreadMode();
+} else if (/^\d+$/.test(threadParams.get("deal") || "")) {
+  resumeDeal(Number(threadParams.get("deal")));      // from the artisan's home page (/artisan): open that buyer's saved negotiation
 } else if (state.currentDealId) {
-  resumeDeal(state.currentDealId);
+  // opened with ?tab=shop|deals (from the artisan's home page): load the saved deal in the background but stay on that tab
+  resumeDeal(state.currentDealId, { keepTab: ["deals", "shop"].includes(threadParams.get("tab") || "") });
 } else {
   updateActiveDealBadge("New Negotiation");
   initThreadMode();
 }
+if (THREAD_ID === null && ["deals", "shop"].includes(threadParams.get("tab") || "")) switchTab(threadParams.get("tab"));

@@ -82,3 +82,14 @@ Use it as an extended cut (about 4:00 in total), or drop the `1:30–1:50` price
 **Optional beat, +0:30–0:45, a second phone:** on Anju's card tap **Share link for another device** and let someone scan the QR. Her desk opens on the phone with the brief in Hindi and a banner saying the link can only read this request and send one quote; she replies by voice and confirms, and her card goes **LIVE** on your screen. (It works from any device, but it was only rehearsed with two browser profiles, so rehearse it on the real phone and the real venue network first.)
 
 **If the mic or the network misbehaves:** type the brief (the chips do it for you), type Anju's reply in the box on her desk, or tap **Get a simulated reply** on her card: that is clearly labelled and still goes through verification. **If someone asks about the schemes:** the *🏛 Schemes* badge opens static summaries with official links; say *"we only point to the official pages and never decide eligibility"*.
+
+## Optional 45 seconds: the artisan's own end (`/artisan`, **My Work** in the desk)
+
+Use it after the story if the room asks *"and what does the artisan see day to day?"*. It is separate from the sample demo.
+
+| Time | Do | You should see | Say |
+|---|---|---|---|
+| `0:00–0:10` | Open **My Work** from the desk's header (or `/artisan`). | The artisan's name and place from the profile, four numbers (**waiting for your reply**, **orders confirmed**, **confirmed value**, **buyers**) and the green **Reply to a buyer by voice** button. | *"This is the artisan's side: no demo here, just their own work."* |
+| `0:10–0:25` | On **Today**, point at a buyer who is waiting; tap **Open**. | What the buyer asked for in their own words, the conversation, and a small form: name or company, city or country, a private note. Save one. | *"What I know about this buyer stays on this phone. Nobody checks it."* |
+| `0:25–0:40` | Tap **Orders**. | Each confirmed order with its receipt check. A sample-demo order is tagged **SIMULATED** and is **not** in the confirmed value (*"+1 sample"*). | *"Real orders add up here. The sample demo never does."* |
+| `0:40–0:45` | Tap **Reply to a buyer by voice**. | The desk, with the buyer's saved negotiation. | *"One tap back to speaking."* |

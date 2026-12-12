@@ -1,0 +1,59 @@
+/* The artisan's own end (/artisan). Builds on styles.css (the desk's theme, tabs, pills and buttons). */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.artisan-home .container { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+
+.ar-lang { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 0 0 14px; }
+.ar-lang .lang-pill { min-height: 44px; font-size: 0.78rem; padding: 6px 2px; }
+
+/* the four numbers that matter */
+.ar-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0 0 14px; }
+@media (min-width: 520px) { .ar-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.ar-stat { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 12px 10px; min-width: 0; }
+.ar-stat.is-alert { border-color: #eab308; background: rgba(234, 179, 8, 0.1); }
+.ar-stat-n { font-size: 1.5rem; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
+.ar-stat-l { font-size: 0.78rem; color: var(--muted); margin-top: 2px; line-height: 1.3; }
+.ar-stat-x { font-size: 0.72rem; color: #fde68a; margin-top: 2px; }
+
+.ar-h { font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 700; margin: 18px 0 8px; }
+.ar-empty { color: var(--muted); font-size: 0.95rem; background: var(--card); border: 1px dashed var(--border); border-radius: 14px; padding: 16px; margin: 0 0 8px; }
+
+/* cards for a buyer and for an order */
+.ar-card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 14px; margin: 0 0 10px; }
+.ar-card.is-waiting { border-color: #eab308; box-shadow: 0 0 0 3px rgba(234, 179, 8, 0.14); }
+.ar-card-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 6px 10px; }
+.ar-card-head strong { font-size: 1.02rem; overflow-wrap: anywhere; min-width: 0; flex: 1 1 160px; }
+.ar-sub { margin: 2px 0 0; color: var(--muted); font-size: 0.84rem; }
+.ar-last { margin: 8px 0 0; color: #cbd5e1; font-size: 0.92rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.ar-asked, .ar-meta { margin: 6px 0 0; font-size: 0.85rem; color: #e2e8f0; overflow-wrap: anywhere; }
+.ar-meta { color: var(--muted); }
+.ar-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.ar-actions .btn { text-decoration: none; text-align: center; }
+.ar-actions .btn-confirm { background: var(--green); color: #fff; }
+.ar-chip { font-size: 0.74rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+.ar-chip.waiting { background: rgba(234, 179, 8, 0.2); color: #fde047; }
+.ar-chip.negotiating { background: rgba(96, 165, 250, 0.18); color: #93c5fd; }
+.ar-chip.confirmed { background: rgba(22, 163, 74, 0.2); color: #4ade80; }
+.ar-chip.sim { background: #422006; color: #fde68a; border: 1px solid #ca8a04; }
+.ar-chip.bad { background: rgba(220, 38, 38, 0.2); color: #fca5a5; }
+
+/* one buyer, opened */
+.ar-back { margin-bottom: 10px; }
+.ar-form { display: grid; gap: 10px; }
+.ar-form label { display: grid; gap: 4px; font-size: 0.85rem; font-weight: 700; color: #cbd5e1; }
+.ar-form input, .ar-form textarea { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-family: inherit; }
+.ar-form textarea { min-height: 76px; resize: vertical; }
+.ar-form input:focus-visible, .ar-form textarea:focus-visible { outline: 3px solid #60a5fa; outline-offset: 2px; }
+.ar-bubbles { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ar-bubble { border-radius: 14px; padding: 10px 12px; font-size: 0.9rem; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9.5em; overflow: auto; }
+.ar-bubble.from-buyer { background: #0f172a; border: 1px solid #334155; margin-right: 18px; }
+.ar-bubble.from-you { background: rgba(22, 163, 74, 0.16); border: 1px solid rgba(74, 222, 128, 0.35); margin-left: 18px; }
+.ar-bubble small { display: block; color: var(--muted); font-weight: 700; margin-bottom: 2px; }
+
+.ar-error { background: #450a0a; border: 1px solid #dc2626; color: #fecaca; border-radius: 12px; padding: 10px 12px; margin: 0 0 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.ar-sample-note { margin: 4px 0 0; }
+
+/* the way back to the voice desk is always one tap away */
+.ar-cta { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 10px calc(16px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+  background: linear-gradient(to top, #0f172a 62%, rgba(15, 23, 42, 0)); }
+.ar-reply { display: flex; align-items: center; justify-content: center; width: 100%; max-width: 608px; margin: 0 auto; min-height: 56px; font-size: 1.1rem; border-radius: 16px; text-decoration: none; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }

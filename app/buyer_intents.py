@@ -212,9 +212,16 @@ _PRICE_MENTIONS = [
 
 
 # "can you do 700?" / "how about 650" / "reduce to 600": a bare number right after a bargaining phrase is the offer
+# Words that may follow an offered price ("700 per piece", "700 for 50 pieces", "700 only"). Any OTHER word right after the number
+# is a product, so the number is a QUANTITY: "can you do 100 scarves for 2 dollars each" asks for 100 pieces, it does not offer 100.
+_AFTER_A_PRICE = (
+    r"each|per|only|final|rupees?|rupaye|rs|inr|usd|dollars?|euros?|eur|pounds?|gbp|total|please|pls|then|now|and|but|just|okay|maybe|also|too|"
+    r"instead|thanks?|kindly|sir|madam|mam|bhai|for|the|you|can|will|would|could|our|are|not|buy|deal|price|offer|rate|work|works"
+)
 _BARE_PROPOSAL = re.compile(
     r"(?:can\s+you\s+do|could\s+you\s+do|how\s+about|reduce\s+(?:it\s+)?to|lower\s+(?:it\s+)?to|do\s+it\s+(?:for|at)|"
-    r"last\s+price|best\s+price)\s*(?:is\s*)?(?:at\s*|for\s*)?(?P<n>\d+(?:\.\d+)?)(?![\d.]*\s*(?:%|pieces?|pcs?|sarees?|units?|days?|weeks?))",
+    r"last\s+price|best\s+price)\s*(?:is\s*)?(?:at\s*|for\s*)?(?P<n>\d+(?:\.\d+)?)(?!\d)(?![\d.]*\s*(?:%|pieces?|pcs?|sarees?|units?|days?|weeks?))"
+    r"(?!\s+(?!(?:" + _AFTER_A_PRICE + r")\b)[a-z]{3,}\b)",
     re.I,
 )
 

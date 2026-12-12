@@ -13,6 +13,8 @@
 (function () {
   "use strict";
   const S = window.Story;
+  const DEMO_PANE = new URLSearchParams(window.location.search).get("pane") === "1";
+  if (DEMO_PANE) document.body.classList.add("demo-pane");
   const el = S.el;
   const clear = S.clear;
   const $ = (id) => document.getElementById(id);
@@ -36,6 +38,7 @@
     abort: null,
     frame: null,
     replied: false,
+    buyerMessageSig: "",
     poller: null,
   };
 
@@ -57,7 +60,9 @@
 
   function say(key) {
     const box = $("inboxStatus");
-    box.textContent = key ? (state.lang === "en" ? tr(key) : `${tr(key)}  —  ${en(key)}`) : "";
+    const native = key ? tr(key) : "";
+    const english = key ? en(key) : "";
+    box.textContent = !key ? "" : (state.lang === "en" || native === key || native === english ? native : `${native}  —  ${english}`);
   }
 
   function hasOpener() {
@@ -193,7 +198,13 @@
       $("summaryErrorText").textContent = tr("summaryError");
       $("summaryError").classList.remove("hidden");
     } else if (state.summary) {
-      text.textContent = state.summary.text;
+      const summary = DEMO_PANE
+        ? state.summary.text
+          .replace(/जवाब देने के लिए नीचे माइक दब(?:ाएँ|ाएं|ा)।?/g, "")
+          .replace(/to (?:reply|respond),? (?:tap|press|use) the (?:microphone|mic) below\.?/gi, "")
+          .trim()
+        : state.summary.text;
+      text.textContent = summary;
       (state.summary.points || []).forEach((p) => pts.appendChild(el("li", { lang: htmlLang(), text: p })));
     } else {
       text.textContent = "";
@@ -208,9 +219,32 @@
     $("detailPlaceholder").classList.toggle("hidden", shown || state.loadState !== "ready");
     if (!shown) return;
     $("buyerMessage").textContent = (state.thread.brief && state.thread.brief.buyer_message_en) || "";
+    renderFollowups();
     $("fullScreenLink").setAttribute("href", S.deskUrl(state.thread.id, false));
     $("doneBanner").classList.toggle("hidden", !state.replied);
     renderSummary();
+  }
+
+  function buyerQuestions(thread) {
+    return (thread && thread.messages || []).filter((m) => m.role === "buyer" && m.kind === "question");
+  }
+
+  function buyerQuestionSignature(thread) {
+    return buyerQuestions(thread).map((m) => `${m.at || ""}:${m.text || ""}`).join("|");
+  }
+
+  function latestBuyerMessage(thread) {
+    const questions = buyerQuestions(thread);
+    return questions.length ? questions[questions.length - 1].text : ((thread && thread.brief && thread.brief.buyer_message_en) || "");
+  }
+
+  function renderFollowups() {
+    const box = $("followupBox");
+    const host = $("followupList");
+    clear(host);
+    const questions = buyerQuestions(state.thread);
+    box.classList.toggle("hidden", !questions.length);
+    questions.forEach((m) => host.appendChild(el("p", { class: "followup-message", text: m.text })));
   }
 
   function mountFrame() {
@@ -219,6 +253,9 @@
     const frame = el("iframe", { src: S.deskUrl(state.thread.id, true), title: `${tr("replyTitle")} · ${artisanName()}` });
     frame.setAttribute("allow", "microphone; autoplay; clipboard-write");
     frame.setAttribute("referrerpolicy", "same-origin");
+    frame.addEventListener("load", () => {
+      if (DEMO_PANE) window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    });
     host.appendChild(frame);
     state.frame = frame;
   }
@@ -236,7 +273,7 @@
   }
 
   async function loadSummary() {
-    const message = state.thread && state.thread.brief && state.thread.brief.buyer_message_en;
+    const message = latestBuyerMessage(state.thread);
     if (!message) return;
     const lang = state.lang;
     state.summary = null;
@@ -357,7 +394,6 @@
     if (state.replied) return;
     state.replied = true;
     S.markReplied(state.thread.id);
-    stopPolling();
     renderList();
     renderDetail();
     const banner = $("doneBanner");
@@ -386,9 +422,25 @@
   async function refreshThread() {
     if (!state.threadId) return;
     try {
+      const oldSig = state.buyerMessageSig;
       const t = await S.api(`/api/threads/${state.threadId}`);
       state.thread = t;
-      if (isReplied(t) && !state.replied) onReplySent(); else renderList();
+      const nextSig = buyerQuestionSignature(t);
+      const newQuestion = nextSig !== oldSig && nextSig;
+      state.buyerMessageSig = nextSig;
+      renderList();
+      if (state.open) renderDetail();
+      if (newQuestion && state.open) {
+        state.summary = null;
+        loadSummary();
+        const newest = latestBuyerMessage(t);
+        if (state.frame && state.frame.contentWindow) {
+          state.frame.contentWindow.postMessage({ type: "buyer_message", text: newest }, window.location.origin);
+        }
+        say("New buyer follow-up received.");
+      }
+      if (isReplied(t) && !state.replied) onReplySent();
+      if (["accepted", "declined"].includes(t.status)) stopPolling();
     } catch (err) { /* keep what is on screen; the next tick tries again */ }
   }
 
@@ -424,12 +476,14 @@
     if (state.threadId === null) { state.loadState = "empty"; applyLanguage(); return; }
     try {
       state.thread = await S.api(`/api/threads/${state.threadId}`);
+      state.buyerMessageSig = buyerQuestionSignature(state.thread);
       state.replied = isReplied(state.thread);
       state.loadState = "ready";
     } catch (err) {
       state.loadState = err && err.status === 404 ? "notfound" : "error";
     }
     applyLanguage();
+    if (DEMO_PANE && state.thread) openRequest();
   }
 
   function initialIds() {

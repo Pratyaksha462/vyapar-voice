@@ -13,6 +13,8 @@
 (function () {
   "use strict";
   const S = window.Story;
+  const DEMO_PANE = new URLSearchParams(window.location.search).get("pane") === "1";
+  if (DEMO_PANE) document.body.classList.add("demo-pane");
   const el = S.el;
   const clear = S.clear;
   const $ = (id) => document.getElementById(id);
@@ -29,6 +31,7 @@
     poller: null,
     busy: "",
     sig: "",
+    counterBusy: false,
   };
 
   function say(text) { $("statusLine").textContent = text || ""; }
@@ -51,20 +54,6 @@
   // ---------------------------------------------------------------------------------------------
   // Progress bar and profile cards
   // ---------------------------------------------------------------------------------------------
-  function isOpened() {
-    return !!(state.thread && (S.isOpened(state.thread.id) || state.thread.status !== "sent"));
-  }
-
-  function renderStepper() {
-    const steps = S.stepperState(state.stage, isOpened());
-    document.querySelectorAll("#stepper li").forEach((li, i) => {
-      const st = steps[i].state;
-      li.className = `step-${st}`;
-      if (st === "current") li.setAttribute("aria-current", "step"); else li.removeAttribute("aria-current");
-      li.querySelector(".dot").textContent = st === "done" ? "✓" : String(i + 1);
-    });
-  }
-
   function fact(label, value) {
     return el("div", null, el("dt", { text: label }), el("dd", { text: value }));
   }
@@ -231,7 +220,7 @@
     const name = state.artisan ? state.artisan.name : "the artisan";
     $("sendBtn").disabled = choices.length > 0;
     $("sendBtn").textContent = `Send to ${name}`;
-    $("sendNote").textContent = `Sending saves this request as a thread in this browser's sample sourcing desk, where ${name}'s inbox tab can read it. ${name} is a sample profile: nobody outside this demo is contacted.`;
+    $("sendNote").textContent = "Demo only: this request goes to the sample artisan inbox in this browser.";
   }
 
   async function answerChoice(option) {
@@ -271,6 +260,7 @@
       state.stage = "sent";
       S.saveStory({ artisanId: state.artisan.id, artisanName: state.artisan.name, briefId: state.briefId, threadId: thread.id,
         requestText: state.requestText, sentAt: state.sentAt });
+      notifyDemoHost("demo_request_ready", thread);
       renderAll();
       S.reveal($("sentSection"), "sentTitle");
       startPolling();
@@ -290,23 +280,25 @@
     return !!(state.thread && ["quoted", "accepted", "declined", "replied"].includes(state.thread.status));
   }
 
-  function renderTimeline() {
-    const list = $("timeline");
-    clear(list);
-    const name = state.artisan ? state.artisan.name : "the artisan";
-    S.timelineSteps({ artisanName: name, sent: true, opened: isOpened(), replied: answered() }).forEach((s) => {
-      list.appendChild(el("li", { class: `tl-${s.state}` },
-        el("span", { class: "tl-dot", "aria-hidden": "true", text: s.state === "done" ? "✓" : "" }),
-        el("span", { class: "tl-text", text: s.text })));
-    });
-  }
-
   function renderSent() {
     const name = state.artisan ? state.artisan.name : "the artisan";
-    $("sentSub").textContent = `${name}'s inbox in this demo now holds your request${state.sentAt ? ` (sent ${new Date(state.sentAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})` : ""}. Open the artisan inbox to play ${name}'s side.`;
+    $("sentSub").textContent = DEMO_PANE
+      ? `Request sent to ${name}. Their reply will appear here.`
+      : `Your request is ready in ${name}'s sample inbox.`;
     $("sentQuote").textContent = state.requestText;
-    $("sentHonest").textContent = `How this works: the request is saved as a thread in this browser's sample sourcing desk. The inbox tab reads that thread, and the reply you will see comes from whoever confirms a quote there. ${name} is fictional; nobody outside this demo is contacted.`;
-    renderTimeline();
+    $("sentHonest").textContent = DEMO_PANE
+      ? "Sample flow: play both roles in the panels beside each other."
+      : "No real artisan is contacted. Open the second view to play the artisan.";
+  }
+
+  function notifyDemoHost(type, thread = state.thread) {
+    if (!DEMO_PANE || window.parent === window || !thread) return;
+    window.parent.postMessage({
+      type,
+      thread_id: thread.id,
+      brief_id: state.briefId || (thread.brief && thread.brief.brief_id),
+      artisan_name: (thread.artisan && thread.artisan.name) || (state.artisan && state.artisan.name) || "Artisan",
+    }, window.location.origin);
   }
 
   function showPopupNotice(url) {
@@ -319,6 +311,11 @@
 
   function openInbox() {
     if (!state.thread) return;
+    if (DEMO_PANE) {
+      notifyDemoHost("demo_request_ready");
+      say("The artisan view is beside this one.");
+      return;
+    }
     const url = S.inboxUrl(state.thread.id, state.briefId);
     $("popupNotice").classList.add("hidden");
     let w = null;
@@ -354,7 +351,8 @@
       state.thread = t;
       if (answered()) {
         state.stage = "replied";
-        stopPolling();
+        // Keep watching quoted threads so buyer follow-ups and revised quotes appear live.
+        if (["accepted", "declined"].includes(t.status)) stopPolling();
       }
       renderAll();
       if (before !== "replied" && state.stage === "replied") {
@@ -403,7 +401,7 @@
       if (q.english_draft) {
         body.appendChild(el("details", { class: "english-quote" }, el("summary", { text: "Read the English quote" }), el("pre", { class: "draft-box", text: q.english_draft })));
       }
-      body.appendChild(el("p", { class: "fine", text: `Receipt ref ${q.receipt_ref}. The artisan heard the numbers read back and confirmed them before this was sent. ${name} is a fictional sample artisan: the reply was given by whoever played ${name} in the inbox tab.` }));
+      body.appendChild(el("p", { class: "fine", text: `Receipt ref ${q.receipt_ref}. The artisan heard the numbers read back and confirmed them before this was sent. ${name} is a fictional sample artisan: the reply was given by whoever played ${name} in the artisan view.` }));
       if (t.status === "accepted" && q.order && q.order.order_url) {
         body.appendChild(el("a", { class: "btn btn-secondary", href: q.order.order_url, target: "_blank", rel: "noopener", text: `View order and receipt (${q.order.receipt_ref})` }));
       }
@@ -412,16 +410,55 @@
       body.appendChild(el("p", { class: "notice notice-info", text: last ? `${name} replied without a quote: “${last.text}”` : `${name} replied without a quote.` }));
     }
 
+    const followups = (t.messages || []).filter((m) => m.role === "buyer" && m.kind === "question");
+    if (followups.length) {
+      const history = el("div", { class: "counter-history" }, el("strong", { text: "Your messages to the artisan" }));
+      followups.forEach((m) => history.appendChild(el("p", { text: m.text })));
+      body.appendChild(history);
+    }
+    if (t.status === "quoted" && q && norm) {
+      const form = el("form", { class: "counter-form", "aria-label": "Send a counter-offer or question" });
+      const input = el("textarea", { id: "counterOfferText", rows: 2, maxlength: 600,
+        placeholder: "For example: Could you do ₹1,200 per piece and deliver in 12 days?" });
+      const sendButton = el("button", { type: "submit", class: "btn btn-secondary", disabled: state.counterBusy,
+        text: state.counterBusy ? "Sending…" : `Send to ${name}` });
+      const status = el("span", { class: "fine counter-status", role: "status", "aria-live": "polite" });
+      form.append(el("label", { class: "field-label", for: "counterOfferText", text: "Counter-offer or question" }), input,
+        el("div", { class: "counter-actions" }, sendButton, status));
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        sendCounterOffer(input, sendButton, status);
+      });
+      body.appendChild(form);
+    }
+
     const actions = el("div", { class: "actions" });
-    const compare = el("button", { type: "button", class: "btn btn-primary", text: "Compare or accept on the sourcing desk →" });
-    compare.addEventListener("click", () => {
-      try { sessionStorage.setItem("vyaparSourcingBrief", String(state.briefId)); } catch (e) { /* the page still opens */ }
-      window.location.assign("/sourcing");
-    });
     const again = el("button", { type: "button", class: "btn btn-secondary", text: "Start over" });
     again.addEventListener("click", startOver);
-    actions.append(compare, again);
+    actions.append(again);
     body.appendChild(actions);
+  }
+
+  async function sendCounterOffer(input, button, status) {
+    const text = (input.value || "").trim();
+    if (!text || !state.thread || state.counterBusy) return;
+    state.counterBusy = true;
+    button.disabled = true;
+    status.textContent = "Sending to the artisan inbox…";
+    try {
+      const updated = await S.api(`/api/threads/${state.thread.id}/question`, {
+        method: "POST", body: JSON.stringify({ text }),
+      });
+      state.thread = updated;
+      state.sig = `${updated.status}|${updated.updated_at}|${S.isOpened(updated.id)}`;
+      state.counterBusy = false;
+      say(`Your message is in ${state.artisan.name}'s sample inbox.`);
+      renderAll();
+    } catch (err) {
+      state.counterBusy = false;
+      status.textContent = friendlyError(err, "The message could not be sent.");
+      button.disabled = false;
+    }
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -429,13 +466,14 @@
   // ---------------------------------------------------------------------------------------------
   function renderAll() {
     renderProfiles();
-    renderStepper();
     const writing = state.stage === "write";
-    const sentOrAfter = state.stage === "sent" || state.stage === "replied";
+    const sent = state.stage === "sent";
+    const replied = state.stage === "replied";
+    $("chooseSection").classList.toggle("hidden", sent || replied);
     // Once the request is sent, the sent panel quotes it: the writing panel steps out of the way.
     $("requestSection").classList.toggle("hidden", !writing);
-    $("sentSection").classList.toggle("hidden", !sentOrAfter);
-    if (sentOrAfter) {
+    $("sentSection").classList.toggle("hidden", !sent);
+    if (sent) {
       $("reviewPanel").classList.add("hidden");
       renderSent();
     }
@@ -444,6 +482,7 @@
 
   function startOver() {
     stopPolling();
+    if (DEMO_PANE && window.parent !== window) window.parent.postMessage({ type: "demo_reset" }, window.location.origin);
     S.clearStory();
     Object.assign(state, { stage: "choose", artisan: null, brief: null, briefId: null, fit: null, thread: null, requestText: "", sentAt: null, busy: "", sig: "" });
     $("requestText").value = "";
@@ -477,7 +516,8 @@
       $("requestText").value = state.requestText;
       state.stage = answered() ? "replied" : "sent";
       renderAll();
-      if (state.stage === "sent") startPolling();
+      if (state.thread && !["accepted", "declined"].includes(state.thread.status)) startPolling();
+      notifyDemoHost("demo_request_ready", t);
       say(state.stage === "replied" ? `${state.artisan.name} has replied.` : `Welcome back. Waiting for ${state.artisan.name}'s reply.`);
       return true;
     } catch (err) {
@@ -506,7 +546,7 @@
     // The inbox tab tells us (through localStorage) that the request was opened or answered, even while this tab is hidden.
     window.addEventListener("storage", (e) => {
       if (e.key === S.KEYS.opened || e.key === S.KEYS.reply) {
-        if (state.stage === "sent") { renderStepper(); renderTimeline(); refreshThread(); }
+        if (state.stage === "sent") refreshThread();
       }
     });
     document.addEventListener("visibilitychange", () => { if (!document.hidden && state.stage === "sent") refreshThread(); });

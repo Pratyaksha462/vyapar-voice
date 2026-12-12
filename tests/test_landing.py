@@ -111,17 +111,18 @@ class TestRoutes(unittest.TestCase):
 
 class TestTheLandingPage(unittest.TestCase):
     def test_every_product_button_goes_to_the_product(self):
-        # M7: "Use the product" opens the buyer view (the story starts there); the artisan's desk stays one click away.
+        # M7/M8: "Use the product" opens the one-screen buyer + artisan demo (the story starts there); the artisan's desk
+        # stays one click away.
         self.assertIn('var PRODUCT_URL = "/app"', LANDING)                        # the artisan's desk (an installed app opens it)
-        self.assertIn('var BUYER_URL = "/static/buyer.html?new=1"', LANDING)     # "Use the product": a fresh buyer-view demo
+        self.assertIn('var BUYER_URL = "/static/two-sided-demo.html?new=1"', LANDING)   # "Use the product": a fresh demo
         desk = re.findall(r"<a\b[^>]*\bdata-product\b[^>]*>", LANDING)
         self.assertGreaterEqual(len(desk), 3)
         for tag in desk:
             self.assertIn('href="/app"', tag)
         buyer = re.findall(r"<a\b[^>]*\bdata-buyer\b[^>]*>", LANDING)
         self.assertGreaterEqual(len(buyer), 4)
-        for tag in buyer:
-            self.assertIn('href="/static/buyer.html?new=1"', tag)
+        for tag in buyer:       # the markup and the script agree, so the link is right before (or without) JavaScript
+            self.assertIn('href="/static/two-sided-demo.html?new=1"', tag)
 
     def test_the_live_product_frame_only_exists_after_a_tap(self):
         self.assertNotIn("<iframe", LANDING.split("<script>")[0], "the frame must be created by the tap, not shipped in the markup")
@@ -138,9 +139,9 @@ class TestTheLandingPage(unittest.TestCase):
     def test_the_live_frame_is_offered_on_wide_screens_only(self):
         self.assertRegex(LANDING, r"\.live-actions\{display:none;")
         self.assertRegex(LANDING, r"@media\(min-width:900px\)\{\.live-actions\{display:flex\}\}")
-        # the "Use the product" button in the first screen works at every width (it opens the buyer view)
+        # the "Use the product" button in the first screen works at every width (it opens the one-screen demo)
         hero = LANDING.split('<section class="hero">')[1].split("</section>")[0]
-        self.assertIn('class="btn btn-primary" data-buyer href="/static/buyer.html?new=1">Use the product', hero)
+        self.assertIn('class="btn btn-primary" data-buyer href="/static/two-sided-demo.html?new=1">Use the product', hero)
 
     def test_the_drawing_stays_as_the_poster_and_is_labelled(self):
         self.assertIn('id="phonePoster" role="img" aria-label="Illustration of the app asking: fifty or fifteen?"', LANDING)

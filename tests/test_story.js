@@ -127,7 +127,7 @@ assert.strictEqual(Story.loadStory(), null);
 assert.strictEqual(Story.isOpened(7), false);
 
 // ---- the pages: honest labels, no markup written from data, no inline handlers --------------------------------------------
-assert.ok(/SAMPLE DATA/.test(html.buyer) && /fictional sample artisans/.test(html.buyer), "the buyer view says SAMPLE DATA and fictional");
+assert.ok(/SAMPLE DATA/.test(html.buyer) && /fictional/.test(html.buyer), "the buyer view says SAMPLE DATA and fictional");
 assert.ok(/Meera and Anju/.test(html.buyer));
 assert.ok(/role="note"/.test(html.buyer) && /role="note"/.test(html.inbox), "a visible sample-data note on both pages");
 assert.ok(/data-role="buyer"/.test(html.buyer) && /data-role="artisan"/.test(html.inbox), "each page declares its role");
@@ -169,19 +169,48 @@ for (const needed of ["/api/brief", "/api/briefs/{}/send", "/api/briefs/{}/threa
 assert.ok(!/\/quote["'`]/.test(js.buyer + js.inbox), "neither page posts a quote itself: only the existing desk can, after its confirm gate");
 assert.ok(/\/app\?thread=/.test(js.common) && /deskUrl\(state\.thread\.id, true\)/.test(js.inbox), "the reply box is the existing artisan desk, embedded");
 
+// ---- the one-screen demo (static/two-sided-demo.*): both roles side by side, joined by same-origin messages -------------
+const demo = { html: read("static", "two-sided-demo.html"), js: read("static", "two-sided-demo.js"), css: read("static", "two-sided-demo.css") };
+assert.ok(!/\son(?:click|load|error|submit|change|input)\s*=/i.test(demo.html), "two-sided-demo.html has no inline event handlers");
+assert.ok(/<meta name="referrer" content="no-referrer"/.test(demo.html) && /<html lang="/.test(demo.html) && /viewport-fit=cover/.test(demo.html));
+assert.ok(/rel="icon"/.test(demo.html), "the demo page has an icon, so the console shows no 404");
+assert.ok(/id="buyerFrame"/.test(demo.html) && /id="artisanFrame"/.test(demo.html), "a buyer pane and an artisan pane");
+assert.ok(/SAMPLE/.test(demo.html) && /No real artisan is contacted/.test(demo.html), "the demo page says it is a sample and that no real artisan is contacted");
+assert.ok(!/\.(innerHTML|outerHTML)\s*[+]?=|insertAdjacentHTML|document\.write|\beval\(/.test(demo.js), "two-sided-demo.js never writes markup");
+assert.ok(!/postMessage\([^)]*["']\*["']\)/.test(demo.js), "the host never posts to *");
+assert.ok(/event\.origin !== window\.location\.origin \|\| event\.source !== buyer\.contentWindow/.test(demo.js),
+  "the host only trusts our own origin AND the buyer frame it created");
+assert.ok(/demo_request_ready/.test(demo.js) && /demo_reset/.test(demo.js), "the host handles exactly the two demo messages");
+assert.ok(/Number\.isInteger\(threadId\)/.test(demo.js) && /Number\.isInteger\(briefId\)/.test(demo.js), "the host validates the ids before building a URL from them");
+assert.ok(/["'`]\/static\/inbox\.html\?pane=1/.test(demo.js) && /["'`]\/static\/buyer\.html\?pane=1/.test(demo.js), "the panes only ever load our own two pages");
+assert.ok(!/https?:\/\//.test(demo.js + demo.html), "the demo page loads nothing from another origin");
+// the panes announce themselves to the host with our own origin as the target
+assert.ok(/window\.parent\.postMessage\(\{[\s\S]*?\}, window\.location\.origin\)/.test(js.buyer), "the buyer pane posts to the host with our own origin as the target");
+assert.ok(/new URLSearchParams\(window\.location\.search\)\.get\("pane"\) === "1"/.test(js.buyer + js.inbox), "both pages know the pane mode");
+assert.ok(/\/api\/threads\/\$\{state\.thread\.id\}\/question/.test(js.buyer), "the buyer's follow-up uses the existing question route");
+assert.ok(/buyer_message/.test(js.inbox) && /window\.location\.origin\);/.test(js.inbox), "a follow-up reaches the desk as a same-origin buyer_message");
+
 // ---- the shell: one cache version everywhere, and the new files are precached ------------------------------------------
 const version = /vyapar-voice-shell-v(\d+)/.exec(sw)[1];
-for (const [name, text] of Object.entries(html)) {
+for (const [name, text] of [...Object.entries(html), ["two-sided-demo", demo.html]]) {
   const versions = new Set([...text.matchAll(/\?v=(\d+)/g)].map((m) => m[1]));
   assert.ok(versions.size === 1 && versions.has(version), `${name}.html uses cache version v${version} (found ${[...versions]})`);
 }
-for (const f of ["/static/buyer.html", "/static/inbox.html", "/static/buyer.js", "/static/inbox.js", "/static/story_common.js", "/static/story.css"]) {
+for (const m of sw.matchAll(/\?v=(\d+)/g)) assert.strictEqual(m[1], version, "every asset in the precache list moves with the cache name");
+for (const f of ["/static/buyer.html", "/static/inbox.html", "/static/buyer.js", "/static/inbox.js", "/static/story_common.js", "/static/story.css",
+  "/static/two-sided-demo.html", "/static/two-sided-demo.js", "/static/two-sided-demo.css"]) {
   assert.ok(sw.includes(`"${f}`), `sw.js precaches ${f}`);
 }
 
-// ---- the story page points "Use the product" at the buyer view, and the product desk is unchanged ------------------------
+// ---- the story page points "Use the product" at the one-screen demo, and the product desk is still linked ----------------
 const landing = read("static", "landing.html");
-assert.ok(/data-buyer href="\/static\/buyer\.html\?new=1">Use the product/.test(landing), "the landing's main button opens the buyer view");
+assert.ok(/data-buyer href="\/static\/two-sided-demo\.html\?new=1">Use the product/.test(landing), "the landing's main button opens the one-screen demo");
 assert.ok(/data-product href="\/app"/.test(landing), "the artisan app is still linked");
+
+// ---- the artisan app outside thread mode keeps its own wording (the thread-mode relabelling is done in code, per request) ----
+const index = read("static", "index.html");
+assert.ok(/Submit &amp; Draft Quote/.test(index) && /Click here, then dictate with Wispr Flow/.test(index), "the main desk keeps its original button text and placeholder");
+const app = read("static", "app.js");
+assert.ok(/Create quote from text/.test(app) && /classList\.add\("thread-mode"\)/.test(app), "the thread-mode relabelling happens only in thread mode");
 
 console.log("test_story.js: all buyer view, artisan inbox and shared-module assertions passed");

@@ -9,8 +9,8 @@
   <title>Vyapar-Voice — Buyer view (sample data)</title>
   <link rel="manifest" href="/static/manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png" />
-  <link rel="stylesheet" href="/static/styles.css?v=27" />
-  <link rel="stylesheet" href="/static/story.css?v=27" />
+  <link rel="stylesheet" href="/static/styles.css?v=38" />
+  <link rel="stylesheet" href="/static/story.css?v=38" />
 </head>
 <body data-role="buyer">
   <a class="story-skip" href="#main">Skip to content</a>
@@ -24,31 +24,20 @@
         <span>Vyapar-Voice</span>
       </a>
       <span class="role-chip role-buyer" id="roleChip"><span aria-hidden="true">🛍</span> Buyer view</span>
-      <nav class="story-links" aria-label="Other pages">
-        <a href="/app">Artisan desk</a>
-        <a href="/sourcing">Full sourcing desk</a>
-      </nav>
+      <span class="story-demo-label">One request · two views</span>
     </header>
 
     <div class="story-sample-banner" role="note">
       <span class="story-sample-tag">SAMPLE DATA</span>
-      <span>Meera and Anju are <strong>fictional sample artisans</strong> made up for this demo. The artisan inbox is a second view of this same demo, played by you or the presenter. No real person receives anything.</span>
+      <span><strong>Demo profiles:</strong> Meera and Anju are fictional. You’ll play the chosen artisan in the inbox.</span>
     </div>
-
-    <ol class="stepper" id="stepper" aria-label="Demo progress">
-      <li data-step="choose"><span class="dot">1</span><span class="lbl">Choose</span></li>
-      <li data-step="request"><span class="dot">2</span><span class="lbl">Send request</span></li>
-      <li data-step="inbox"><span class="dot">3</span><span class="lbl">Artisan inbox</span></li>
-      <li data-step="reply"><span class="dot">4</span><span class="lbl">Voice reply</span></li>
-      <li data-step="response"><span class="dot">5</span><span class="lbl">Response</span></li>
-    </ol>
 
     <p class="status-line" id="statusLine" role="status" aria-live="polite"></p>
 
     <!-- 1. Two sample profiles -->
     <section id="chooseSection" aria-labelledby="chooseTitle">
       <h2 class="story-h" id="chooseTitle">Choose an artisan</h2>
-      <p class="section-sub">Two sample profiles from the Madhubani painting cluster. Compare them, then pick one to send a request to.</p>
+      <p class="section-sub">Choose one profile to send a request. All profiles are sample data.</p>
       <div class="profile-grid" id="profileGrid"></div>
     </section>
 
@@ -93,7 +82,6 @@
         </div>
       </div>
       <blockquote class="sent-quote" id="sentQuote"></blockquote>
-      <ol class="timeline" id="timeline"></ol>
       <div class="actions">
         <button type="button" class="btn btn-confirm btn-xl" id="openInboxBtn">Open artisan inbox</button>
         <button type="button" class="btn btn-secondary" id="startOverBtn">Start over</button>
@@ -112,12 +100,12 @@
     </section>
 
     <footer class="story-foot">
-      Sample data · fictional artisans · replies are confirmed by whoever plays the artisan in the inbox tab.
+      Sample data · fictional artisans · replies are confirmed by whoever plays the artisan in the artisan view.
       <a href="/landing">What is Vyapar-Voice?</a>
     </footer>
   </main>
 
-  <script src="/static/story_common.js?v=27"></script>
-  <script src="/static/buyer.js?v=27"></script>
+  <script src="/static/story_common.js?v=38"></script>
+  <script src="/static/buyer.js?v=38"></script>
 </body>
 </html>

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1020" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Vyapar-Voice — Two-sided demo</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png" />
+  <link rel="stylesheet" href="/static/two-sided-demo.css?v=38" />
+</head>
+<body>
+  <main class="demo-shell">
+    <header class="demo-header">
+      <a href="/landing" class="demo-brand"><img src="/static/icons/icon-192.png" alt="" /> Vyapar-Voice</a>
+      <p>One request, two sides</p>
+      <span class="demo-tag">SAMPLE DEMO</span>
+    </header>
+
+    <div class="demo-grid">
+      <section class="demo-panel buyer-panel" aria-labelledby="buyerTitle">
+        <header class="panel-heading"><span class="role-dot buyer-dot"></span><div><h1 id="buyerTitle">Buyer</h1><p>Send a request and receive the artisan’s confirmed quote.</p></div></header>
+        <iframe id="buyerFrame" title="Buyer view" src="about:blank"></iframe>
+      </section>
+
+      <section class="demo-panel artisan-panel" aria-labelledby="artisanTitle">
+        <header class="panel-heading"><span class="role-dot artisan-dot"></span><div><h2 id="artisanTitle">Artisan</h2><p id="artisanSubtitle">The request and reply composer will appear here.</p></div></header>
+        <iframe id="artisanFrame" title="Artisan inbox" src="about:blank"></iframe>
+      </section>
+    </div>
+    <footer>Fictional sample profiles · Quotes are demo data · No real artisan is contacted</footer>
+  </main>
+  <script src="/static/two-sided-demo.js?v=38"></script>
+</body>
+</html>

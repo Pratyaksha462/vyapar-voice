@@ -147,7 +147,7 @@
     <div class="links">
       <a href="#problem">The problem</a><a href="#how">How it works</a><a href="#not-translator">Not a translator</a><a href="#build">Under the hood</a><a href="#market">Market</a><a href="#risks">Risks</a>
     </div>
-    <a class="btn btn-primary btn-sm cta-nav" data-buyer href="/static/buyer.html?new=1">Use the product</a>
+    <a class="btn btn-primary btn-sm cta-nav" data-buyer href="/static/two-sided-demo.html?new=1">Use the product</a>
   </div>
 </nav>
 
@@ -159,7 +159,7 @@
       <h1>Say the deal. We check it says <em>what you meant</em>.</h1>
       <p class="lead">Vyapar-Voice is a voice-first negotiation assistant for India's artisans. Speak in your own language to any buyer. Before anything is sent, it reads the price, quantity and date back to you — and asks when two numbers sound alike.</p>
       <div class="cta-row">
-        <a class="btn btn-primary" data-buyer href="/static/buyer.html?new=1">Use the product →</a>
+        <a class="btn btn-primary" data-buyer href="/static/two-sided-demo.html?new=1">Use the product →</a>
         <a class="btn btn-ghost" href="https://youtu.be/vwILFdDneSI" target="_blank" rel="noopener">▶ Watch the demo</a>
         <a class="btn btn-ghost" href="#install">📲 Install on your phone</a>
       </div>
@@ -342,23 +342,23 @@
       <div class="card"><div class="ic">🍎</div><h3>iPhone (Safari)</h3><ol class="plain muted"><li>Open this page in Safari.</li><li>Tap Share.</li><li>Choose “Add to Home Screen”.</li></ol></div>
       <div class="card"><div class="ic">💻</div><h3>On a laptop? Scan.</h3><p class="muted">Open the artisan app on your phone:</p><div id="qrbox" aria-label="QR code to the artisan app"></div></div>
     </div>
-    <div class="cta-row"><a class="btn btn-primary" data-buyer href="/static/buyer.html?new=1">Use the product →</a><a class="btn btn-ghost" data-product href="/app">Open the artisan app</a><a class="btn btn-ghost" href="#build">How it's built</a></div>
+    <div class="cta-row"><a class="btn btn-primary" data-buyer href="/static/two-sided-demo.html?new=1">Use the product →</a><a class="btn btn-ghost" data-product href="/app">Open the artisan app</a><a class="btn btn-ghost" href="#build">How it's built</a></div>
   </div>
 </section>
 </main>
 
 <footer>
   <div class="wrap">
-    <div class="row"><a data-buyer href="/static/buyer.html?new=1">Use the product</a><a data-product href="/app">Artisan app</a><a href="https://youtu.be/vwILFdDneSI" target="_blank" rel="noopener">Demo video</a><a href="https://github.com/Pratyaksha462/vyapar-voice" target="_blank" rel="noopener">GitHub</a><a href="/sourcing">Sourcing demo</a><a href="/schemes">Schemes</a></div>
+    <div class="row"><a data-buyer href="/static/two-sided-demo.html?new=1">Use the product</a><a data-product href="/app">Artisan app</a><a href="https://youtu.be/vwILFdDneSI" target="_blank" rel="noopener">Demo video</a><a href="https://github.com/Pratyaksha462/vyapar-voice" target="_blank" rel="noopener">GitHub</a><a href="/sourcing">Sourcing demo</a><a href="/schemes">Schemes</a></div>
     <p>Built for the Scaler × Wispr Flow hackathon. Sourcing uses sample data. Scheme information links to official pages; check eligibility with your local office.</p>
   </div>
 </footer>
 
-<script src="/static/qr.js?v=27"></script>
+<script src="/static/qr.js?v=38"></script>
 <script>
 (function(){
   var PRODUCT_URL = "/app"; // the artisan's trade desk (also what an installed app opens): single place to change it
-  var BUYER_URL = "/static/buyer.html?new=1"; // "Use the product": the buyer view, which starts a fresh demo
+  var BUYER_URL = "/static/two-sided-demo.html?new=1"; // "Use the product": both sides of the sample trade in one screen
   document.querySelectorAll("[data-product]").forEach(function(a){ a.setAttribute("href", PRODUCT_URL); });
   document.querySelectorAll("[data-buyer]").forEach(function(a){ a.setAttribute("href", BUYER_URL); });
 

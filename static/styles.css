@@ -1068,5 +1068,24 @@ h1 { margin: 0; font-size: 1.6rem; }
 .thread-banner-questions { margin: 6px 0 0; padding-left: 1.2em; color: #fde68a; font-size: 0.9rem; overflow-wrap: anywhere; }
 .thread-banner-questions:empty { display: none; }
 .thread-banner-status { margin-top: 6px; font-weight: 700; font-size: 0.9rem; }
-body.embedded .header, body.embedded .app-tabs, body.embedded .demo-bar { display: none; }
+body.embedded .header, body.embedded .app-tabs, body.embedded .demo-bar,
+body.embedded .buyer-card, body.embedded #threadCard, body.embedded .manual-card,
+body.embedded .deal-bar, body.embedded .lang-switch-primary, body.embedded #moreLangsDetails,
+body.embedded #buyerContextPill, body.embedded .tip-card,
+body.embedded .input-mode-toggle, body.embedded #speakModePanel, body.embedded .venue-row,
+body.embedded .noise-wrap, body.embedded #startCallBtn,
+body.embedded .thread-banner-title, body.embedded .thread-banner-brief, body.embedded .thread-banner-questions { display: none !important; }
 body.embedded .container { padding-top: 8px; }
+body.embedded .thread-banner { padding: 8px 12px; margin-bottom: 8px; }
+body.embedded .voice-hub { margin-top: 0; }
+body.embedded .reply-lang-row { margin: 4px 0 8px; }
+body.embedded.thread-quote-sent #sendActions { display: none !important; }
+body.thread-mode .thread-inputs { display: flex; flex-direction: column; gap: 12px; }
+body.thread-mode #speakModePanel { display: block !important; order: 0; }
+body.thread-mode #dictateModePanel { order: 1; }
+body.thread-mode #micBtn {
+  min-height: 148px;
+  background: #16a34a !important;
+  box-shadow: 0 8px 24px rgba(22, 163, 74, 0.3);
+}
+body.thread-mode .speech-engine-row, body.thread-mode .call-bar { display: none !important; }

@@ -620,7 +620,7 @@ async function resumeDeal(dealId) {
   } catch {}
 }
 
-function startNewDealSession() {
+function startNewDealSession(options = {}) {
   stopSpeaking();
   state.editMode = false;
   state.currentDealId = null;
@@ -640,7 +640,7 @@ function startNewDealSession() {
   state.confirmChoices = [];
   state.priceSanityConfirmed = true;
   renderConfirmChoiceCard([]);
-  setPhase("IDLE", "Started a fresh buyer deal. Paste a buyer message or tap Speak.");
+  if (!options.quiet) setPhase("IDLE", "Started a fresh buyer deal. Paste a buyer message or tap Speak.");
 }
 
 if (els.newDealBtn) els.newDealBtn.addEventListener("click", startNewDealSession);
@@ -2606,6 +2606,7 @@ els.manualInput.addEventListener("keydown", (e) => {
 
 function setInputMode(mode) {
   const normalized = mode === "dictate" ? "dictate" : "speak";
+  const threadMode = document.body.classList.contains("thread-mode");
   state.inputMode = normalized;
   try { localStorage.setItem("vyaparInputMode", normalized); } catch {}
 
@@ -2616,11 +2617,11 @@ function setInputMode(mode) {
       pill.setAttribute("aria-checked", String(active));
     });
   }
-  if (els.speakModePanel) els.speakModePanel.classList.toggle("hidden", normalized !== "speak");
-  if (els.dictateModePanel) els.dictateModePanel.classList.toggle("hidden", normalized !== "dictate");
+  if (els.speakModePanel) els.speakModePanel.classList.toggle("hidden", !threadMode && normalized !== "speak");
+  if (els.dictateModePanel) els.dictateModePanel.classList.toggle("hidden", !threadMode && normalized !== "dictate");
   if (els.callHintBanner && normalized === "speak") els.callHintBanner.classList.add("hidden");
 
-  if (normalized === "dictate") {
+  if (normalized === "dictate" && !threadMode) {
     if (state.activeCall && state.activeCall.running) endHandsFreeCall();
     if (state.phase === "LISTENING" && state.abortListeningFn) state.abortListeningFn();
     if (els.wisprDictateInput) els.wisprDictateInput.focus();
@@ -3077,7 +3078,24 @@ if (els.tipDismiss) {
 // goes back to the buyer. Everything that came from the buyer is put on the page as text, never as HTML.
 const threadParams = new URLSearchParams(window.location.search);
 const THREAD_ID = /^\d+$/.test(threadParams.get("thread") || "") ? Number(threadParams.get("thread")) : null;
-if (threadParams.get("embedded") === "1") document.body.classList.add("embedded");
+if (threadParams.get("embedded") === "1" || THREAD_ID !== null) document.body.classList.add("embedded");
+if (THREAD_ID !== null) {
+  document.body.classList.add("thread-mode");
+  if (els.wisprDictateInput) {
+    els.wisprDictateInput.removeAttribute("autofocus");
+    if (document.activeElement === els.wisprDictateInput) els.wisprDictateInput.blur();
+  }
+  try { window.scrollTo(0, 0); } catch {}
+  const hint = document.getElementById("threadModeHint");
+  if (hint) hint.classList.remove("hidden");
+  const dictateHint = document.getElementById("dictateHint");
+  const dictateSub = document.getElementById("dictateSub");
+  if (dictateHint) dictateHint.textContent = "Type the artisan’s offer below, or dictate with Wispr Flow.";
+  if (dictateSub) dictateSub.textContent = "Microphone is ready above. You can type your offer here instead.";
+  if (els.wisprDictateInput) els.wisprDictateInput.placeholder = "Type the artisan’s offer, or dictate with Wispr Flow. Example: 12 pieces, ₹1,800 each, ready in 3 weeks.";
+  if (els.wisprSubmitBtn) els.wisprSubmitBtn.textContent = "Create quote from text";
+  if (els.confirmBtn) els.confirmBtn.textContent = "Confirm & send quote to buyer";
+}
 
 // A SHARE LINK (/?thread=ID&share=TOKEN) opened on any device. The token only lets this device read this one request
 // and send one quote. It is kept for this tab (sessionStorage) and taken out of the address bar straight away, so it
@@ -3145,13 +3163,17 @@ async function initThreadMode() {
     });
     if (SHARE_TOKEN) {
       const until = new Date(data.expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-      threadBanner(`Opened with a one-request link (valid until ${until}): it lets this device read this request and send one quote, nothing else. Reply by voice or with your Flow app text, then confirm.`);
+      threadBanner(`One-request link · valid until ${until}. Type or dictate your offer, verify the numbers, then tap Confirm & send.`);
     } else {
-      threadBanner("Reply by voice or with your Flow app text, then confirm to send your quote to the buyer.");
+      threadBanner("Type or dictate your offer, verify the numbers, then tap Confirm & send to the buyer.");
     }
     switchTab("negotiate");
-    if (els.buyerMsgInput) els.buyerMsgInput.value = data.brief.buyer_message_en;
-    await translateBuyerMessage(data.brief.buyer_message_en, { speak: false });
+    const buyerFollowups = (data.messages || []).filter((m) => m.role === "buyer" && m.kind === "question");
+    const latestBuyerMessage = buyerFollowups.length
+      ? buyerFollowups[buyerFollowups.length - 1].text
+      : data.brief.buyer_message_en;
+    if (els.buyerMsgInput) els.buyerMsgInput.value = latestBuyerMessage;
+    await translateBuyerMessage(latestBuyerMessage, { speak: false });
   } catch {
     state.thread = null;
     threadBanner("This sourcing request was not found on this device.", "bad");
@@ -3172,6 +3194,7 @@ async function submitThreadQuote() {
       threadBanner(`Quote not sent: ${body.detail || `HTTP ${res.status}`}`, "bad");
       return;
     }
+    document.body.classList.add("thread-quote-sent");
     threadBanner("✅ Quote sent to the buyer.", "ok");
     notifyThreadParent(state.thread.id, state.currentDraftId);
   } catch {
@@ -3202,15 +3225,19 @@ initReplyLang();
   const replySelect = document.getElementById("replyLangSelect");
   if (replySelect) replySelect.addEventListener("change", () => onReplyLangChange(replySelect.value));
 }
-setInputMode(state.inputMode);
+setInputMode(document.body.classList.contains("thread-mode") ? "speak" : document.body.classList.contains("embedded") ? "dictate" : state.inputMode);
 setSpeechEngine(state.speechEngine);
 loadStatus();
 loadShopProfile();
 loadDeals();
 loadHistory();
-if (state.currentDealId) {
+if (THREAD_ID !== null) {
+  // Thread quotes must use only the active buyer request, never a stale local negotiation.
+  startNewDealSession({ quiet: true });
+  initThreadMode();
+} else if (state.currentDealId) {
   resumeDeal(state.currentDealId);
 } else {
   updateActiveDealBadge("New Negotiation");
+  initThreadMode();
 }
-initThreadMode();

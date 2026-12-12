@@ -60,7 +60,7 @@ class TestReleaseDocs(unittest.TestCase):
                        "**L2 (Held-out eval scaffold", "**L3 (Single-thread share link",
                        "**M1 (A buyer says yes", "**M2 (Documentation", "**M3 (Wispr Flow API reframed",
                        "**M4 (Terse buyer numbers", "**M5 (Landing page and product route",
-                       "**M6 (The story page is the default front door", "**M10 (Speak-first product", "**M11 (More crafts"):
+                       "**M6 (The story page is the default front door", "**M10 (Speak-first product", "**M11 (More crafts", "**M12 (The request was read aloud again"):
             self.assertIn(marker, CHANGES, marker)
         review = CHANGES[CHANGES.index("## New Native-Script Strings"):]
         for item in ("Floor Price Guard Prompts", "Craft keyword lists", "Sourcing page UI strings", "Per-piece buyer-budget phrases", "Scheme passport",

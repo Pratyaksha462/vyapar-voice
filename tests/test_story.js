@@ -196,6 +196,13 @@ assert.ok(!/\/quote["'`]/.test(js.buyer + js.inbox), "neither page posts a quote
 assert.ok(/\/app\?thread=/.test(js.common) && /deskUrl\(state\.thread\.id, true\)/.test(js.inbox), "the reply box is the existing artisan desk, embedded");
 
 // ---- "Ask the buyer": the reader's English question is typed in for the artisan, and reaches the buyer ------------------
+// the request is read aloud by itself only the FIRST time it is opened (Back, a reload or a returning visit stay quiet), and leaving the page silences it
+const openRequestBody = js.inbox.slice(js.inbox.indexOf("function openRequest()"), js.inbox.indexOf("async function loadSummary"));
+assert.ok(openRequestBody.indexOf("S.isOpened(") > -1 && openRequestBody.indexOf("S.isOpened(") < openRequestBody.indexOf("S.markOpened("),
+  "openRequest asks whether the request was already opened BEFORE it marks it opened");
+assert.ok(/loadSummary\(\{ autoSpeak: firstOpen \}\)/.test(openRequestBody) && !/autoSpeak: true/.test(openRequestBody), "only a first opening reads aloud by itself");
+assert.ok(/addEventListener\("pagehide", stopSpeaking\)/.test(js.inbox), "leaving the page stops the voice");
+assert.ok(/autoSpeak && state\.summary && state\.summary\.text && !document\.hidden/.test(js.inbox), "a hidden page never starts talking");
 assert.ok(/clarify_question_en/.test(js.inbox) && /\$\("askText"\)\.value = question/.test(js.inbox), "the inbox types the reader's clarifying question into the box");
 assert.ok(/\/ask-buyer`/.test(js.inbox), "the inbox sends it through the ask-buyer route");
 assert.ok(/kind === "artisan_question"/.test(js.inbox) && /kind === "artisan_question"/.test(js.buyer), "both sides read the artisan's question by its own kind");

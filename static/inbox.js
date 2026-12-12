@@ -350,12 +350,15 @@
 
   function openRequest() {
     if (!state.thread) return;
+    // The request is read aloud by itself only the FIRST time it is opened. Coming back to one that was already opened
+    // (the browser's Back button, a reload, a restored tab) must not start talking on its own: Listen is one tap away.
+    const firstOpen = !S.isOpened(state.thread.id);
     state.open = true;
     S.markOpened(state.thread.id);      // demo signal: the buyer's page shows "opened"
     renderList();
     renderDetail();
     S.reveal($("detailSection"), "detailTitle");
-    if (!state.summary) loadSummary({ autoSpeak: true });
+    if (!state.summary) loadSummary({ autoSpeak: firstOpen });
     if (!state.frame) mountFrame();
     startPolling();
   }
@@ -382,7 +385,8 @@
       if (lang === state.lang) {
         state.summaryLoading = false;
         renderSummary();
-        if (autoSpeak && state.summary && state.summary.text) {
+        // never start talking in a page nobody is looking at (a hidden tab, or a page that is on its way out)
+        if (autoSpeak && state.summary && state.summary.text && !document.hidden) {
           listen({ isAuto: true });
         }
       }
@@ -623,6 +627,8 @@
       }
     });
     document.addEventListener("visibilitychange", () => { if (!document.hidden && state.thread) refreshThread(); });
+    // Leaving the page (a link, Back, closing the tab) silences it, also when the browser keeps the page for a quick return
+    window.addEventListener("pagehide", stopSpeaking);
 
     load(initialIds());
   }

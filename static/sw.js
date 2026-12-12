@@ -1,7 +1,7 @@
 // Minimal service worker: makes the app installable and keeps the shell
 // available offline. Network-first, so a fresh deploy is never masked by a
 // stale cache. API calls (including /api/tts audio) are never cached.
-const CACHE = "vyapar-voice-shell-v42";
+const CACHE = "vyapar-voice-shell-v43";
 const SHELL = [
   "/",
   "/app",
@@ -13,19 +13,19 @@ const SHELL = [
   "/static/buyer.html",
   "/static/inbox.html",
   "/static/two-sided-demo.html",
-  "/static/two-sided-demo.css?v=42",
-  "/static/two-sided-demo.js?v=42",
-  "/static/buyer.js?v=42",
-  "/static/inbox.js?v=42",
-  "/static/story_common.js?v=42",
-  "/static/story.css?v=42",
-  "/static/schemes.js?v=42",
-  "/static/sourcing.css?v=42",
-  "/static/qr.js?v=42",
-  "/static/sourcing.js?v=42",
-  "/static/styles.css?v=42",
-  "/static/call_flow.js?v=42",
-  "/static/app.js?v=42",
+  "/static/two-sided-demo.css?v=43",
+  "/static/two-sided-demo.js?v=43",
+  "/static/buyer.js?v=43",
+  "/static/inbox.js?v=43",
+  "/static/story_common.js?v=43",
+  "/static/story.css?v=43",
+  "/static/schemes.js?v=43",
+  "/static/sourcing.css?v=43",
+  "/static/qr.js?v=43",
+  "/static/sourcing.js?v=43",
+  "/static/styles.css?v=43",
+  "/static/call_flow.js?v=43",
+  "/static/app.js?v=43",
   "/static/noise_prompts.json",
   "/static/manifest.json",
   "/static/img/crafts/madhubani.jpg",

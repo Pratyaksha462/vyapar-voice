@@ -197,7 +197,7 @@ class TestLoader(unittest.TestCase):
 
 class TestProductNames(unittest.TestCase):
     def test_madhubani_and_sikki_are_recognised_and_read_back_in_every_script(self):
-        os.environ.pop("OPENAI_API_KEY", None)
+        [os.environ.pop(_k, None) for _k in ("OPENAI_API_KEY", "LLM_API_KEY", "ASR_API_KEY")]
         for lang in SUPPORTED_LANGS:
             with self.subTest(lang=lang):
                 r = asyncio.run(generate_b2b_draft("50 madhubani painting 800 rupees each 2 weeks", lang))

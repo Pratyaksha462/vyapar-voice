@@ -98,7 +98,7 @@ An artisan (a Banarasi silk weaver, a Madhubani painter, a brass-lamp maker) neg
 | Artisan Card / PM Vishwakarma / GI / Udyam ticks | **Self-declared** claims | always rendered "(self-declared)", never "verified" |
 | Scheme passport | **Static, sourced, non-authoritative** | **NOT OFFICIAL** banner, *last checked* date, "Check eligibility with your local office." |
 | Speech recognition | The browser's (Web Speech API); an optional server-side Whisper backup that has **never run with a real key**; accuracy on real noisy speech **not measured** | `/noise-test` is a harness, not a result |
-| OpenAI LLM / Whisper path | Implemented, **never run with a real key** in tests | needs `OPENAI_API_KEY` |
+| Text-model (LLM) and Whisper-style speech paths | Implemented for any OpenAI-compatible endpoint (OpenAI, Gemini's compatible URL, a local server); tests use fakes and **never a real key** | the LLM needs `LLM_API_KEY` (or the older `OPENAI_API_KEY`); speech needs its own `ASR_API_KEY` |
 | Native-language wording beyond the original Hindi/Marathi/Haryanvi read-backs | **First drafts**, pending native review | listed in `CHANGES.md` → "Needs native review" |
 | Accuracy on real noisy speech | **Not measured** | `/noise-test` is a harness, not a result |
 
@@ -144,7 +144,7 @@ flowchart LR
     UI -->|"/api/confirm /orders"| REC
 ```
 
-The back end is **one FastAPI module** (`app/main.py`, routes, SQLite access, rate limits) over small, pure-function modules (engine, verify, floor, deadlines, brief, …). The front end is **static files** served from `/static` (service worker `static/sw.js`, network-first, cache name `vyapar-voice-shell-v47`). All state is in one SQLite file, scoped by the `X-Device-Id` header (a random id the browser generates and keeps in `localStorage`).
+The back end is **one FastAPI module** (`app/main.py`, routes, SQLite access, rate limits) over small, pure-function modules (engine, verify, floor, deadlines, brief, …). The front end is **static files** served from `/static` (service worker `static/sw.js`, network-first, cache name `vyapar-voice-shell-v48`). All state is in one SQLite file, scoped by the `X-Device-Id` header (a random id the browser generates and keeps in `localStorage`).
 
 ### 2.2 Journey A: the artisan quotes a buyer
 
@@ -229,7 +229,7 @@ Each entry: **What** the user sees · **How** it works · **Code** · **Tests** 
 - **What:** ways to get a transcript, plus no-mic quick tests.
   1. **🎤 Speak** (the default where the browser can recognise speech): Chrome Web Speech (`hi-IN`, `mr-IN`, `gu-IN`, …) with interim text, auto-submit after a 3.5 s pause or on tap.
   2. **⌨️ Type** (the default in browsers without speech recognition, such as Safari and Firefox): type or paste the sentence; the phone keyboard's own dictation button works in the box. Nothing is focused at page load, so the page never jumps (it used to open about 1,000px down); only a tap on **Type** focuses the box, without scrolling. The choice is remembered under a new key (`vyaparInputModeV2`) so every device gets the new default once. See `docs/PHONE_SETUP.md`.
-  3. **Recorded audio → `POST /api/transcribe`** (optional Whisper via `ASR_API_KEY`/`OPENAI_API_KEY`; never run with a real key).
+  3. **Recorded audio → `POST /api/transcribe`** (optional Whisper via `ASR_API_KEY`, `ASR_BASE_URL` and `ASR_MODEL` **only**: it never uses the LLM's key or URL, so a Gemini setup for the text model cannot reach a speech endpoint; never run with a real key).
   4. **Hands-free Call Mode** (`static/call_flow.js`): a pure state machine (`IDLE → SPEAKING_BUYER → LISTENING_REPLY → SPEAKING_READBACK → LISTENING_CHOICE → ASKING_SEND → LISTENING_SEND → SENDING → ENDED`), half-duplex (never listens while speaking), 8 s silence re-prompts, spoken stop words, forced choices spoken and answered by voice. It needs the microphone (it refuses in Type mode and says so).
 - **Swappable:** the speech service is one step. A different speech-to-text service plugs in at `/api/transcribe` (server side) or in the browser; `GET /api/glossary` supplies the trade vocabulary to bias it (`app/glossary.py`), and `/noise-test` measures it against the browser's.
 - **Code:** `static/app.js`, `static/call_flow.js`, `app/glossary.py`, `app/main.py`.
@@ -341,7 +341,7 @@ See [section 2.6](#26-journey-e-schemes-and-my-ids). The page builds from `GET /
 ### F18. Offline-tolerant PWA
 
 - **What:** installable (manifest + `beforeinstallprompt`), mobile-first (`390×844` keyboard UX), three tabs, primary reviewed languages (hi, mr, hr, gu) plus a collapsible *More languages (beta)*, an online/offline badge fed by `/api/health`.
-- **How:** `static/sw.js` is network-first for pages and caches the shell only; **its cache name must be bumped whenever any static file changes** (currently `vyapar-voice-shell-v47`; asset URLs carry `?v=47`). Everything that reads or writes data needs the server.
+- **How:** `static/sw.js` is network-first for pages and caches the shell only; **its cache name must be bumped whenever any static file changes** (currently `vyapar-voice-shell-v48`; asset URLs carry `?v=48`). Everything that reads or writes data needs the server.
 - **Tests:** `tests/test_pages.py`, `tests/test_release_docs.py` (no stale version quoted).
 
 ### F21. Buyer → artisan story (tasks M7 and M8): the **Use the product** experience
@@ -396,7 +396,7 @@ Conventions: all data routes are scoped by the `X-Device-Id` header (≤ 64 char
 | `GET /artisan` | the artisan's own end (F22): who is waiting, the buyers, the orders | |
 | `GET /schemes` | scheme passport page | |
 | `GET /order/{order_id}` | server-rendered proforma order and receipt | 404 if unknown |
-| `GET /api/health` | `{status, engine_mode: rules\|llm, tts_available, version, demo_mode, flow:{configured, access_code_required}}` | the top-right badge reads this |
+| `GET /api/health` | `{status, engine_mode: rules\|llm, tts_available, version, demo_mode, llm:{configured, host}}` | the top-right badge reads this; `host` is the host only, never the key, path or model |
 | `GET /api/status` | `{openai_key_set, asr_key_set, supported_languages, engine_label}` | |
 | `POST /api/tts` | `{text, lang}` → `audio/mpeg` (edge-tts) | `tts` limit; 502 if unavailable |
 | `POST /api/transcribe` | `{audio_b64, mime_type, lang}` → text (optional Whisper) | 400 bad/short audio, 413 too large |
@@ -543,9 +543,9 @@ Nothing is required. All variables are optional:
 | `PUBLIC_BASE_URL` | request host | host inside share links (e.g. `https://vyapar-voice.onrender.com`) |
 | `LANDING_AT_ROOT` | on (the Dockerfile and `docker-compose.yml` also set `true` explicitly) | `/` opens the story page unless this is `false`, `0`, `no` or `off`, which makes `/` the product; `/app` is always the product and `/landing` always the story |
 | `SHARE_SECRET` | random, persisted | signs share links; change it to revoke every link |
-| `OPENAI_API_KEY` / `LLM_API_KEY` | unset | optional LLM enrichment (engine badge reads *llm*); falls back to rules on any error |
-| `OPENAI_BASE_URL`, `OPENAI_MODEL` | provider default, `gpt-4o-mini` | LLM endpoint and model |
-| `ASR_API_KEY`, `ASR_MODEL` | unset, `whisper-1` | optional server-side transcription |
+| `LLM_API_KEY` (older name `OPENAI_API_KEY`) | unset | the text model's key; unset = rules only. Read in one place, `app/llm_config.py` |
+| `LLM_BASE_URL` (older `OPENAI_BASE_URL`), `LLM_MODEL` (older `OPENAI_MODEL`) | `https://api.openai.com/v1`, `gpt-4o-mini` | the text model's endpoint and name (Gemini: `https://generativelanguage.googleapis.com/v1beta/openai`) |
+| `ASR_API_KEY`, `ASR_BASE_URL`, `ASR_MODEL` | unset, `https://api.openai.com/v1`, `whisper-1` | optional server-side transcription. **Its own settings only**: an LLM key or URL is never used for speech and the old `OPENAI_API_KEY` alone no longer switches it on |
 | `RATE_LIMIT_TTS` / `_LLM` / `_GENERAL` / `_SHARE` | 120 / 100 / 240 / 30 per minute | per-IP limits |
 
 Run: `docker compose up --build` (port 8000; `/` is the story page, the product is at `/app`) · `make demo` (= `DEMO_MODE=true docker compose up --build`) · locally `pip install -r requirements.txt && DB_PATH=./dev.db uvicorn app.main:app --port 8000` (the default `DB_PATH` is the Docker volume path; `/` is the story page there too, the product is at `/app`).
@@ -586,7 +586,7 @@ Buyer-side understanding: English, Hinglish (Roman Hindi), Hindi, Marathi, Gujar
 | `static/inbox.html` + `inbox.js` | the artisan inbox (F21): New request, summary and Listen in hi / mr / hr / gu with English captions, the existing desk embedded for the reply |
 | `static/story_common.js` | shared by both: profile and request content, inbox strings, pure helpers (Node-tested), demo state, API helper |
 | `static/story.css` | layout for both story pages; reuses the product's theme, buttons and language pills |
-| `static/manifest.json`, `static/sw.js` | PWA install (`start_url` is `/app`) and offline shell (cache `vyapar-voice-shell-v47`) |
+| `static/manifest.json`, `static/sw.js` | PWA install (`start_url` is `/app`) and offline shell (cache `vyapar-voice-shell-v48`) |
 
 No framework, no bundler, no build step. Pure logic is kept in small files that run in both the browser and Node so it can be unit-tested.
 
@@ -616,6 +616,7 @@ No framework, no bundler, no build step. Pure logic is kept in small files that 
 | `app/share.py` | HMAC share tokens |
 | `app/refdata.py` | reference-data loader |
 | `app/glossary.py` | trade vocabulary for any speech service (`GET /api/glossary`) |
+| `app/llm_config.py` | the one place the LLM and ASR environment variables are read: `LLM_*` (older `OPENAI_*` still work), `ASR_*` only for speech, the two flags `LLM_ASSIST` and `LLM_REWORD`, and `redact` (U0) |
 
 Other top-level: `Dockerfile` (Python 3.11; `COPY data ./reference_data`; `ENV LANDING_AT_ROOT=true` so the public URL opens on the story page), `docker-compose.yml` (one service, volume `vyapar_data`), `Makefile`, `.github/workflows/ci.yml` (runs exactly `make test`), `requirements.txt` (fastapi, uvicorn, httpx, pydantic, edge-tts), `dataset/`, `evals/`, `docs/`, `tests/`.
 The dataset tooling lives in `dataset/`: `eval_engine.py` (the artisan-side gate and held-out report), `eval_buyer.py` (the buyer-message cases and the case tool), `buyer_cases.jsonl`, `buyer_cases_pending.jsonl`, `heldout.jsonl`.
@@ -639,7 +640,7 @@ make import-chat FILE=chat.txt # review every Buyer line of a pasted conversatio
 
 ### 11.2 What is automated
 
-**615 automated tests** across 27 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
+**639 automated tests** across 28 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
 
 | Area | Test files |
 |---|---|
@@ -649,7 +650,7 @@ make import-chat FILE=chat.txt # review every Buyer line of a pasted conversatio
 | buyer reader and acceptance | `tests/test_buyer_language.py`, `tests/test_acceptance.py`, `tests/test_buyer_numbers.py` |
 | receipts, price check, who is selling | `tests/test_receipt.py`, `tests/test_pricing.py`, `tests/test_seller.py` |
 | the artisan's own end (buyers, orders, buyer details) | `tests/test_artisan.py` |
-| API, pages, speech | `tests/test_api.py`, `tests/test_pages.py`, `tests/test_glossary.py`, `tests/test_call_flow.js` |
+| API, pages, speech, provider keys | `tests/test_api.py`, `tests/test_pages.py`, `tests/test_glossary.py`, `tests/test_llm_config.py`, `tests/test_call_flow.js` |
 | sourcing | `tests/test_sourcing_data.py`, `tests/test_crafts.py`, `tests/test_brief.py`, `tests/test_threads.py` |
 | share link, QR | `tests/test_share.py`, `tests/test_qr.js` |
 | buyer view, artisan inbox | `tests/test_story.js` |

@@ -47,7 +47,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-os.environ.pop("OPENAI_API_KEY", None)  # always score the deterministic zero-key reader
+[os.environ.pop(_k, None) for _k in ("OPENAI_API_KEY", "LLM_API_KEY", "ASR_API_KEY")]  # always score the deterministic zero-key reader
 from app.engine import _local_translate_buyer_message  # noqa: E402
 from app.languages import SUPPORTED_LANGS  # noqa: E402
 

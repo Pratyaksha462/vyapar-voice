@@ -149,7 +149,7 @@ class ApiCase(unittest.TestCase):
     def setUp(self):
         self._env = mock.patch.dict(os.environ, {"VYAPAR_TODAY": "2026-12-11"})
         self._env.start()
-        for name in ("SHARE_SECRET", "PUBLIC_BASE_URL", "OPENAI_API_KEY"):
+        for name in ("SHARE_SECRET", "PUBLIC_BASE_URL", "OPENAI_API_KEY", "LLM_API_KEY", "ASR_API_KEY"):
             os.environ.pop(name, None)
         self.tmp = tempfile.TemporaryDirectory()
         main_mod.DB_PATH = Path(self.tmp.name) / "test.db"

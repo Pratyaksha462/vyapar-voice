@@ -59,7 +59,7 @@ class Pinned(unittest.TestCase):
     def setUp(self):
         self._old = os.environ.get("VYAPAR_TODAY")
         os.environ["VYAPAR_TODAY"] = TODAY
-        os.environ.pop("OPENAI_API_KEY", None)
+        [os.environ.pop(_k, None) for _k in ("OPENAI_API_KEY", "LLM_API_KEY", "ASR_API_KEY")]
 
     def tearDown(self):
         if self._old is None:

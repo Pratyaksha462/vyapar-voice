@@ -22,7 +22,7 @@ GOLD_ROW = json.loads((ROOT / "dataset" / "negotiation_gold.jsonl").read_text(en
 
 
 def run_eval(path, *flags):
-    env = {k: v for k, v in os.environ.items() if k != "OPENAI_API_KEY"}
+    env = {k: v for k, v in os.environ.items() if k not in ("OPENAI_API_KEY", "LLM_API_KEY", "ASR_API_KEY", "LLM_ASSIST", "LLM_REWORD")}
     return subprocess.run([sys.executable, str(EVAL), str(path), *flags], capture_output=True, text=True, cwd=ROOT, env=env, timeout=120)
 
 

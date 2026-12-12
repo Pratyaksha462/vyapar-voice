@@ -219,7 +219,7 @@ class TestApiAndBadges(unittest.TestCase):
     def setUp(self):
         self._old = os.environ.get("VYAPAR_TODAY")
         os.environ["VYAPAR_TODAY"] = "2026-12-11"
-        os.environ.pop("OPENAI_API_KEY", None)
+        [os.environ.pop(_k, None) for _k in ("OPENAI_API_KEY", "LLM_API_KEY", "ASR_API_KEY")]
         self.tmp = tempfile.TemporaryDirectory()
         main_mod.DB_PATH = Path(self.tmp.name) / "test.db"
         main_mod._rate_buckets.clear()

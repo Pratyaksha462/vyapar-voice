@@ -143,7 +143,7 @@ class TestQuoteWithoutQuantity(unittest.TestCase):
 
     def test_no_phantom_quantity_from_a_repeated_lead_time(self):
         import asyncio, os
-        os.environ.pop("OPENAI_API_KEY", None)
+        [os.environ.pop(_k, None) for _k in ("OPENAI_API_KEY", "LLM_API_KEY", "ASR_API_KEY")]
         from app.engine import generate_b2b_draft
 
         for lang, text in (("hi", "1500 rupees each, 2 weeks"), ("mr", "१५०० रुपये प्रति नग, २ आठवडे"), ("gu", "1500 રૂપિયા દરેક, 2 અઠવાડિયા")):

@@ -53,7 +53,7 @@ QUOTE = {
 
 
 def run(coro):
-    os.environ.pop("OPENAI_API_KEY", None)
+    [os.environ.pop(_k, None) for _k in ("OPENAI_API_KEY", "LLM_API_KEY", "ASR_API_KEY")]
     return asyncio.run(coro)
 
 
@@ -248,7 +248,7 @@ class TestApiWithARealDeal(unittest.TestCase):
         main_mod.init_db()
         self.client = TestClient(main_mod.app)
         self.h = {"X-Device-Id": "artisan-accept-1"}
-        os.environ.pop("OPENAI_API_KEY", None)
+        [os.environ.pop(_k, None) for _k in ("OPENAI_API_KEY", "LLM_API_KEY", "ASR_API_KEY")]
 
     def tearDown(self):
         main_mod._rate_buckets.clear()

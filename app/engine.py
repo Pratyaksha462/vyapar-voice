@@ -4,6 +4,7 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 import httpx
 
+from app import llm_config
 from app.buyer_intents import (
     NO_NUMBERS_TEXT,
     UNREADABLE_MESSAGE,
@@ -142,16 +143,18 @@ def _active_mode() -> str:
 
 
 def _llm_api_key() -> str:
-    return (os.getenv("OPENAI_API_KEY") or os.getenv("LLM_API_KEY") or "").strip()
+    """The text model's key: LLM_API_KEY, else OPENAI_API_KEY (app/llm_config.py is the one place that reads them)."""
+    return llm_config.llm_api_key()
 
 
 def _asr_api_key() -> str:
-    return (os.getenv("ASR_API_KEY") or os.getenv("OPENAI_API_KEY") or "").strip()
+    """The speech endpoint's OWN key (ASR_API_KEY). Never the LLM key: a Gemini key must not reach a speech endpoint."""
+    return llm_config.asr_api_key()
 
 
-def _openai_base_url(env_var: str = "OPENAI_BASE_URL") -> str:
-    raw = (os.getenv(env_var) or os.getenv("OPENAI_BASE_URL") or "https://api.openai.com/v1").strip()
-    return raw.rstrip("/")
+def _openai_base_url() -> str:
+    """The text model's endpoint (LLM_BASE_URL, else OPENAI_BASE_URL). The speech endpoint has its own: asr_base_url()."""
+    return llm_config.llm_base_url()
 
 
 # ---------------------------------------------------------------------------
@@ -1556,7 +1559,7 @@ async def _call_openai_llm(
                 f"{_openai_base_url()}/chat/completions",
                 headers={"Authorization": f"Bearer {api_key}"},
                 json={
-                    "model": os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
+                    "model": llm_config.llm_model(),
                     "response_format": {"type": "json_object"},
                     "messages": [
                         {"role": "system", "content": _system_prompt(_normalize_lang(lang))},
@@ -1605,7 +1608,7 @@ async def transcribe_audio_bytes(
     mime_type: str = "audio/webm",
     lang: str = DEFAULT_LANG,
 ) -> Dict[str, Any]:
-    """Venue-proof server ASR via Whisper when ASR_API_KEY/OPENAI_API_KEY is set; safe Zero-Key fallback."""
+    """Venue-proof server ASR via Whisper when ASR_API_KEY is set; safe Zero-Key fallback. It reads ONLY the ASR_* settings."""
     api_key = _asr_api_key()
     if not api_key:
         return {
@@ -1622,9 +1625,9 @@ async def transcribe_audio_bytes(
     try:
         async with httpx.AsyncClient(timeout=25.0) as client:
             resp = await client.post(
-                f"{_openai_base_url('ASR_BASE_URL')}/audio/transcriptions",
+                f"{llm_config.asr_base_url()}/audio/transcriptions",
                 headers={"Authorization": f"Bearer {api_key}"},
-                data={"model": os.getenv("ASR_MODEL", "whisper-1"), "language": whisper_lang},
+                data={"model": llm_config.asr_model(), "language": whisper_lang},
                 files={"file": (f"voice.{ext}", audio_bytes, mime_type)},
             )
             resp.raise_for_status()
@@ -2166,7 +2169,7 @@ async def _call_openai_buyer_translator(message: str, lang: str) -> Optional[Dic
                 f"{_openai_base_url()}/chat/completions",
                 headers={"Authorization": f"Bearer {api_key}"},
                 json={
-                    "model": os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
+                    "model": llm_config.llm_model(),
                     "response_format": {"type": "json_object"},
                     "messages": [
                         {"role": "system", "content": system_prompt},

@@ -208,7 +208,7 @@ node tests/test_call_flow.js && node tests/test_qr.js && node tests/test_story.j
 
 > 🧪 **Grow your own buyer test set.** `dataset/buyer_cases.jsonl` keeps terse buyer messages (`150 for 3`, `150 ruppes per piece`, `reduce by 50` …) together with what a person says they mean, and `make eval-buyer` (part of `make test`) fails if the reader gets any wrong. Add every conversation that surprises you: `make read MSG="150 for 3"` shows how we read it, `make add-case` saves one (we show our reading, you say if it is right), and `make import-chat FILE=chat.txt` takes a pasted conversation (`Buyer (English)` / the message, repeated). Messages the reader gets wrong wait in `dataset/buyer_cases_pending.jsonl` until a fix makes them pass. **It is a regression set written by the team that tuned the reader: it is not an accuracy number.** See `dataset/README.md`.
 
-**615 automated tests** (27 Python files plus 3 Node suites) guard the behaviour above. Every file, what it proves:
+**639 automated tests** (28 Python files plus 3 Node suites) guard the behaviour above. Every file, what it proves:
 
 | File | Tests | What it proves |
 |---|---|---|
@@ -226,6 +226,7 @@ node tests/test_call_flow.js && node tests/test_qr.js && node tests/test_story.j
 | `tests/test_receipt.py` | 4 | canonical terms SHA-256 stability, tamper detection, one-way device hashing, IST timestamps, XSS escaping in receipt rendering |
 | `tests/test_pricing.py` | 4 | per-device price sanity (`unusual`, `no_history`, `ok`, currency flip, cross-device privacy) |
 | `tests/test_sourcing_data.py` | 16 | eight fictional artisans in four crafts (first name only, `sample: true`, no contact fields anywhere), craft keywords en/hi/mr/gu, the reference-data loader (survives the Docker volume), Madhubani / Sikki read back in every script |
+| `tests/test_llm_config.py` | 24 | **provider plumbing and key hygiene**: `LLM_*` wins over the older `OPENAI_*` names and each falls back on its own; speech uses only `ASR_*` (a Gemini-style LLM setup makes no speech request at all, never reaches the speech URL, and the old OpenAI key alone no longer switches speech on); the text-model calls go to the LLM endpoint with the LLM key; `/api/health` shows `llm: {configured, host}` and nothing of the key, path or model; `scripts/llm_ping.py` checks endpoint, model and JSON mode, prints latency and never the key |
 | `tests/test_artisan.py` | 31 | **the artisan's own end** (`/artisan`): one read gives the buyers (who is waiting for a reply first, what each asked for, read from their own message), the confirmed orders (each receipt re-checked, tampering shows) and the numbers at the top (real orders only: a SIMULATED order is listed and tagged, never added to the confirmed value); details typed about a buyer are tidied, saved per device and never move an old buyer up the list; a title that is only a price is not used as a name; one device never sees another's; the page writes no markup from data, has no inline handlers, uses only documented routes, works offline, and has every string in en / hi / mr / hr / gu in the right script; a sample artisan's order is a sample whoever typed the reply (never in the real numbers, tagged **SAMPLE**), the sample demo's request read again by the desk on every reload collapses into one **SAMPLE** buyer and never counts as someone waiting, the way in from the demo, the inbox, the proforma and the story page, and `record: false` (translate only); plus the buyer-reader fix this page exposed (*can you do 100 scarves for 2 dollars each* is not an offer of 100, while *can you do 700 for 50 pieces* still is) |
 | `tests/test_seller.py` | 17 | **who is selling is on the deal**: the proforma and the WhatsApp summary name the seller (the artisan's own saved profile on their desk, the fictional sample artisan on a sample thread, never the device's profile or UPI under a fictional name), the seller is a snapshot that is not part of the tamper-evident terms (the fingerprint does not change), everything is escaped, an older order still opens, a simulated quote is signed by the sample artisan; the first-run setup card is hidden by default, never in the demo, keeps what is already saved, and exists in en / hi / mr / hr / gu in the right script |
 | `tests/test_crafts.py` | 17 | the craft pictures (real small JPEGs, labelled *Illustrative image*, alt text, never attached to a person), every craft's sample requests read cleanly and fit only that craft's artisans, a saree's one standard size is the craft's own and never shown as the buyer's words, Pattachitra named in every language, a request for each new craft goes brief → match → send → simulated quote, the credit and the landing's crafts section |
@@ -271,14 +272,15 @@ make demo
 DEMO_MODE=true docker compose up --build
 ```
 
-- **Phone hotspot tip:** college/hackathon hall Wi-Fi sometimes blocks `edge-tts` or Chrome Web Speech endpoints. Tethering via a phone hotspot enables the Indian neural voices and live Web Speech; if the internet drops completely, the PWA service worker (`sw.js`, cache `vyapar-voice-shell-v47`) serves cached pages and speaks via the browser's `speechSynthesis` fallback (shown in the top-right status badge via `/api/health`).
+- **Phone hotspot tip:** college/hackathon hall Wi-Fi sometimes blocks `edge-tts` or Chrome Web Speech endpoints. Tethering via a phone hotspot enables the Indian neural voices and live Web Speech; if the internet drops completely, the PWA service worker (`sw.js`, cache `vyapar-voice-shell-v48`) serves cached pages and speaks via the browser's `speechSynthesis` fallback (shown in the top-right status badge via `/api/health`).
 - **`DEMO_MODE=true`:** raises per-IP rate limits for back-to-back judge testing without disabling any safety or verification gate.
 
 ### Configuration (all optional)
 
 | Variable | Effect |
 |---|---|
-| `OPENAI_API_KEY` / `LLM_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL`, `ASR_API_KEY`, `ASR_MODEL` | optional LLM enrichment and server-side transcription (always falls back to the local engine) |
+| `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` (the older `OPENAI_*` names still work) | the optional text model: any OpenAI-compatible endpoint, Gemini included. Check it with `python3 scripts/llm_ping.py`. Always falls back to the local engine |
+| `ASR_API_KEY`, `ASR_BASE_URL`, `ASR_MODEL` | optional server-side transcription. **Separate from the text model**: it never uses an LLM key or URL |
 | `SHARE_SECRET`, `PUBLIC_BASE_URL`, `RATE_LIMIT_SHARE` | share links: signing secret (unset → a random one is stored in the database; on a disposable disk a redeploy then invalidates links; change it to revoke all), the host inside the link, and the limit (default 30/min) |
 | `DB_PATH`, `VYAPAR_REFERENCE_DIR`, `VYAPAR_TODAY` | SQLite file, reference-data folder, and a fixed "today" (`YYYY-MM-DD`) for rehearsing deadline demos |
 | `RATE_LIMIT_TTS`, `RATE_LIMIT_LLM`, `RATE_LIMIT_GENERAL`, `DEMO_MODE` | per-IP limits and the demo switch |
@@ -350,7 +352,7 @@ vyapar-voice/
 │                             #      index.html (the artisan desk), app.js, styles.css, sourcing.{html,js,css}, schemes.{html,js}, demo.html, noise-test.html,
 │                             #      artisan.{html,js,css} (the artisan's own end), call_flow.js, qr.js, noise_prompts.json, manifest.json, sw.js,
 │                             #      img/crafts/ (three illustrations of the demo crafts)
-├── tests/                    # 27 Python unittest files + 3 Node suites (test_call_flow.js, test_qr.js, test_story.js)
+├── tests/                    # 28 Python unittest files + 3 Node suites (test_call_flow.js, test_qr.js, test_story.js)
 └── .github/workflows/ci.yml  # runs exactly `make test`
 ```
 

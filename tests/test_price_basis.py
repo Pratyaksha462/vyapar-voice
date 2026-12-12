@@ -51,7 +51,7 @@ def _run(coro):
 
 
 def draft(text, lang="hi", **kw):
-    os.environ.pop("OPENAI_API_KEY", None)
+    [os.environ.pop(_k, None) for _k in ("OPENAI_API_KEY", "LLM_API_KEY", "ASR_API_KEY")]
     return _run(generate_b2b_draft(text, lang, **kw))
 
 

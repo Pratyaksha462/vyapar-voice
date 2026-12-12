@@ -23,6 +23,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Streamin
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from app import llm_config
 from app.brief import (
     ID_LABELS,
     SAMPLE_LABEL,
@@ -823,20 +824,21 @@ def get_glossary(request: Request) -> Dict[str, Any]:
 
 @app.get("/api/health")
 def get_health() -> Dict[str, Any]:
-    has_key = bool((os.getenv("OPENAI_API_KEY") or os.getenv("LLM_API_KEY") or "").strip())
     return {
         "status": "ok",
-        "engine_mode": "llm" if has_key else "rules",
+        "engine_mode": "llm" if llm_config.llm_configured() else "rules",
         "tts_available": edge_tts is not None,
         "version": app.version,
         "demo_mode": _is_demo_mode(),
+        # which text-model endpoint is configured: the HOST only, never the key, the path or the model's account
+        "llm": {"configured": llm_config.llm_configured(), "host": llm_config.llm_host()},
     }
 
 
 @app.get("/api/status")
 def get_status() -> Dict[str, Any]:
-    has_key = bool((os.getenv("OPENAI_API_KEY") or os.getenv("LLM_API_KEY") or "").strip())
-    has_asr = bool((os.getenv("ASR_API_KEY") or os.getenv("OPENAI_API_KEY") or "").strip())
+    has_key = llm_config.llm_configured()
+    has_asr = bool(llm_config.asr_api_key())          # the speech endpoint has its own key: an LLM key does not switch it on
     return {
         "status": "ok",
         "openai_key_set": has_key,

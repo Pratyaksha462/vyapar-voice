@@ -38,7 +38,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-os.environ.pop("OPENAI_API_KEY", None)  # always score the deterministic zero-key engine
+[os.environ.pop(_k, None) for _k in ("OPENAI_API_KEY", "LLM_API_KEY", "ASR_API_KEY")]  # always score the deterministic zero-key engine
 from app.engine import generate_b2b_draft  # noqa: E402
 
 # which artisan-language pack reads each script (the utterance language, not the buyer's)

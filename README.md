@@ -52,10 +52,10 @@ Built for the **Scaler × Wispr Flow – India Runs on Voice (Round 3 Grand Fina
 git clone https://github.com/Pratyaksha462/vyapar-voice.git   # 1. clone
 cd vyapar-voice
 docker compose up --build                                     # 2. run
-# 3. open http://localhost:8000
+# 3. open http://localhost:8000   (the story page; the product itself is at http://localhost:8000/app)
 ```
 
-Without Docker:
+Without Docker (here `/` is the product itself; set `LANDING_AT_ROOT=true` to open on the story page like Docker does):
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
@@ -151,7 +151,7 @@ flowchart LR
 
 | Layer | Tech | Notes |
 |-------|------|-------|
-| API | **FastAPI** (49 routes) | quote loop (`/api/draft`, `/api/edit`, `/api/resolve-choice`, `/api/reply`, `/api/readback`, `/api/confirm`, `/api/orders`), buyer reader (`/api/translate-buyer`), shop (`/api/profile`, `/api/floors`, `/api/deals`, `/api/history`), sourcing (`/api/brief`, `/api/match`, `/api/briefs/…`, `/api/threads/…`, `/api/shared/threads/…`), `/api/schemes`, speech (`/api/tts`, `/api/transcribe`, `/api/flow/token`), `/api/health`, `/api/status`. Every data route is scoped by `X-Device-Id`; per-IP rate limits. Full table in [FEATURES.md §4](FEATURES.md#4-api-reference) |
+| API | **FastAPI** (51 routes) | quote loop (`/api/draft`, `/api/edit`, `/api/resolve-choice`, `/api/reply`, `/api/readback`, `/api/confirm`, `/api/orders`), buyer reader (`/api/translate-buyer`), shop (`/api/profile`, `/api/floors`, `/api/deals`, `/api/history`), sourcing (`/api/brief`, `/api/match`, `/api/briefs/…`, `/api/threads/…`, `/api/shared/threads/…`), `/api/schemes`, speech (`/api/tts`, `/api/transcribe`, `/api/flow/token`), `/api/health`, `/api/status`. Every data route is scoped by `X-Device-Id`; per-IP rate limits. Full table in [FEATURES.md §4](FEATURES.md#4-api-reference) |
 | Storage | **SQLite** | `drafts`, `deals`, `deal_turns`, `orders`, `shop_profiles`, `price_floors`, `declared_ids`, `briefs`, `threads`, `app_secrets` (in the `vyapar_data` Docker volume) |
 | Understanding | **Zero-Key Pan-India parser** | spoken numbers (*do, das, pachas…*), native digits in 7 scripts, scales (`सौ` to `करोड़`), trade jargon (`2 kodi`, `zari`), qty × unit price = **order total** (+ optional GST), automatic fallback if optional LLM/Whisper keys are unset or fail |
 | Guards | pure-function modules | `verify`, `basis` (per piece / total), `floor`, `deadlines`, `confusables`, `pricing`, `receipt`: each has its own tests |
@@ -187,7 +187,7 @@ node tests/test_flow_asr.js && node tests/test_call_flow.js && node tests/test_q
 
 > 🧪 **Grow your own buyer test set.** `dataset/buyer_cases.jsonl` keeps terse buyer messages (`150 for 3`, `150 ruppes per piece`, `reduce by 50` …) together with what a person says they mean, and `make eval-buyer` (part of `make test`) fails if the reader gets any wrong. Add every conversation that surprises you: `make read MSG="150 for 3"` shows how we read it, `make add-case` saves one (we show our reading, you say if it is right), and `make import-chat FILE=chat.txt` takes a pasted conversation (`Buyer (English)` / the message, repeated). Messages the reader gets wrong wait in `dataset/buyer_cases_pending.jsonl` until a fix makes them pass. **It is a regression set written by the team that tuned the reader: it is not an accuracy number.** See `dataset/README.md`.
 
-**532 automated tests** (23 Python files plus 3 Node suites) guard the behaviour above. Every file, what it proves:
+**551 automated tests** (24 Python files plus 3 Node suites) guard the behaviour above. Every file, what it proves:
 
 | File | Tests | What it proves |
 |---|---|---|
@@ -213,6 +213,7 @@ node tests/test_flow_asr.js && node tests/test_call_flow.js && node tests/test_q
 | `tests/test_flow.py` (+ `tests/test_flow_asr.js`) | 8 | mocked `httpx` Flow token broker (missing key, 300 s token + key redaction, errors, daily cap and rollover, constant-time access code), `/api/glossary`, a fake-WebSocket `FlowASR` protocol test |
 | `tests/test_pages.py` (+ `tests/test_call_flow.js`) | 9 | hero Flow-app markup, `390×844` CSS, `/demo`, all 20 `/noise-test` prompts, `/flow-test`, primary vs beta language honesty, demo docs, Careful-mode UI, Hands-Free Call Mode (transitions, half-duplex, 8 s re-prompts, stop words, forced choice) |
 | `tests/test_api.py` | 11 | per-device history isolation, proxy-safe rate limiting, SQLite migration, `/api/orders` + `/order/{id}` isolation, `/api/health`, `/api/flow/token` cap and `403` guard, `/api/draft` `confirm_choices` + `/api/resolve-choice`, receipt tamper detection (skipped when `fastapi` is not installed) |
+| `tests/test_landing.py` | 19 | the story page and the routes: `/landing` and `/app` always work, `/` is the product unless `LANDING_AT_ROOT` is on (the Docker image turns it on), a `thread` link is always the product so share links and the live-artisan frame keep working, every landing button and internal link resolves, the live product frame is created only when the visitor taps, nothing on the page overclaims (test count, "synthetic dataset", "targets, not results", "our estimate", Flow API "planned"), every statistic has a source link, the manifest opens `/app`, one cache version everywhere |
 | `tests/test_release_docs.py` | 13 | the README and FEATURES test counts are the real count, every test file is listed here, **FEATURES.md names every route, table, env var, module, static file and test file that exists** (and no route that does not), `docs/KNOWN_LIMITATIONS.md` says what must be said, the demo script keeps its honesty lines, the Wispr Flow API is described as planned and the token lifetime in the docs is the real one, the changelog covers every task |
 
 ---
@@ -229,7 +230,8 @@ node tests/test_flow_asr.js && node tests/test_call_flow.js && node tests/test_q
   - [docs/FLOW_KEY_DAY_OF.md](docs/FLOW_KEY_DAY_OF.md): 10-minute switch-on kit for the day Wispr grants Flow API access
   - [docs/WISPR_FLOW.md](docs/WISPR_FLOW.md) · [docs/NOISE_TEST.md](docs/NOISE_TEST.md): how Flow is used; the noise-test protocol
 - **Interactive pages:**
-  - `/`: the artisan's trade desk (**Speak with Wispr Flow (app)** hero mode, **Careful mode** forced-choice twin confirmation, **Start Call** hands-free loop, language selector, 3-way Terms Verified gate, Price Sanity Check)
+  - `/landing`: the story page for a first-time visitor (the problem with sourced statistics, how it works, why it is not just a translator, market and risks, install on a phone, and a **Try it live** button that loads the real product in a phone frame on wide screens). English only. On the Docker image and Render `/` opens it (`LANDING_AT_ROOT=true`); in a plain local run `/` is the product
+  - `/app`: the artisan's trade desk, always (the installed app opens here). `/` is the same page when `LANDING_AT_ROOT` is off, and a `/?thread=…` link (a share link, or the live-artisan frame) is always the trade desk (**Speak with Wispr Flow (app)** hero mode, **Careful mode** forced-choice twin confirmation, **Start Call** hands-free loop, language selector, 3-way Terms Verified gate, Price Sanity Check)
   - `/sourcing`: the buyer's sourcing desk (brief → ranked sample artisans → threads → quote comparison → accept; live artisan desk; share link + QR)
   - `/schemes`: the scheme passport (static, sourced, **not official**)
   - `/demo`: two-sided split-screen demo (English buyer WhatsApp chat ↔ artisan trade desk via `postMessage`)
@@ -245,7 +247,7 @@ make demo
 DEMO_MODE=true docker compose up --build
 ```
 
-- **Phone hotspot tip:** college/hackathon hall Wi-Fi sometimes blocks `edge-tts` or Chrome Web Speech endpoints. Tethering via a phone hotspot enables the Indian neural voices and live Web Speech; if the internet drops completely, the PWA service worker (`sw.js`, cache `vyapar-voice-shell-v25`) serves cached pages and speaks via the browser's `speechSynthesis` fallback (shown in the top-right status badge via `/api/health`).
+- **Phone hotspot tip:** college/hackathon hall Wi-Fi sometimes blocks `edge-tts` or Chrome Web Speech endpoints. Tethering via a phone hotspot enables the Indian neural voices and live Web Speech; if the internet drops completely, the PWA service worker (`sw.js`, cache `vyapar-voice-shell-v26`) serves cached pages and speaks via the browser's `speechSynthesis` fallback (shown in the top-right status badge via `/api/health`).
 - **`DEMO_MODE=true`:** raises per-IP rate limits for back-to-back judge testing without disabling any safety or verification gate.
 
 ### Configuration (all optional)
@@ -257,6 +259,7 @@ DEMO_MODE=true docker compose up --build
 | `SHARE_SECRET`, `PUBLIC_BASE_URL`, `RATE_LIMIT_SHARE` | share links: signing secret (unset → a random one is stored in the database; on a disposable disk a redeploy then invalidates links; change it to revoke all), the host inside the link, and the limit (default 30/min) |
 | `DB_PATH`, `VYAPAR_REFERENCE_DIR`, `VYAPAR_TODAY` | SQLite file, reference-data folder, and a fixed "today" (`YYYY-MM-DD`) for rehearsing deadline demos |
 | `RATE_LIMIT_TTS`, `RATE_LIMIT_LLM`, `RATE_LIMIT_FLOW_TOKEN`, `RATE_LIMIT_GENERAL`, `DEMO_MODE` | per-IP limits and the demo switch |
+| `LANDING_AT_ROOT` | `true` makes `/` open the story page (`/landing`) instead of the product; the Dockerfile and `docker-compose.yml` set it, a plain local run leaves it off. `/app` is the product either way |
 
 The full table with defaults is in [FEATURES.md §7](FEATURES.md#7-configuration).
 
@@ -320,9 +323,9 @@ vyapar-voice/
 │                             #   buyer_cases.jsonl + buyer_cases_pending.jsonl + eval_buyer.py (the buyer-message dataset you grow yourself)
 ├── evals/                    # negotiation_cases.jsonl + run_eval.py (informational)
 ├── docs/                     # DEMO_SCRIPT, KNOWN_LIMITATIONS, BACKUP_PLAN, PHONE_FLOW, FLOW_KEY_DAY_OF, WISPR_FLOW, NOISE_TEST, GIF + screenshots
-├── static/                   # PWA: index.html, app.js, styles.css, sourcing.{html,js,css}, schemes.{html,js}, demo.html, noise-test.html,
+├── static/                   # PWA: landing.html (story page), index.html (the product), app.js, styles.css, sourcing.{html,js,css}, schemes.{html,js}, demo.html, noise-test.html,
 │                             #      flow-test.html, call_flow.js, flow_asr.js, qr.js, noise_prompts.json, manifest.json, sw.js
-├── tests/                    # 23 Python unittest files + 3 Node suites (test_flow_asr.js, test_call_flow.js, test_qr.js)
+├── tests/                    # 24 Python unittest files + 3 Node suites (test_flow_asr.js, test_call_flow.js, test_qr.js)
 └── .github/workflows/ci.yml  # runs exactly `make test`
 ```
 

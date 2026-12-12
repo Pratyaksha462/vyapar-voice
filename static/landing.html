@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Vyapar-Voice — say the deal, we check it says what you meant</title>
+  <meta name="description" content="A voice-first negotiation assistant for India's artisans. Speak in your own language; Vyapar-Voice checks every price, quantity and date before anything is sent." />
+  <meta name="theme-color" content="#0f172a" />
+  <meta property="og:title" content="Vyapar-Voice" />
+  <meta property="og:description" content="Voice-first negotiation for India's artisans — checked by ear before it is sent." />
+  <link rel="manifest" href="/static/manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png" />
+  <style>
+    :root{--bg:#0f172a;--bg2:#111c33;--card:#1e293b;--card2:#243247;--border:#334155;--text:#f8fafc;--muted:#a8b3c7;--yellow:#eab308;--yellow-soft:#fde68a;--green:#22c55e;--green-d:#16a34a;--red:#f87171;--blue:#60a5fa;--r:18px}
+    *{box-sizing:border-box}
+    html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+    body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans","Noto Sans Devanagari","Noto Sans Gujarati",sans-serif;line-height:1.55;overflow-x:hidden}
+    a{color:inherit}
+    .skip{position:absolute;left:-999px;top:8px;background:var(--yellow);color:#111;padding:8px 14px;border-radius:8px;z-index:100}
+    .skip:focus{left:8px}
+    .wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+    section{padding:64px 0;border-top:1px solid rgba(148,163,184,.12)}
+    @media(max-width:600px){section{padding:44px 0}}
+    .eyebrow{font-size:.78rem;letter-spacing:.14em;text-transform:uppercase;color:var(--yellow);font-weight:700;margin:0 0 10px}
+    h1,h2,h3{line-height:1.15;margin:0}
+    h2{font-size:clamp(1.6rem,4.4vw,2.35rem);letter-spacing:-.01em;margin-bottom:14px}
+    h3{font-size:1.08rem;margin-bottom:6px}
+    p{margin:0 0 12px}
+    .lead{font-size:clamp(1.02rem,2.4vw,1.2rem);color:var(--muted);max-width:62ch}
+    .muted{color:var(--muted)}
+    .small{font-size:.84rem}
+    /* nav */
+    nav.top{position:sticky;top:0;z-index:50;background:rgba(15,23,42,.88);backdrop-filter:blur(10px);border-bottom:1px solid rgba(148,163,184,.14);padding-top:env(safe-area-inset-top)}
+    nav.top .wrap{display:flex;align-items:center;gap:18px;height:58px}
+    .brand{display:flex;align-items:center;gap:10px;font-weight:800;text-decoration:none;letter-spacing:-.01em}
+    .brand img{width:28px;height:28px;border-radius:7px}
+    nav.top .links{display:none;gap:18px;margin-left:auto;font-size:.92rem}
+    nav.top .links a{text-decoration:none;color:var(--muted)}
+    nav.top .links a:hover{color:var(--text)}
+    nav.top .cta-nav{margin-left:auto}
+    @media(min-width:860px){nav.top .links{display:flex}nav.top .cta-nav{margin-left:0}}
+    .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 22px;border-radius:14px;font-weight:700;font-size:1rem;text-decoration:none;border:1px solid transparent;cursor:pointer;font-family:inherit}
+    .btn-primary{background:var(--yellow);color:#1a1405}
+    .btn-primary:hover{background:#facc15}
+    .btn-ghost{background:transparent;color:var(--text);border-color:var(--border)}
+    .btn-ghost:hover{background:rgba(148,163,184,.1)}
+    .btn-sm{min-height:40px;padding:0 16px;font-size:.92rem;border-radius:12px}
+    :focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+    /* hero */
+    .hero{padding:48px 0 56px;border-top:0;background:radial-gradient(1000px 420px at 85% -10%,rgba(234,179,8,.13),transparent 60%),radial-gradient(800px 380px at -10% 10%,rgba(37,99,235,.14),transparent 60%)}
+    .hero .grid{display:grid;gap:36px;align-items:center}
+    @media(min-width:900px){.hero .grid{grid-template-columns:1.1fr .9fr}.hero{padding:76px 0 84px}}
+    .hero h1{font-size:clamp(2.1rem,6.4vw,3.6rem);letter-spacing:-.025em;margin-bottom:16px}
+    .hero h1 em{font-style:normal;color:var(--yellow)}
+    .cta-row{display:flex;flex-wrap:wrap;gap:12px;margin:24px 0 18px}
+    .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+    .chip{font-size:.8rem;padding:6px 12px;border-radius:999px;border:1px solid var(--border);color:var(--muted);background:rgba(30,41,59,.6)}
+    /* phone mock */
+    .phone{width:min(330px,100%);margin:0 auto;background:#0b1222;border:2px solid #2b3a55;border-radius:34px;padding:12px;box-shadow:0 30px 70px rgba(0,0,0,.45)}
+    .screen{background:var(--bg);border-radius:24px;padding:16px 14px 14px;min-height:470px}
+    .screen .bar{display:flex;justify-content:space-between;font-size:.72rem;color:var(--muted);margin-bottom:10px}
+    .bubble{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:11px 12px;font-size:.9rem;margin-bottom:10px}
+    .bubble .tag{display:block;font-size:.68rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+    mark{background:var(--yellow);color:#1a1405;padding:1px 6px;border-radius:6px;font-weight:700;white-space:nowrap}
+    .ask{border:1px solid rgba(234,179,8,.55);background:rgba(234,179,8,.08);border-radius:14px;padding:12px;margin-bottom:10px}
+    .ask b{display:block;margin-bottom:8px;font-size:.92rem}
+    .ask .opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    .ask .opt{background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:10px 0;text-align:center;font-weight:800;font-size:1.25rem}
+    .ask .opt small{display:block;font-size:.7rem;font-weight:500;color:var(--muted)}
+    .ok{display:flex;align-items:center;gap:8px;background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.45);border-radius:12px;padding:9px 12px;font-weight:700;font-size:.88rem;color:#86efac;margin-bottom:10px}
+    .locked{background:#2a3446;color:#7c8aa3;border-radius:12px;padding:12px;text-align:center;font-weight:700;font-size:.9rem}
+    .illu{text-align:center;font-size:.72rem;color:var(--muted);margin-top:10px}
+    /* live product: the real app inside the phone, created only when the visitor taps (wide screens only) */
+    .live-frame{display:none;border-radius:24px;overflow:hidden;background:var(--bg)}
+    .live-frame iframe{display:block;width:100%;height:clamp(560px,76vh,740px);border:0;background:var(--bg)}
+    .phone.live{width:min(414px,100%)}
+    .phone.live .screen{display:none}
+    .phone.live .live-frame{display:block}
+    .live-actions{display:none;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px}
+    @media(min-width:900px){.live-actions{display:flex}}
+    /* cards & grids */
+    .grid2,.grid3,.grid4{display:grid;gap:16px;margin-top:26px}
+    @media(min-width:700px){.grid2{grid-template-columns:1fr 1fr}.grid3{grid-template-columns:repeat(3,1fr)}.grid4{grid-template-columns:repeat(2,1fr)}}
+    @media(min-width:980px){.grid4{grid-template-columns:repeat(4,1fr)}}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:20px}
+    .card .ic{font-size:1.5rem;margin-bottom:8px}
+    .stat{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:18px 18px 16px}
+    .stat .n{font-size:clamp(1.9rem,5vw,2.5rem);font-weight:800;color:var(--yellow);letter-spacing:-.02em;line-height:1.05}
+    .stat p{margin:6px 0 0;font-size:.92rem}
+    sup a{color:var(--blue);text-decoration:none;font-weight:700}
+    .story{border-left:4px solid var(--yellow);padding:6px 0 6px 18px;margin:22px 0;max-width:62ch}
+    .story p{font-size:1.05rem}
+    /* steps */
+    .steps{counter-reset:s;display:grid;gap:14px;margin-top:26px}
+    @media(min-width:800px){.steps{grid-template-columns:repeat(4,1fr)}}
+    .step{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:18px;position:relative}
+    .step:before{counter-increment:s;content:counter(s);position:absolute;top:-12px;left:16px;background:var(--yellow);color:#1a1405;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:.9rem}
+    .step .ic{font-size:1.6rem;margin:6px 0}
+    /* table */
+    .tbl{width:100%;border-collapse:separate;border-spacing:0;margin-top:22px;border:1px solid var(--border);border-radius:var(--r);overflow:hidden;background:var(--card)}
+    .tbl th,.tbl td{padding:13px 14px;text-align:left;font-size:.95rem;border-bottom:1px solid var(--border);vertical-align:top}
+    .tbl tr:last-child td{border-bottom:0}
+    .tbl th{background:var(--card2);font-size:.82rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+    .tbl .us{color:#86efac;font-weight:700}
+    .tbl .them{color:var(--muted)}
+    .scroll{overflow-x:auto}
+    /* flow strip */
+    .flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:22px}
+    .flow span.node{background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:9px 13px;font-weight:700;font-size:.9rem}
+    .flow span.arr{color:var(--yellow);font-weight:800}
+    /* funnel */
+    .funnel{display:grid;gap:10px;margin-top:22px}
+    .bar{border-radius:14px;padding:14px 18px;font-weight:700}
+    .bar small{display:block;font-weight:500;opacity:.92}
+    .b1{background:#27407a;width:100%}.b2{background:#2f56a8;width:82%}.b3{background:#c47f0a;width:64%;color:#fff}
+    @media(max-width:600px){.b2{width:92%}.b3{width:84%}}
+    .tag{display:inline-block;font-size:.72rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:3px 9px;border-radius:999px;margin-left:8px;vertical-align:middle}
+    .tag.sample{background:rgba(96,165,250,.16);color:#93c5fd;border:1px solid rgba(96,165,250,.45)}
+    .tag.hyp{background:rgba(234,179,8,.14);color:var(--yellow-soft);border:1px solid rgba(234,179,8,.45)}
+    .risk{border-left:4px solid var(--red)}
+    .risk h3{color:#fecaca}
+    .fix{margin-top:8px;font-size:.92rem;color:#bbf7d0}
+    /* install */
+    .install{display:grid;gap:18px;margin-top:24px}
+    @media(min-width:800px){.install{grid-template-columns:repeat(3,1fr)}}
+    #qrbox{background:#fff;border-radius:12px;padding:10px;width:164px;height:164px;margin-top:10px}
+    #qrbox svg{width:100%;height:100%;display:block}
+    ol.plain{padding-left:20px;margin:8px 0 0}
+    ol.plain li{margin-bottom:6px}
+    footer{padding:40px 0 60px;border-top:1px solid rgba(148,163,184,.14);font-size:.9rem;color:var(--muted)}
+    footer .row{display:flex;flex-wrap:wrap;gap:14px 24px;margin-bottom:12px}
+    footer a{color:var(--text)}
+    ul.src{padding-left:18px;margin:14px 0 0;font-size:.82rem;color:var(--muted)}
+    ul.src li{margin-bottom:5px}
+    ul.src a{color:var(--blue)}
+    @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+  </style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<nav class="top" aria-label="Main">
+  <div class="wrap">
+    <a class="brand" href="/landing"><img src="/static/icons/icon-192.png" alt="" width="28" height="28" /> Vyapar-Voice</a>
+    <div class="links">
+      <a href="#problem">The problem</a><a href="#how">How it works</a><a href="#not-translator">Not a translator</a><a href="#build">Under the hood</a><a href="#market">Market</a><a href="#risks">Risks</a>
+    </div>
+    <a class="btn btn-primary btn-sm cta-nav" data-product href="/app">Open the product</a>
+  </div>
+</nav>
+
+<main id="main">
+<section class="hero">
+  <div class="wrap grid">
+    <div>
+      <p class="eyebrow">Scaler × Wispr Flow · India Runs on Voice</p>
+      <h1>Say the deal. We check it says <em>what you meant</em>.</h1>
+      <p class="lead">Vyapar-Voice is a voice-first negotiation assistant for India's artisans. Speak in your own language to any buyer. Before anything is sent, it reads the price, quantity and date back to you — and asks when two numbers sound alike.</p>
+      <div class="cta-row">
+        <a class="btn btn-primary" data-product href="/app">Open the product →</a>
+        <a class="btn btn-ghost" href="https://youtu.be/vwILFdDneSI" target="_blank" rel="noopener">▶ Watch the demo</a>
+        <a class="btn btn-ghost" href="#install">📲 Install on your phone</a>
+      </div>
+      <div class="chips" aria-label="Highlights">
+        <span class="chip">Hindi · Marathi · Haryanvi · Gujarati</span>
+        <span class="chip">Runs with zero API keys</span>
+        <span class="chip">550+ automated tests</span>
+      </div>
+    </div>
+    <div>
+      <div class="phone" id="phone">
+        <div class="screen" id="phonePoster" role="img" aria-label="Illustration of the app asking: fifty or fifteen?">
+          <div class="bar"><span>Reply to buyer</span><span>🎙️ listening</span></div>
+          <div class="bubble"><span class="tag">You said</span>पचास पीस, पंद्रह डॉलर, दो हफ्ते</div>
+          <div class="bubble"><span class="tag">English reply</span>We can supply <mark>50 pieces</mark> at <mark>USD 15</mark> per piece, delivery in <mark>2 weeks</mark>.</div>
+          <div class="ask"><b>Fifty or fifteen? · पचास या पंद्रह?</b>
+            <div class="opts"><div class="opt">50<small>pachas</small></div><div class="opt">15<small>pandrah</small></div></div>
+          </div>
+          <div class="ok">✓ 4 of 4 terms match</div>
+          <div class="locked">🔒 Send — say “haan” to unlock</div>
+        </div>
+        <div class="live-frame" id="liveFrame"></div>
+      </div>
+      <div class="live-actions" id="liveActions">
+        <button class="btn btn-primary btn-sm" id="tryLive" type="button">▶ Try it live — the real product</button>
+        <button class="btn btn-ghost btn-sm" id="closeLive" type="button" hidden>✕ Back to the picture</button>
+        <a class="btn btn-ghost btn-sm" data-product href="/app">Open full screen</a>
+      </div>
+      <p class="illu" id="illu" aria-live="polite">Illustration of the real flow</p>
+    </div>
+  </div>
+</section>
+
+<section id="problem">
+  <div class="wrap">
+    <p class="eyebrow">The problem</p>
+    <h2>Skill is not the bottleneck. Language is.</h2>
+    <p class="lead">India's weavers and craftspeople make export-grade work. When a buyer's message arrives in English, many cannot read it or type a professional reply.</p>
+    <div class="story">
+      <p><b>A typical Tuesday.</b> A boutique messages a Varanasi weaver on WhatsApp: “Can you supply 40 scarves at $12 each?” She cannot read it. She waits for a relative to translate and type. By then the buyer has moved on, or a middleman has taken the order — and most of the margin.</p>
+    </div>
+    <div class="grid4">
+      <div class="stat"><div class="n">35.22 lakh</div><p>handloom weavers and allied workers; over 72% are women<sup><a href="#s1">[1]</a></sup></p></div>
+      <div class="stat"><div class="n">66.3%</div><p>of weaver households earn under ₹5,000 a month<sup><a href="#s2">[2]</a></sup></p></div>
+      <div class="stat"><div class="n">1 in 4</div><p>weavers have no formal education<sup><a href="#s2">[2]</a></sup></p></div>
+      <div class="stat"><div class="n">64.66 lakh</div><p>handloom and handicraft artisans in India<sup><a href="#s3">[3]</a></sup></p></div>
+    </div>
+    <ul class="src" id="sources">
+      <li id="s1">[1] Ministry of Textiles via PIB — <a href="https://static.pib.gov.in/WriteReadData/specificdocs/documents/2026/aug/doc202686945201.pdf" target="_blank" rel="noopener">Fourth All India Handloom Census 2019-20 summary</a></li>
+      <li id="s2">[2] Fourth All India Handloom Census 2019-20, summarised by PARI — <a href="https://ruralindiaonline.org/mr/library/resource/fourth-all-india-handloom-census-2019-2020/" target="_blank" rel="noopener">income</a> · <a href="https://ruralindiaonline.org/te/library/resource/fourth-all-india-handloom-census-2019-2020/" target="_blank" rel="noopener">education</a></li>
+      <li id="s3">[3] PIB backgrounder on handicrafts — <a href="https://pib.gov.in/PressReleasePage.aspx?PRID=2200859" target="_blank" rel="noopener">64.66 lakh artisans; ₹33,123 crore handicraft exports in 2024-25</a></li>
+    </ul>
+  </div>
+</section>
+
+<section id="why-voice">
+  <div class="wrap">
+    <p class="eyebrow">Why voice wins</p>
+    <h2>The interface that fits a workbench.</h2>
+    <div class="grid3">
+      <div class="card"><div class="ic">🧵</div><h3>Hands are busy</h3><p class="muted">At the loom or the bench, typing is a stop-work event. Speaking is not.</p></div>
+      <div class="card"><div class="ic">🗣️</div><h3>Speaking is easy. Reading English is not.</h3><p class="muted">Many artisans speak fluent mixed Hindi, Marathi or Gujarati and little written English.</p></div>
+      <div class="card"><div class="ic">🔢</div><h3>Deals are spoken in numbers</h3><p class="muted">“Pachas piece, pandrah dollar, do hafte.” The terms are said out loud — so they can be checked out loud.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="how">
+  <div class="wrap">
+    <p class="eyebrow">How it works</p>
+    <h2>The whole deal, by voice.</h2>
+    <p class="lead">Once you press Start, hands-free call mode runs all four steps by voice.</p>
+    <div class="steps">
+      <div class="step"><div class="ic">🎧</div><h3>Hear the buyer</h3><p class="muted">Reads the message, spots the intent — enquiry, haggling, acceptance — and speaks a summary in your language.</p></div>
+      <div class="step"><div class="ic">🗣️</div><h3>Reply by speaking</h3><p class="muted">Say only your terms. Product and quantity carry over; trade units like “2 kodi” become 40.</p></div>
+      <div class="step"><div class="ic">👂</div><h3>Check by ear</h3><p class="muted">Every number is read back in your language. Look-alike numbers like 15 and 50 trigger a question.</p></div>
+      <div class="step"><div class="ic">✅</div><h3>Say “haan” to send</h3><p class="muted">Nothing is sent until you confirm. You get a receipt of exactly what you agreed.</p></div>
+    </div>
+    <div class="flow" aria-label="Pipeline">
+      <span class="node">Your voice</span><span class="arr">→</span><span class="node">Parse</span><span class="arr">→</span><span class="node">Verify 3 ways</span><span class="arr">→</span><span class="node">Ask if unsure</span><span class="arr">→</span><span class="node">Read back</span><span class="arr">→</span><span class="node">“Haan”</span><span class="arr">→</span><span class="node">Receipt</span>
+    </div>
+  </div>
+</section>
+
+<section id="not-translator">
+  <div class="wrap">
+    <p class="eyebrow">Why it's not just a translator</p>
+    <h2>A translator says what was said. We make sure you never agree to what you didn't mean.</h2>
+    <div class="scroll">
+    <table class="tbl">
+      <thead><tr><th>What matters in a deal</th><th>A typical translation tool</th><th>Vyapar-Voice</th></tr></thead>
+      <tbody>
+        <tr><td>Remembers the deal across messages</td><td class="them">Starts fresh each time</td><td class="us">✓ Quantity, price, currency and dates carry over</td></tr>
+        <tr><td>“₹40,000 for three sarees” — per piece or total?</td><td class="them">Translates the words</td><td class="us">✓ Asks, then recalculates per-piece and total</td></tr>
+        <tr><td>“Fifty” or “fifteen” in a noisy room</td><td class="them">Passes it through</td><td class="us">✓ Asks which, and blocks sending until you answer</td></tr>
+        <tr><td>Deadline vs. what you can deliver</td><td class="them">Not checked</td><td class="us">✓ Warns when your lead time misses the buyer's date</td></tr>
+        <tr><td>Your minimum price</td><td class="them">Not known</td><td class="us">✓ Warns before you quote below your floor</td></tr>
+        <tr><td>A record of what was agreed</td><td class="them">None</td><td class="us">✓ Voice-confirmed order receipt with a tamper-evident fingerprint</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p class="muted small" style="margin-top:12px">“Typical translation tool” describes general text and voice translators, not any one product.</p>
+  </div>
+</section>
+
+<section id="buyers">
+  <div class="wrap">
+    <p class="eyebrow">For buyers too</p>
+    <h2>Any buyer, any language. Start close to home.</h2>
+    <p class="lead">The buyer may write in Hindi, Marathi, Gujarati or English. Domestic designers, boutiques and wholesalers are the first customers; exporters follow.</p>
+    <div class="grid2">
+      <div class="card"><div class="ic">🖼️</div><h3>Source from craft clusters <span class="tag sample">Sample data</span></h3><p class="muted">An interior designer says: “12 Madhubani paintings, A3, ₹5,000 each, in three weeks.” The brief is structured, sent to artisans, and the quotes come back side by side — per piece, total and against the deadline.</p><a class="btn btn-ghost btn-sm" href="/sourcing">Try the sourcing demo</a></div>
+      <div class="card"><div class="ic">📋</div><h3>Know the schemes <span class="tag sample">Info only</span></h3><p class="muted">PM Vishwakarma, ODOP, GI tags and the Artisan Card, summarised with links to the official pages. We never decide eligibility, and IDs are shown as self-declared.</p><a class="btn btn-ghost btn-sm" href="/schemes">See the scheme cards</a></div>
+    </div>
+  </div>
+</section>
+
+<section id="build">
+  <div class="wrap">
+    <p class="eyebrow">Under the hood</p>
+    <h2>Built to be trusted, not just to demo.</h2>
+    <p class="lead">The core is deterministic and testable, because a price must never be a guess. Every dependency has a fallback.</p>
+    <div class="grid3">
+      <div class="card"><h3>Deterministic core</h3><p class="muted">Rules, a trade glossary and number normalisation across scripts. Same input, same output, no keys needed.</p></div>
+      <div class="card"><h3>Three-way verification</h3><p class="muted">What you said, the English draft and the spoken read-back are compared term by term before the send gate opens.</p></div>
+      <div class="card"><h3>Ask, don't guess</h3><p class="muted">Unclear slang, a missing price, an unclear price basis or look-alike numbers produce a spoken question, not a made-up quote.</p></div>
+      <div class="card"><h3>Fallbacks everywhere</h3><p class="muted">Speech: Wispr Flow app dictation or browser speech, then typing (Wispr Flow API streaming is planned, awaiting access). Voice: neural → browser. Installable, with an offline shell.</p></div>
+      <div class="card"><h3>Tested</h3><p class="muted">550+ automated tests, a 1,500-case synthetic dataset with a CI gate on wrong totals, and node tests for the call state machine.</p></div>
+      <div class="card"><h3>Privacy basics</h3><p class="muted">Data is scoped per device, share links are signed and expire, output is escaped, and endpoints are rate-limited.</p></div>
+    </div>
+    <p class="muted" style="margin-top:16px">Read the code and the honest limits: <a href="https://github.com/Pratyaksha462/vyapar-voice" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/Pratyaksha462/vyapar-voice/blob/feat/wispr-flow-engine/docs/KNOWN_LIMITATIONS.md" target="_blank" rel="noopener">Known limitations</a></p>
+  </div>
+</section>
+
+<section id="market">
+  <div class="wrap">
+    <p class="eyebrow">Market and adoption</p>
+    <h2>Millions of artisans. A first wedge we can reach.</h2>
+    <div class="funnel">
+      <div class="bar b1">64.66 lakh<small>handloom and handicraft artisans<sup><a href="#s3">[3]</a></sup></small></div>
+      <div class="bar b2">35.22 lakh<small>of them handloom weavers and allied workers<sup><a href="#s1">[1]</a></sup></small></div>
+      <div class="bar b3">10–15 lakh<small>independent artisans, master weavers and micro-exporters with smartphones and WhatsApp — <b>our estimate</b></small></div>
+    </div>
+    <p class="muted small" style="margin-top:10px">Handicraft exports alone were ₹33,123 crore in 2024-25 (excluding hand-knotted carpets)<sup><a href="#s3">[3]</a></sup>. Domestic buyers add to this.</p>
+    <div class="grid3">
+      <div class="card"><h3>1 · Cluster pilots (months 1–2)</h3><p class="muted">Varanasi silk, Tirupur knitwear, Moradabad brassware, Madhubani painting — through master weavers, craft NGOs and women's self-help groups. A zero-install web-app link on WhatsApp.</p></div>
+      <div class="card"><h3>2 · Peer loop (months 3–6)</h3><p class="muted">As early users close orders faster, neighbours join through cluster WhatsApp groups. More languages and voice-only onboarding.</p></div>
+      <div class="card"><h3>3 · Beyond</h3><p class="muted">More buyer languages, price memory per cluster, and a buyer-side sourcing layer.</p></div>
+    </div>
+    <div class="grid2">
+      <div class="card"><h3>Who else is here <span class="tag hyp">Landscape</span></h3><p class="muted">Government and private platforms such as IndiaHandmade, GeM and others list and sell products<sup><a href="https://ianslive.in/indiahandmade-brings-over-64-lakh-artisans-into-digital-commerce--20260706161542" target="_blank" rel="noopener">[4]</a></sup>. The negotiation itself still happens in chat — often in English. Vyapar-Voice is the voice layer in the artisan's language that can sit beside them.</p></div>
+      <div class="card"><h3>How it can earn <span class="tag hyp">Hypothesis</span></h3><p class="muted">Free for artisans. Buyers — designers, boutiques, hotels — pay per sourcing project or confirmed order. NGOs and cluster bodies can sponsor onboarding. To be tested in pilots.</p></div>
+    </div>
+    <ul class="src"><li>[4] IANS, July 2026 — <a href="https://ianslive.in/indiahandmade-brings-over-64-lakh-artisans-into-digital-commerce--20260706161542" target="_blank" rel="noopener">Indiahandmade brings over 64 lakh artisans into digital commerce</a></li></ul>
+  </div>
+</section>
+
+<section id="risks">
+  <div class="wrap">
+    <p class="eyebrow">Risks and challenges</p>
+    <h2>What could go wrong — and what we do about it.</h2>
+    <div class="grid2">
+      <div class="card risk"><h3>Speech is misheard in loud rooms</h3><p class="muted">No recogniser is perfect, and a “verified” badge proves consistency, not what was said.</p><p class="fix">→ Read-back in your language, look-alike-number questions, price sanity checks, and a send gate you must open.</p></div>
+      <div class="card risk"><h3>Some language templates are still under review</h3><p class="muted">Gujarati and newer templates need native-speaker review before real use.</p><p class="fix">→ Native-speaker review before any pilot; until then these languages are treated as beta.</p></div>
+      <div class="card risk"><h3>No pilot yet</h3><p class="muted">Our targets are targets, not results. The market figures above are public statistics; the 10–15 lakh is our estimate.</p><p class="fix">→ Cluster pilots with consented, measured sessions, and a held-out evaluation set written by people who did not tune the parser.</p></div>
+      <div class="card risk"><h3>Vendors, networks and costs</h3><p class="muted">Speech and voice services can be slow, costly or unavailable.</p><p class="fix">→ Every layer has a fallback, the app boots with zero keys, and the shell works offline.</p></div>
+    </div>
+    <div class="card" style="margin-top:16px"><h3>90-day pilot targets</h3><p class="muted" style="margin:0">5+ voice-confirmed replies per active artisan per week · replies in minutes, not hours · 60%+ 30-day retention with under 10% retries on numbers and prices. <b>Targets, not results.</b></p></div>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <p class="eyebrow">Take it with you</p>
+    <h2>Install it on your phone.</h2>
+    <p class="lead">No app store, no password. It installs from the browser and opens straight into the product.</p>
+    <div class="install">
+      <div class="card"><div class="ic">🤖</div><h3>Android (Chrome)</h3><p class="muted">Tap the button, then “Install”.</p><button class="btn btn-primary btn-sm" id="installBtn" type="button" hidden>Install the app</button><p class="muted small" id="installNote">If the button does not appear, open the Chrome menu and choose “Install app”.</p></div>
+      <div class="card"><div class="ic">🍎</div><h3>iPhone (Safari)</h3><ol class="plain muted"><li>Open this page in Safari.</li><li>Tap Share.</li><li>Choose “Add to Home Screen”.</li></ol></div>
+      <div class="card"><div class="ic">💻</div><h3>On a laptop? Scan.</h3><p class="muted">Open the product on your phone:</p><div id="qrbox" aria-label="QR code to the product"></div></div>
+    </div>
+    <div class="cta-row"><a class="btn btn-primary" data-product href="/app">Open the product →</a><a class="btn btn-ghost" href="#build">How it's built</a></div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="row"><a data-product href="/app">Product</a><a href="https://youtu.be/vwILFdDneSI" target="_blank" rel="noopener">Demo video</a><a href="https://github.com/Pratyaksha462/vyapar-voice" target="_blank" rel="noopener">GitHub</a><a href="/sourcing">Sourcing demo</a><a href="/schemes">Schemes</a></div>
+    <p>Built for the Scaler × Wispr Flow hackathon. Sourcing uses sample data. Scheme information links to official pages; check eligibility with your local office.</p>
+  </div>
+</footer>
+
+<script src="/static/qr.js?v=26"></script>
+<script>
+(function(){
+  var PRODUCT_URL = "/app"; // single place to change if the product route moves
+  document.querySelectorAll("[data-product]").forEach(function(a){ a.setAttribute("href", PRODUCT_URL); });
+
+  // The real product, live, inside the phone. Created only when the visitor taps (so the app's autofocus, microphone
+  // prompt and loading cost never happen unasked), and only offered on wide screens (CSS hides the buttons below 900px).
+  var phone = document.getElementById("phone"), frameBox = document.getElementById("liveFrame"),
+      tryBtn = document.getElementById("tryLive"), closeBtn = document.getElementById("closeLive"),
+      illu = document.getElementById("illu"), illuText = illu ? illu.textContent : "";
+  function startLive() {
+    if (!phone || !frameBox || frameBox.firstChild) return;
+    var f = document.createElement("iframe");
+    f.src = PRODUCT_URL; // same origin: the very same app, the same saved device, nothing is sent anywhere else
+    f.title = "Vyapar-Voice, running live";
+    f.setAttribute("allow", "microphone; autoplay; clipboard-write");
+    f.setAttribute("referrerpolicy", "same-origin");
+    frameBox.appendChild(f);
+    phone.classList.add("live");
+    tryBtn.hidden = true; closeBtn.hidden = false;
+    if (illu) illu.textContent = "This is the real product, running live. Tap a Quick Test button to try it.";
+  }
+  function stopLive() {
+    if (frameBox) frameBox.textContent = "";
+    if (phone) phone.classList.remove("live");
+    tryBtn.hidden = false; closeBtn.hidden = true;
+    if (illu) illu.textContent = illuText;
+  }
+  if (tryBtn) tryBtn.addEventListener("click", startLive);
+  if (closeBtn) closeBtn.addEventListener("click", stopLive);
+
+  // QR to the product (dependency-free encoder shipped with the app)
+  try {
+    var box = document.getElementById("qrbox");
+    if (box && window.QR && QR.encode) {
+      var m = QR.encode(location.origin + PRODUCT_URL);
+      box.appendChild(QR.svgElement(document, m));
+    } else if (box) { box.textContent = location.origin + PRODUCT_URL; box.style.fontSize = ".8rem"; box.style.color = "#111"; }
+  } catch (e) {}
+
+  // The service worker (the same one the product registers) is what makes Chrome offer "Install the app" from here too.
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function(){ navigator.serviceWorker.register("/sw.js").catch(function(){}); });
+  }
+
+  // Android / Chrome install prompt
+  var deferred = null, btn = document.getElementById("installBtn"), note = document.getElementById("installNote");
+  window.addEventListener("beforeinstallprompt", function(e){
+    e.preventDefault(); deferred = e;
+    if (btn) { btn.hidden = false; }
+    if (note) note.hidden = true;
+  });
+  if (btn) btn.addEventListener("click", function(){
+    if (!deferred) return;
+    deferred.prompt();
+    deferred.userChoice.finally(function(){ deferred = null; btn.hidden = true; });
+  });
+  window.addEventListener("appinstalled", function(){ if (btn) btn.hidden = true; if (note) { note.hidden = false; note.textContent = "Installed. Open Vyapar-Voice from your home screen."; } });
+  if (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) {
+    // Already installed: go straight to the product.
+    location.replace(PRODUCT_URL + location.search);
+  }
+})();
+</script>
+</body>
+</html>

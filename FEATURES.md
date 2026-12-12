@@ -145,7 +145,7 @@ flowchart LR
     UI -->|"/api/confirm /orders"| REC
 ```
 
-The back end is **one FastAPI module** (`app/main.py`, routes, SQLite access, rate limits) over small, pure-function modules (engine, verify, floor, deadlines, brief, …). The front end is **static files** served from `/static` (service worker `static/sw.js`, network-first, cache name `vyapar-voice-shell-v25`). All state is in one SQLite file, scoped by the `X-Device-Id` header (a random id the browser generates and keeps in `localStorage`).
+The back end is **one FastAPI module** (`app/main.py`, routes, SQLite access, rate limits) over small, pure-function modules (engine, verify, floor, deadlines, brief, …). The front end is **static files** served from `/static` (service worker `static/sw.js`, network-first, cache name `vyapar-voice-shell-v26`). All state is in one SQLite file, scoped by the `X-Device-Id` header (a random id the browser generates and keeps in `localStorage`).
 
 ### 2.2 Journey A: the artisan quotes a buyer
 
@@ -342,11 +342,12 @@ See [section 2.6](#26-journey-e-schemes-and-my-ids). The page builds from `GET /
 ### F18. Offline-tolerant PWA
 
 - **What:** installable (manifest + `beforeinstallprompt`), mobile-first (`390×844` keyboard UX), three tabs, primary reviewed languages (hi, mr, hr, gu) plus a collapsible *More languages (beta)*, an online/offline badge fed by `/api/health`.
-- **How:** `static/sw.js` is network-first for pages and caches the shell only; **its cache name must be bumped whenever any static file changes** (currently `vyapar-voice-shell-v25`; asset URLs carry `?v=25`). Everything that reads or writes data needs the server.
+- **How:** `static/sw.js` is network-first for pages and caches the shell only; **its cache name must be bumped whenever any static file changes** (currently `vyapar-voice-shell-v26`; asset URLs carry `?v=26`). Everything that reads or writes data needs the server.
 - **Tests:** `tests/test_pages.py`, `tests/test_release_docs.py` (no stale version quoted).
 
 ### F19. Demo and judge tooling
 
+- **`/landing`** (task M5): a story page for a first-time visitor, with a drawing of the "fifty or fifteen?" moment (labelled *Illustration of the real flow*) and, on screens 900 px or wider, a **Try it live** button that loads the real product (`/app`) in a phone-sized frame only after a tap (so no microphone prompt or autofocus happens unasked). Statistics carry source links; the market funnel's last bar and the pilot targets are labelled *our estimate* and *targets, not results*. The Docker image opens on it (`LANDING_AT_ROOT=true`); the stage demo should use `/demo` or `/app`. `tests/test_landing.py` (19).
 - **`/demo`**: two-sided split screen: an English buyer's WhatsApp-style chat ↔ the artisan's desk, linked by `postMessage` (origin and frame checked).
 - **`/noise-test`**: 20 prompts × (A) Browser mic, (B) Flow-app dictation, (C) Flow API (shows *not run – no key* when unconfigured) across quiet/medium/loud, with CSV export (`static/noise_prompts.json`, `docs/NOISE_TEST.md`).
 - **`/flow-test`**: Wispr Flow WebSocket debug console with runtime-tunable chunk size/timeouts and a redacted frame log.
@@ -369,7 +370,9 @@ Conventions: all data routes are scoped by the `X-Device-Id` header (≤ 64 char
 
 | Method and path | Purpose | Notes |
 |---|---|---|
-| `GET /` | the artisan's trade desk (PWA shell) | |
+| `GET /` | the artisan's trade desk (PWA shell), or the story page when `LANDING_AT_ROOT` is on | a request with a `thread` query parameter (share link, live-artisan frame) is always the trade desk |
+| `GET /app` | the artisan's trade desk, always | the installed PWA opens here (`manifest.start_url`) |
+| `GET /landing` | the story page, always | English only |
 | `GET /sw.js` | service worker | served from root for scope |
 | `GET /demo` | split-screen buyer ↔ artisan demo | |
 | `GET /noise-test` | 20-prompt noise harness | |
@@ -520,6 +523,7 @@ Nothing is required. All variables are optional:
 | `VYAPAR_TODAY` | today (IST) | pin "today" as `YYYY-MM-DD` when rehearsing deadline demos |
 | `DEMO_MODE` | off | `true` raises rate limits for judge testing; no gate is disabled |
 | `PUBLIC_BASE_URL` | request host | host inside share links (e.g. `https://vyapar-voice.onrender.com`) |
+| `LANDING_AT_ROOT` | off (the Dockerfile and `docker-compose.yml` set `true`) | `true`, `1`, `yes` or `on` makes `/` open the story page; `/app` is always the product and `/landing` always the story |
 | `SHARE_SECRET` | random, persisted | signs share links; change it to revoke every link |
 | `WISPR_FLOW_API_KEY` | unset | **planned**: enables `POST /api/flow/token` and live streaming (`fl-…`) once Wispr grants access; inert while unset |
 | `WISPR_FLOW_BASE` | Wispr default | override the Flow API base URL |
@@ -530,7 +534,7 @@ Nothing is required. All variables are optional:
 | `ASR_API_KEY`, `ASR_MODEL` | unset, `whisper-1` | optional server-side transcription |
 | `RATE_LIMIT_TTS` / `_LLM` / `_FLOW_TOKEN` / `_GENERAL` / `_SHARE` | 120 / 100 / 20 / 240 / 30 per minute | per-IP limits |
 
-Run: `docker compose up --build` (port 8000) · `make demo` (= `DEMO_MODE=true docker compose up --build`) · locally `pip install -r requirements.txt && DB_PATH=./dev.db uvicorn app.main:app --port 8000` (the default `DB_PATH` is the Docker volume path).
+Run: `docker compose up --build` (port 8000; `/` is the story page, the product is at `/app`) · `make demo` (= `DEMO_MODE=true docker compose up --build`) · locally `pip install -r requirements.txt && DB_PATH=./dev.db uvicorn app.main:app --port 8000` (the default `DB_PATH` is the Docker volume path).
 
 ---
 
@@ -562,7 +566,8 @@ Buyer-side understanding: English, Hinglish (Roman Hindi), Hindi, Marathi, Gujar
 | `static/demo.html` | split-screen demo (`postMessage`) |
 | `static/noise-test.html` + `noise_prompts.json` | noise benchmark |
 | `static/flow-test.html` | Flow debug console |
-| `static/manifest.json`, `static/sw.js` | PWA install and offline shell (cache `vyapar-voice-shell-v25`) |
+| `static/landing.html` | the story page (English only, no framework): the problem with sourced statistics, how it works, why it is not just a translator, market and risks, install; a **Try it live** button creates an iframe of `/app` on wide screens, only when tapped |
+| `static/manifest.json`, `static/sw.js` | PWA install (`start_url` is `/app`) and offline shell (cache `vyapar-voice-shell-v26`) |
 
 No framework, no bundler, no build step. Pure logic is kept in small files that run in both the browser and Node so it can be unit-tested.
 
@@ -593,7 +598,7 @@ No framework, no bundler, no build step. Pure logic is kept in small files that 
 | `app/refdata.py` | reference-data loader |
 | `app/flow.py` | Wispr Flow token broker and glossary |
 
-Other top-level: `Dockerfile` (Python 3.11; `COPY data ./reference_data`), `docker-compose.yml` (one service, volume `vyapar_data`), `Makefile`, `.github/workflows/ci.yml` (runs exactly `make test`), `requirements.txt` (fastapi, uvicorn, httpx, pydantic, edge-tts), `dataset/`, `evals/`, `docs/`, `tests/`.
+Other top-level: `Dockerfile` (Python 3.11; `COPY data ./reference_data`; `ENV LANDING_AT_ROOT=true` so the public URL opens on the story page), `docker-compose.yml` (one service, volume `vyapar_data`), `Makefile`, `.github/workflows/ci.yml` (runs exactly `make test`), `requirements.txt` (fastapi, uvicorn, httpx, pydantic, edge-tts), `dataset/`, `evals/`, `docs/`, `tests/`.
 The dataset tooling lives in `dataset/`: `eval_engine.py` (the artisan-side gate and held-out report), `eval_buyer.py` (the buyer-message cases and the case tool), `buyer_cases.jsonl`, `buyer_cases_pending.jsonl`, `heldout.jsonl`.
 
 ---
@@ -615,7 +620,7 @@ make import-chat FILE=chat.txt # review every Buyer line of a pasted conversatio
 
 ### 11.2 What is automated
 
-**532 automated tests** across 23 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
+**551 automated tests** across 24 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
 
 | Area | Test files |
 |---|---|
@@ -629,6 +634,7 @@ make import-chat FILE=chat.txt # review every Buyer line of a pasted conversatio
 | share link, QR | `tests/test_share.py`, `tests/test_qr.js` |
 | schemes, IDs | `tests/test_schemes.py` |
 | evaluation scaffold | `tests/test_heldout.py` |
+| story page and routes | `tests/test_landing.py` |
 | documentation honesty | `tests/test_release_docs.py` |
 
 ### 11.3 What was only checked by hand (not in CI)

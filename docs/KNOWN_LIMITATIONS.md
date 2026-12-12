@@ -33,6 +33,13 @@ Last updated `2026-12-11` for release candidate `finale-rc1`. This is what Vyapa
 - **Not every link was opened by the build machine.** `myscheme.gov.in`, `gem.gov.in` and `ipindia.gov.in` returned HTTP 200; **`india.gov.in` (ODOP) and `handicrafts.gov.in` timed out**, and `myscheme.gov.in` draws the scheme details in the browser, so **no script re-read the figures** (`link_check` in `data/schemes.json` says so). A person must open all five links and compare the amounts before release.
 - The GI-tag card links to the IP India site because no deeper official page was supplied.
 
+## The story page (`/landing`)
+
+- **The statistics were not re-read by a script.** The weaver, income, education, artisan-count and export figures cite PIB and PARI pages (source links on the page). The PIB page refused an automated fetch (HTTP 403), so a person must open sources [1] to [4] and compare the numbers before quoting them aloud. The "10 to 15 lakh" reachable market, the revenue idea and the 90-day pilot targets are **our estimate, a hypothesis and targets, not results**, and the page says so.
+- **English only.** No Hindi, Marathi, Haryanvi or Gujarati version of the page exists; it is written for reviewers and first-time visitors, not for artisans (`CHANGES.md`, M5 and "Needs native review").
+- **The phone drawing is an illustration**, labelled as such. **Try it live** shows the real product but is offered on screens 900 px wide or more only.
+- **The public URL is only as new as the last deploy from `main`.** The page appears on Render only after `main` is merged and redeployed.
+
 ## Engineering
 
 - The optional OpenAI path was not exercised with a real key; the zero-key local engine is the tested path.

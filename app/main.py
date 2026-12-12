@@ -490,6 +490,12 @@ def _is_demo_mode() -> bool:
     return os.getenv("DEMO_MODE", "").strip().lower() in ("1", "true", "yes", "on")
 
 
+def _landing_at_root() -> bool:
+    """True when `/` should open the story page (landing.html) instead of the product. The Dockerfile turns it on (so the
+    Render URL opens on the story); a plain local run and the test-suite leave it off, so `/` is the product as before."""
+    return os.getenv("LANDING_AT_ROOT", "").strip().lower() in ("1", "true", "yes", "on")
+
+
 def _effective_rate_limit(bucket: str) -> Tuple[int, int]:
     limit, window = RATE_LIMITS[bucket]
     if _is_demo_mode() and limit > 0:
@@ -2892,9 +2898,25 @@ def serve_flow_test() -> FileResponse:
     return FileResponse(STATIC_DIR / "flow-test.html", headers={"Cache-Control": "no-cache"})
 
 
-@app.get("/")
-def serve_home() -> FileResponse:
+@app.get("/landing", include_in_schema=False)
+def serve_landing() -> FileResponse:
+    """The story page (landing.html): always here, whatever `/` does."""
+    return FileResponse(STATIC_DIR / "landing.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/app", include_in_schema=False)
+def serve_app() -> FileResponse:
+    """The product (the artisan's trade desk): always here, whatever `/` does."""
     return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/")
+def serve_home(request: Request) -> FileResponse:
+    # With LANDING_AT_ROOT on, the root URL opens the story page. A link that carries `thread` (a share link, or the
+    # sourcing page's live-artisan frame) is the product, so those keep working unchanged.
+    if _landing_at_root() and "thread" not in request.query_params:
+        return serve_landing()
+    return serve_app()
 
 
 @app.get("/sw.js", include_in_schema=False)

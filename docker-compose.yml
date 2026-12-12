@@ -12,6 +12,8 @@ services:
       - FLOW_ACCESS_CODE=${FLOW_ACCESS_CODE:-}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - DEMO_MODE=${DEMO_MODE:-false}
+      # / opens the story page (landing); the product is at /app. Set to false for / = the product.
+      - LANDING_AT_ROOT=${LANDING_AT_ROOT:-true}
     volumes:
       - vyapar_data:/app/data
     restart: unless-stopped

@@ -144,7 +144,7 @@ flowchart LR
     UI -->|"/api/confirm /orders"| REC
 ```
 
-The back end is **one FastAPI module** (`app/main.py`, routes, SQLite access, rate limits) over small, pure-function modules (engine, verify, floor, deadlines, brief, …). The front end is **static files** served from `/static` (service worker `static/sw.js`, network-first, cache name `vyapar-voice-shell-v48`). All state is in one SQLite file, scoped by the `X-Device-Id` header (a random id the browser generates and keeps in `localStorage`).
+The back end is **one FastAPI module** (`app/main.py`, routes, SQLite access, rate limits) over small, pure-function modules (engine, verify, floor, deadlines, brief, …). The front end is **static files** served from `/static` (service worker `static/sw.js`, network-first, cache name `vyapar-voice-shell-v50`). All state is in one SQLite file, scoped by the `X-Device-Id` header (a random id the browser generates and keeps in `localStorage`).
 
 ### 2.2 Journey A: the artisan quotes a buyer
 
@@ -341,7 +341,7 @@ See [section 2.6](#26-journey-e-schemes-and-my-ids). The page builds from `GET /
 ### F18. Offline-tolerant PWA
 
 - **What:** installable (manifest + `beforeinstallprompt`), mobile-first (`390×844` keyboard UX), three tabs, primary reviewed languages (hi, mr, hr, gu) plus a collapsible *More languages (beta)*, an online/offline badge fed by `/api/health`.
-- **How:** `static/sw.js` is network-first for pages and caches the shell only; **its cache name must be bumped whenever any static file changes** (currently `vyapar-voice-shell-v48`; asset URLs carry `?v=48`). Everything that reads or writes data needs the server.
+- **How:** `static/sw.js` is network-first for pages and caches the shell only; **its cache name must be bumped whenever any static file changes** (currently `vyapar-voice-shell-v50`; asset URLs carry `?v=50`). Everything that reads or writes data needs the server.
 - **Tests:** `tests/test_pages.py`, `tests/test_release_docs.py` (no stale version quoted).
 
 ### F21. Buyer → artisan story (tasks M7 and M8): the **Use the product** experience
@@ -361,6 +361,13 @@ See [section 2.6](#26-journey-e-schemes-and-my-ids). The page builds from `GET /
 - **How:** one read, `GET /api/artisan/overview` (device-scoped like every list; nothing invented: what a buyer asked is read from their own saved message). The only write is `PUT /api/deals/{deal_id}/buyer`, three additive columns on `deals` (`buyer_name`, `buyer_place`, `buyer_note`). A buyer with no name is shown by the deal's title; a title that is only a price (`$2`) is replaced by the buyer's first words. Every receipt is re-checked when the list is read (a changed order shows *Receipt does not match*). An order made from a sourcing request is labelled with that request. The page is built without markup written from data, in hi / mr / hr / gu / en (the desk's own language setting), and is part of the offline shell.
 - **What it does not have, on purpose:** no buyer accounts, contact numbers or identity checks (a buyer here is a saved negotiation plus what the artisan typed), no payments, nothing shared between devices.
 - **Tests:** `tests/test_artisan.py`. **Limits:** see `docs/KNOWN_LIMITATIONS.md`.
+
+### F23. Validated LLM assist and reword (task U1, `app/llm_assist.py`, `docs/LLM_ASSIST.md`)
+
+- **What:** two optional, **off-by-default** uses of a language model on top of the rules, neither able to change a number. **Assist** (`LLM_ASSIST=1`): when the rules asked the artisan to repeat, or the words contain a number the rules could not place (*"tu 1200 bol aur 50 bhej"* was read as 1200 pieces), the model is asked for the terms as strict JSON `{quantity, unit, price, currency, price_basis, lead_days, product, intent}`. The answer is checked against what was said, and a surviving suggestion comes back as `assist_suggestion` beside the rules' own, untouched reading. The desk shows a card with a **spoken yes / no question** in hi / mr / hr / gu (tap or voice); only a yes sends one plain sentence built from the confirmed terms (`assist_confirmed: true`) through the normal route, so the read-back, the three-way check, the forced choices and the send gate all apply. **Reword** (`LLM_REWORD=1`): the model's English quote and read-back may replace the plain ones only if the set of numbers, currencies and months is the plain text's and no promise (shipping, free, discount, guarantee, advance, payment terms, in en / hi / mr / gu) was added; one failure keeps both plain texts. The same check guards the buyer-message summary. Header badge: **LLM assist: ON / OFF** (from `/api/health` `llm.assist`).
+- **How:** `validate_slots`: exact keys and types; every number must be in the transcript as the engine reads it (digits, seven native scripts, number words, scale words, dozens; weeks and months become days only when said); a currency only if named; `price_basis` `unit` / `total` only if said out loud, else `unknown`. Any failure discards the whole suggestion. The call: temperature 0, 3 s timeout, SHA-256 cache (the answer is re-validated on every use), circuit breaker (3 failures in a row switch it off for 60 s, then one trial), inside the existing `llm` rate-limit bucket (`/api/draft`, `/api/translate-buyer`). Only the spoken text is sent, after removing e-mails, links, UPI ids, phone numbers and long ids; no profile, name field or id. The assist is not offered for a buyer's *which number is the price* doubt (that question belongs to the buyer).
+- **Tests:** `tests/test_llm_assist.py` (fake HTTP client only): a valid suggestion, a hallucinated number rejected, a timeout, the breaker, the cache, never auto-applied (the draft is the rules' own and no draft is confirmed), no personal field sent, free shipping and a changed number rejected in a reword, the existing overwrite path guarded, the card and its five-language strings. Run end to end in a real browser against a fake endpoint.
+- **Limits:** the privacy trade-off (a spoken name cannot be removed), and the model cannot help where the rules' own number reading fails (a number word the engine does not know is not "in the transcript"). See `docs/KNOWN_LIMITATIONS.md`.
 
 ### F19. Demo and judge tooling
 
@@ -406,12 +413,12 @@ Conventions: all data routes are scoped by the `X-Device-Id` header (≤ 64 char
 | `GET /api/floors` | the device's floor prices | |
 | `POST /api/floors` | `{product, amount, currency, lang}` set "never below X" (`product:"*"` = all) | |
 | `DELETE /api/floors` | remove one floor (`product`, `currency` query) | |
-| `POST /api/draft` | transcript → draft (`DraftResponse`) | `{transcript, lang, reply_lang, buyer_context, deal_id, careful_mode}`; empty → 400 |
+| `POST /api/draft` | transcript → draft (`DraftResponse`) | `{transcript, lang, reply_lang, buyer_context, deal_id, careful_mode, assist_confirmed}`; empty → 400. With `LLM_ASSIST=1` the answer may carry `assist_suggestion` (a checked suggestion, never applied) and with `LLM_REWORD=1` `llm_reword` (see F23) |
 | `POST /api/edit` | voice edit of a previous draft | `{instruction, previous_draft, previous_entities, …}` |
 | `POST /api/resolve-choice` | answer a forced-choice card | `{entities, chosen_term, chosen_value, chosen_option, …}` |
 | `POST /api/reply` | re-render the buyer-language reply for existing entities | |
 | `POST /api/readback` | re-render the native read-back | |
-| `POST /api/translate-buyer` | summarise the buyer's message for the artisan | `{message, lang, deal_id, thread_id, record}` (`record: false` = only translate, save no negotiation; the demo's inbox uses it); uses the deal's or thread's last confirmed quote for a bare "yes"; unclear numbers add `buyer_numbers`, `clarify_question_en`, `number_note`; empty → 400 |
+| `POST /api/translate-buyer` | summarise the buyer's message for the artisan | `{message, lang, deal_id, thread_id, record, assist_confirmed}` (`record: false` = only translate, save no negotiation; the demo's inbox uses it; a message in a script the reader cannot read may carry `assist_suggestion`, F23); uses the deal's or thread's last confirmed quote for a bare "yes"; unclear numbers add `buyer_numbers`, `clarify_question_en`, `number_note`; empty → 400 |
 | `POST /api/confirm` | mark a draft confirmed (with transcript, engine) | **409** if below the floor and not overridden |
 | `GET /api/deals` | list this device's deals | |
 | `POST /api/deals` | create a deal `{title}` | |
@@ -544,6 +551,7 @@ Nothing is required. All variables are optional:
 | `LANDING_AT_ROOT` | on (the Dockerfile and `docker-compose.yml` also set `true` explicitly) | `/` opens the story page unless this is `false`, `0`, `no` or `off`, which makes `/` the product; `/app` is always the product and `/landing` always the story |
 | `SHARE_SECRET` | random, persisted | signs share links; change it to revoke every link |
 | `LLM_API_KEY` (older name `OPENAI_API_KEY`) | unset | the text model's key; unset = rules only. Read in one place, `app/llm_config.py` |
+| `LLM_ASSIST`, `LLM_REWORD` | off (`0`) | `1` / `true` / `on` / `yes` turn the two LLM features on (and only with a configured model): **assist** suggests a reading of words the rules cannot place, **reword** may replace the English quote and read-back; both are checked (F23, `docs/LLM_ASSIST.md`) |
 | `LLM_BASE_URL` (older `OPENAI_BASE_URL`), `LLM_MODEL` (older `OPENAI_MODEL`) | `https://api.openai.com/v1`, `gpt-4o-mini` | the text model's endpoint and name (Gemini: `https://generativelanguage.googleapis.com/v1beta/openai`) |
 | `ASR_API_KEY`, `ASR_BASE_URL`, `ASR_MODEL` | unset, `https://api.openai.com/v1`, `whisper-1` | optional server-side transcription. **Its own settings only**: an LLM key or URL is never used for speech and the old `OPENAI_API_KEY` alone no longer switches it on |
 | `RATE_LIMIT_TTS` / `_LLM` / `_GENERAL` / `_SHARE` | 120 / 100 / 240 / 30 per minute | per-IP limits |
@@ -586,7 +594,7 @@ Buyer-side understanding: English, Hinglish (Roman Hindi), Hindi, Marathi, Gujar
 | `static/inbox.html` + `inbox.js` | the artisan inbox (F21): New request, summary and Listen in hi / mr / hr / gu with English captions, the existing desk embedded for the reply |
 | `static/story_common.js` | shared by both: profile and request content, inbox strings, pure helpers (Node-tested), demo state, API helper |
 | `static/story.css` | layout for both story pages; reuses the product's theme, buttons and language pills |
-| `static/manifest.json`, `static/sw.js` | PWA install (`start_url` is `/app`) and offline shell (cache `vyapar-voice-shell-v48`) |
+| `static/manifest.json`, `static/sw.js` | PWA install (`start_url` is `/app`) and offline shell (cache `vyapar-voice-shell-v50`) |
 
 No framework, no bundler, no build step. Pure logic is kept in small files that run in both the browser and Node so it can be unit-tested.
 
@@ -617,6 +625,7 @@ No framework, no bundler, no build step. Pure logic is kept in small files that 
 | `app/refdata.py` | reference-data loader |
 | `app/glossary.py` | trade vocabulary for any speech service (`GET /api/glossary`) |
 | `app/llm_config.py` | the one place the LLM and ASR environment variables are read: `LLM_*` (older `OPENAI_*` still work), `ASR_*` only for speech, the two flags `LLM_ASSIST` and `LLM_REWORD`, and `redact` (U0) |
+| `app/llm_assist.py` | validated LLM assist and reword (U1, F23): the strict slot extractor with timeout, cache and circuit breaker, `validate_slots`, `validate_reword`, the privacy scrub, the spoken yes / no question in hi / mr / hr / gu and the sentence a yes sends |
 
 Other top-level: `Dockerfile` (Python 3.11; `COPY data ./reference_data`; `ENV LANDING_AT_ROOT=true` so the public URL opens on the story page), `docker-compose.yml` (one service, volume `vyapar_data`), `Makefile`, `.github/workflows/ci.yml` (runs exactly `make test`), `requirements.txt` (fastapi, uvicorn, httpx, pydantic, edge-tts), `dataset/`, `evals/`, `docs/`, `tests/`.
 The dataset tooling lives in `dataset/`: `eval_engine.py` (the artisan-side gate and held-out report), `eval_buyer.py` (the buyer-message cases and the case tool), `buyer_cases.jsonl`, `buyer_cases_pending.jsonl`, `heldout.jsonl`.
@@ -640,7 +649,7 @@ make import-chat FILE=chat.txt # review every Buyer line of a pasted conversatio
 
 ### 11.2 What is automated
 
-**639 automated tests** across 28 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
+**695 automated tests** across 29 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
 
 | Area | Test files |
 |---|---|
@@ -650,7 +659,7 @@ make import-chat FILE=chat.txt # review every Buyer line of a pasted conversatio
 | buyer reader and acceptance | `tests/test_buyer_language.py`, `tests/test_acceptance.py`, `tests/test_buyer_numbers.py` |
 | receipts, price check, who is selling | `tests/test_receipt.py`, `tests/test_pricing.py`, `tests/test_seller.py` |
 | the artisan's own end (buyers, orders, buyer details) | `tests/test_artisan.py` |
-| API, pages, speech, provider keys | `tests/test_api.py`, `tests/test_pages.py`, `tests/test_glossary.py`, `tests/test_llm_config.py`, `tests/test_call_flow.js` |
+| API, pages, speech, provider keys, LLM assist | `tests/test_api.py`, `tests/test_pages.py`, `tests/test_glossary.py`, `tests/test_llm_config.py`, `tests/test_llm_assist.py`, `tests/test_call_flow.js` |
 | sourcing | `tests/test_sourcing_data.py`, `tests/test_crafts.py`, `tests/test_brief.py`, `tests/test_threads.py` |
 | share link, QR | `tests/test_share.py`, `tests/test_qr.js` |
 | buyer view, artisan inbox | `tests/test_story.js` |

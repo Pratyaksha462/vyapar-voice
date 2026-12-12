@@ -4,7 +4,7 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 import httpx
 
-from app import llm_config
+from app import llm_assist, llm_config
 from app.buyer_intents import (
     NO_NUMBERS_TEXT,
     UNREADABLE_MESSAGE,
@@ -139,7 +139,8 @@ def _normalize_lang(lang: Optional[str]) -> str:
 
 
 def _active_mode() -> str:
-    return "openai_live" if _llm_api_key() else "local_fallback"
+    """"openai_live" only when the LLM is really used for drafts (LLM_REWORD on); the rules alone are "local_fallback"."""
+    return "openai_live" if llm_config.reword_enabled() else "local_fallback"
 
 
 def _llm_api_key() -> str:
@@ -1589,17 +1590,31 @@ def _finalize_llm_result(
     result = _compose_from_entities(
         entities, processed_text, glossary_applied, mode="openai_live", lang=lang, shop_profile=shop_profile
     )
+    # The deterministic draft above is what the artisan is shown unless the model's wording passes the SAME check that guards
+    # every reword (app/llm_assist.py validate_reword): the numbers, the currencies and the months are exactly the same and no
+    # promise (shipping, discount, guarantee, advance, payment terms) was added. All or nothing: one failure keeps the
+    # deterministic draft and read-back, and the model's highlights and warning are never used.
     english = data.get("english_draft")
+    readback = data.get("local_readback") or data.get("hindi_readback")
+    rejected: List[str] = []
+    for label, candidate, deterministic in (
+        ("english_draft", english, result["english_draft"]),
+        ("local_readback", readback, result["local_readback"]),
+    ):
+        if candidate is None or (isinstance(candidate, str) and not candidate.strip()):
+            continue
+        ok, why = llm_assist.validate_reword(deterministic, candidate)
+        if not ok:
+            rejected.extend(f"{label}: {w}" for w in why)
+    if rejected:
+        result["mode"] = "local_fallback"
+        result["llm_reword"] = {"applied": False, "rejected": rejected}
+        return result
     if isinstance(english, str) and english.strip():
         result["english_draft"] = english.strip()
-    readback = data.get("local_readback") or data.get("hindi_readback")
     if isinstance(readback, str) and readback.strip():
         result["local_readback"] = result["hindi_readback"] = readback.strip()
-    highlights = data.get("highlights")
-    if isinstance(highlights, list):
-        result["highlights"] = [str(h) for h in highlights if isinstance(h, (str, int, float)) and str(h).strip()]
-    if "confidence_warning" in data and (data["confidence_warning"] is None or isinstance(data["confidence_warning"], str)):
-        result["confidence_warning"] = data["confidence_warning"] or None
+    result["llm_reword"] = {"applied": True, "rejected": []}
     return result
 
 
@@ -1709,7 +1724,7 @@ async def generate_b2b_draft(
 
     entities = _apply_buyer_context(entities, buyer_context)
 
-    llm_data = await _call_openai_llm(processed, applied, lang)
+    llm_data = await _call_openai_llm(processed, applied, lang) if llm_config.reword_enabled() else None
     if llm_data is not None:
         return _finalize_llm_result(llm_data, entities, processed, applied, lang, shop_profile=shop_profile)
 
@@ -1732,7 +1747,7 @@ async def apply_voice_edit(
 
     merged = _merge_entities(previous_entities, new_entities)
 
-    llm_data = await _call_openai_llm(processed, applied, lang, previous_draft=previous_draft)
+    llm_data = await _call_openai_llm(processed, applied, lang, previous_draft=previous_draft) if llm_config.reword_enabled() else None
     if llm_data is not None:
         return _finalize_llm_result(llm_data, merged, processed, applied, lang, shop_profile=shop_profile)
 
@@ -2210,7 +2225,16 @@ async def translate_buyer_message(
     lang = _normalize_lang(lang)
     cleaned = message.strip()
     local_result = _local_translate_buyer_message(cleaned, lang, last_quote)
-    llm_result = await _call_openai_buyer_translator(cleaned, lang)
+    llm_result = await _call_openai_buyer_translator(cleaned, lang) if llm_config.reword_enabled() else None
+    if llm_result is not None:
+        # the model's summary replaces the deterministic one only if it keeps every number, currency and date and adds no promise
+        base = local_result.get("translated_text", "")
+        for note_key in ("accept_note", "number_note"):          # the notes are appended to the model's text afterwards, in both paths
+            if local_result.get(note_key):
+                base = base.replace(local_result[note_key], "")
+        ok, _why = llm_assist.validate_reword(base, llm_result.get("translated_text"))
+        if not ok:
+            llm_result = None
     if llm_result is not None:
         llm_result["buyer_entities"] = local_result["buyer_entities"]
         llm_result["buyer_intent"] = local_result["buyer_intent"]

@@ -1,0 +1,74 @@
+# LLM assist: what it does, what it never does, and how it is measured
+
+Vyapar-Voice reads what an artisan says with **rules**. They are deterministic, they run with no key and no network, and every
+number they read is checked three ways before anything is sent. A language model (any OpenAI-compatible endpoint: OpenAI, Gemini's
+compatible URL, a local server) can be added **on top**, in two narrow, optional ways. Both are **off by default**, both need a
+configured model, and neither can change a number.
+
+| Flag | Default | What the model may do |
+|---|---|---|
+| `LLM_ASSIST=1` | off | **Suggest** a reading of words the rules could not place. The artisan hears a yes / no question. Nothing is applied without a yes. |
+| `LLM_REWORD=1` | off | **Reword** the English quote or the read-back, only if every number, currency and month is exactly the plain draft's and no promise was added. |
+
+The model is configured with `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` (the older `OPENAI_*` names still work) and checked with
+`python3 scripts/llm_ping.py`. Speech-to-text has **its own** `ASR_*` settings and never uses these. The header shows
+**LLM assist: ON / OFF** (ON only when the flag is on *and* a model is configured).
+
+## 1. Assist: a checked suggestion, never an action
+
+**When it is asked.** Only inside `POST /api/draft` (and a buyer's unreadable message in `POST /api/translate-buyer`), which already
+sit behind the `llm` rate-limit bucket, and only when the words contain at least one number the rules can see:
+
+* the rules asked the artisan to repeat (`needs_clarification`), or
+* the transcript says a number the rules **did not place** anywhere (not the quantity, the price, the lead time or a date). Example:
+  *"tu 1200 bol aur 50 bhej"* is read by the rules as 1200 pieces with no price; the 50 is unplaced.
+
+A clean phrase (*"50 pieces 1200 rupees each 2 weeks"*) never reaches the model. For a buyer, the assist is offered only for a message
+in a script the reader cannot read. It is **never** offered when the reader's doubt is *which number is the price* (`150 for 3`): that
+is a question for the **buyer**, and a guess confirmed by the artisan would skip it.
+
+**What is sent.** The spoken text only, with e-mail addresses, links, UPI ids, phone numbers and long ids removed first, the language
+code and fixed instructions. No names field, no shop profile, no device id, no deal id. Temperature 0, 3 second timeout, strict JSON:
+`{quantity, unit, price, currency, price_basis, lead_days, product, intent}`.
+
+**How it is checked** (`app/llm_assist.py`, `validate_slots`). Any failure discards the **whole** suggestion:
+
+* the JSON has exactly those keys, with the right types and only allowed values;
+* every number (quantity, price, lead days) is in the transcript, read the way the engine reads it: ASCII digits, native digits in
+  seven scripts, number words, scale words (*lakh*, *hazaar*), dozens, and weeks / months turned into days only when those words were said;
+* a currency is accepted only if a symbol or word for it was said (₹, rupees, रुपये, રૂપિયા, $, dollars, ...);
+* `price_basis` is `unit` or `total` only if *each / per piece / प्रति / દરેક* or *total / कुल / एकूण / કુલ* was actually said; otherwise it must be `unknown`
+  (the app then asks *per piece or total?* as usual);
+* a product name is plain text with no digits, links or promises.
+
+**What the artisan sees.** A card above the rules' own reading (which stays untouched): *"The assistant thinks you said ... (a
+suggestion, not applied)"*, the terms in their language and in English, and a **spoken** question in hi / mr / hr / gu (the beta
+languages see the written card). They answer by tap or by voice. Only a **yes** sends one plain sentence built from the confirmed terms
+(*"50 pieces 1200 rupees"*) to `/api/draft` with `assist_confirmed: true`, where the read-back, the three-way verification, the forced
+choices (*fifty or fifteen?*, *per piece or total?*) and the send gate all apply exactly as for anything else. The model's own fields
+are never used.
+
+**When it fails.** A timeout, an error, bad JSON, a rejected suggestion, an open breaker: the artisan sees the normal draft and nothing
+else. 3 failures in a row switch the model off for 60 seconds (then one trial request). The same words are answered from a cache
+(still re-checked each time).
+
+## 2. Reword: only the words may change
+
+With `LLM_REWORD=1` the model's `english_draft` and `local_readback` may replace the plain ones, but only if (`validate_reword`):
+
+* the **set of numbers** is the plain text's (so no changed price, no new quantity, no dropped date),
+* the **currencies** and the **months** are the same,
+* no **promise** word appears that the plain text did not already contain: shipping, free, discount, guarantee / warranty, refund,
+  advance / deposit, payment terms, cash on delivery, in English and in Hindi, Marathi and Gujarati.
+
+One failure keeps **both** plain texts (all or nothing). The model's own highlights and warning are never used. The response says what
+happened in `llm_reword: {applied, rejected}`. The same check guards the buyer-message summary. Before this change, a configured key
+silently replaced the plain draft with the model's wording; now that happens only with `LLM_REWORD=1` and only if it passes.
+
+## 3. The privacy trade-off (read before switching it on)
+
+With `LLM_ASSIST=1` (or `LLM_REWORD=1`) the words an artisan speaks leave the server for the model provider you configured. The
+product removes phone numbers, e-mail addresses, links, UPI ids and long ids first, and sends no profile, name field or id, but it
+**cannot remove a name that is spoken inside the sentence**, and the provider sees the quantity, price and product being discussed.
+Check the provider's data-use terms; use a provider you trust, or leave the flags off: the rules work without any of this. Keys are
+read from the environment only, never logged, never returned by the API, and never committed (`.env` is git-ignored).

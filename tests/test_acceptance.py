@@ -204,7 +204,9 @@ class TestBareYesUsesTheLastConfirmedQuote(unittest.TestCase):
 
     def test_the_text_written_by_an_llm_still_gets_the_note(self):
         fake = {"translated_text": "LLM SUMMARY", "buyer_summary_points": [], "mode": "openai_live"}
-        with mock.patch("app.engine._call_openai_buyer_translator", mock.AsyncMock(return_value=fake)):
+        # the model's summary is used only when LLM_REWORD is on (and it keeps every number): a key alone changes nothing
+        with mock.patch("app.llm_config.reword_enabled", return_value=True), \
+                mock.patch("app.engine._call_openai_buyer_translator", mock.AsyncMock(return_value=fake)):
             with_quote = read("Ok sure , I will buy it", "hi", QUOTE)
             without = read("Ok sure , I will buy it", "hi")
         self.assertTrue(with_quote["translated_text"].startswith("LLM SUMMARY ये शर्तें आपके पिछले पक्के भाव से ली गई हैं"))

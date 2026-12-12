@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Streamin
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import llm_config
+from app import llm_assist, llm_config
 from app.brief import (
     ID_LABELS,
     SAMPLE_LABEL,
@@ -327,6 +327,9 @@ class DraftRequest(BaseModel):
     buyer_context: Optional[Dict[str, Any]] = None
     deal_id: Optional[int] = None
     careful_mode: bool = True
+    # True when the transcript is the sentence built from terms the artisan just CONFIRMED out loud or by tap (app/llm_assist.py):
+    # the assist is not asked again. It changes nothing else: the draft goes through every normal check.
+    assist_confirmed: bool = False
 
 
 class EditRequest(BaseModel):
@@ -367,6 +370,7 @@ class TranslateBuyerRequest(BaseModel):
     lang: str = "hi"
     deal_id: Optional[int] = None
     thread_id: Optional[int] = None
+    assist_confirmed: bool = False       # the message is the sentence built from terms the artisan confirmed: do not ask the assist again
     # False = only translate: do not save this message as a buyer negotiation. The sample demo's inbox reads the same request
     # again on every load and language change; recording each read made one request look like several buyers waiting.
     record: bool = True
@@ -456,6 +460,11 @@ class DraftResponse(BaseModel):
     verification_reply: Optional[Dict[str, Any]] = None
     # Set when this message was (or contained) a floor command: "650 se kam nahi" stored a floor.
     floor_saved: Optional[Dict[str, Any]] = None
+    # A SUGGESTION only (LLM_ASSIST): a reading of words the rules could not place, already checked against what was said.
+    # It is never applied: the client asks the artisan yes / no and only then sends a plain sentence through this same route.
+    assist_suggestion: Optional[Dict[str, Any]] = None
+    # LLM_REWORD: whether the model's wording was used, or why it was refused (the deterministic draft is shown instead).
+    llm_reword: Optional[Dict[str, Any]] = None
 
 
 class TTSRequest(BaseModel):
@@ -831,7 +840,10 @@ def get_health() -> Dict[str, Any]:
         "version": app.version,
         "demo_mode": _is_demo_mode(),
         # which text-model endpoint is configured: the HOST only, never the key, the path or the model's account
-        "llm": {"configured": llm_config.llm_configured(), "host": llm_config.llm_host()},
+        "llm": {
+            "configured": llm_config.llm_configured(), "host": llm_config.llm_host(),
+            "assist": llm_config.assist_enabled(), "reword": llm_config.reword_enabled(),     # the two flags (both off by default)
+        },
     }
 
 
@@ -1192,7 +1204,26 @@ async def create_draft(
         result["draft_id"] = draft_id
         result["deal_id"] = resolved_deal_id
     result["floor_saved"] = floor_saved
+    result["assist_suggestion"] = await _assist_for_draft(req, transcript, result)
     return result
+
+
+async def _assist_for_draft(req: "DraftRequest", transcript: str, result: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The LLM assist for an artisan's words (LLM_ASSIST, off by default). It is asked only when the rules asked the artisan to
+    repeat, or said a number the rules could not place; it is shown only if it passes the checks AND reads something differently
+    from the rules. Never applied here. This runs inside /api/draft, which already sits behind the `llm` rate-limit bucket."""
+    if req.assist_confirmed or not llm_config.assist_enabled():
+        return None
+    if not (result["needs_clarification"] or llm_assist.has_unplaced_numbers(transcript, result.get("entities"))):
+        return None
+    if not llm_assist.worth_asking(transcript):
+        return None
+    suggestion = await llm_assist.suggest(transcript, req.lang, kind="artisan")
+    if suggestion is None:
+        return None
+    if not result["needs_clarification"] and not llm_assist.differs_from_rules(suggestion["slots"], transcript):
+        return None
+    return suggestion
 
 
 @app.post("/api/edit", response_model=DraftResponse)
@@ -1425,6 +1456,13 @@ async def translate_buyer(
     device_id = _clean_device_id(x_device_id)
     last_quote = _last_confirmed_quote(device_id, req.deal_id) or _last_thread_quote(device_id, req.thread_id)
     res = await translate_buyer_message(message, req.lang, last_quote=last_quote)
+    # LLM_ASSIST: a message in a script the reader cannot read (it says so) may get a checked suggestion with its numbers. Never when
+    # the reader's own doubt is "which number is the price": that is a question for the BUYER, and a guess confirmed by the artisan
+    # would skip it. Runs inside this route's `llm` rate-limit bucket.
+    res["assist_suggestion"] = None
+    if (not req.assist_confirmed and llm_config.assist_enabled() and res.get("buyer_intent_primary") == "unreadable"
+            and llm_assist.worth_asking(message)):
+        res["assist_suggestion"] = await llm_assist.suggest(message, req.lang, kind="buyer")
     if device_id and req.record:
         with sqlite3.connect(DB_PATH) as conn:
             deal_id = _ensure_deal(

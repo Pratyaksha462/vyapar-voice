@@ -1099,3 +1099,11 @@ body.thread-mode #micBtn {
   box-shadow: 0 8px 24px rgba(22, 163, 74, 0.3);
 }
 body.thread-mode .speech-engine-row, body.thread-mode .call-bar { display: none !important; }
+
+/* LLM assist (U1): the badge and the yes / no card */
+.badge-assist { background: rgba(148, 163, 184, 0.12); border: 1px solid rgba(148, 163, 184, 0.4); color: #cbd5e1; }
+.badge-assist.is-on { background: rgba(96, 165, 250, 0.16); border-color: rgba(96, 165, 250, 0.6); color: #bfdbfe; }
+.assist-card { border: 2px solid #60a5fa; background: rgba(37, 99, 235, 0.1); }
+.assist-card .assist-summary { font-size: 1.15rem; font-weight: 700; margin: 6px 0; overflow-wrap: anywhere; }
+.assist-card .choice-btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0 4px; }
+.assist-card .choice-btn-row .btn { flex: 1 1 140px; min-height: 52px; }

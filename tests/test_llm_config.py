@@ -253,21 +253,24 @@ class TestHealthAndStatusNeverShowTheKey(EnvCase):
 
     def test_no_llm_configured(self):
         _, health = self.get("/api/health")
-        self.assertEqual(health["llm"], {"configured": False, "host": None})
+        self.assertEqual(health["llm"], {"configured": False, "host": None, "assist": False, "reword": False})
         self.assertEqual(health["engine_mode"], "rules")
 
     def test_configured_shows_the_host_only(self):
         self.gemini()
         text, health = self.get("/api/health")
-        self.assertEqual(health["llm"], {"configured": True, "host": "generativelanguage.googleapis.com"})
+        self.assertEqual(health["llm"], {"configured": True, "host": "generativelanguage.googleapis.com", "assist": False, "reword": False})
         self.assertEqual(health["engine_mode"], "llm")
+        os.environ.update({"LLM_ASSIST": "1", "LLM_REWORD": "1"})
+        _, health = self.get("/api/health")
+        self.assertEqual((health["llm"]["assist"], health["llm"]["reword"]), (True, True))
         for secret in (GEMINI_KEY, "gemini-2.0-flash", "/v1beta/openai"):
             self.assertNotIn(secret, text, f"health must not reveal {secret!r}")
 
     def test_the_old_names_report_the_same_way(self):
         os.environ.update({"OPENAI_API_KEY": OLD_OPENAI_KEY, "OPENAI_BASE_URL": "https://old.example/v1"})
         text, health = self.get("/api/health")
-        self.assertEqual(health["llm"], {"configured": True, "host": "old.example"})
+        self.assertEqual(health["llm"], {"configured": True, "host": "old.example", "assist": False, "reword": False})
         self.assertNotIn(OLD_OPENAI_KEY, text)
 
     def test_status_does_not_call_speech_configured_because_a_text_model_is(self):

@@ -214,6 +214,8 @@ function saveActiveDealId(dealId) {
 }
 
 const state = {
+  assistPending: null, // LLM assist: the suggestion waiting for a yes / no (never applied before it)
+  assistOn: false,
   lang: loadSavedLang(),
   inputMode: loadSavedInputMode(), // "speak" (tap the mic) | "type"
   carefulMode: loadSavedCarefulMode(),
@@ -441,6 +443,7 @@ async function loadStatus() {
     els.engineBadge.textContent = `● Online (${modeTag} • ${ttsTag}${demoTag})`;
     els.engineBadge.classList.add("badge-online");
     els.engineBadge.classList.remove("badge-offline");
+    renderAssistBadge(health);
     updateEngineBadgePreview();
     if (els.venueMicHint) {
       els.venueMicHint.textContent = data.asr_key_set
@@ -649,6 +652,116 @@ if (els.shopProfileForm) {
     }
   });
 }
+
+
+// --- LLM assist (LLM_ASSIST): a checked SUGGESTION for words the rules could not place ---
+// The server returns `assist_suggestion` next to the rules' own reading and has changed nothing. The card asks yes / no in the
+// artisan's language (spoken, then tap or voice). Only a yes sends the plain sentence built from the confirmed terms through the
+// normal route (`assist_confirmed`), where the read-back, the three-way check, the forced choices and the send gate all apply.
+// hi / mr / hr / gu are pending native review; the beta languages see the English card and hear no question.
+const ASSIST_UI = {
+  en: {
+    title: "🤖 The assistant thinks you said (a suggestion, not applied)", yes: "✅ Yes, that is right", no: "❌ No",
+    note: "Nothing changes until you say yes. Every number was checked against your words.",
+    applied: "OK, checking it with the usual steps…", dismissed: "OK, I will not use it. Please say it again.",
+    badgeTip: "A language model may suggest a reading of words the rules cannot read. It never changes anything without your yes.",
+  },
+  hi: {
+    title: "🤖 सहायक को लगता है आपने यह कहा (सिर्फ़ सुझाव, अभी लागू नहीं)", yes: "✅ हाँ, सही है", no: "❌ नहीं",
+    note: "आपके हाँ कहने तक कुछ नहीं बदलता। हर संख्या आपकी बात से मिलाकर जाँची गई है।",
+    applied: "ठीक है, अब सामान्य जाँच के साथ देख रहा हूँ…", dismissed: "ठीक है, इसे इस्तेमाल नहीं करूँगा। कृपया फिर से बोलें।",
+    badgeTip: "एक भाषा मॉडल उन शब्दों का सुझाव दे सकता है जो नियम नहीं पढ़ पाते। आपके हाँ के बिना यह कुछ नहीं बदलता।",
+  },
+  mr: {
+    title: "🤖 सहायकाला वाटते तुम्ही असे म्हणालात (फक्त सूचना, अजून लागू नाही)", yes: "✅ होय, बरोबर आहे", no: "❌ नाही",
+    note: "तुम्ही होय म्हणेपर्यंत काहीही बदलत नाही. प्रत्येक संख्या तुमच्या बोलण्याशी जुळवून तपासली आहे.",
+    applied: "ठीक आहे, आता नेहमीच्या तपासणीसह पाहतो…", dismissed: "ठीक आहे, हे वापरत नाही. कृपया पुन्हा बोला.",
+    badgeTip: "भाषा मॉडेल, नियमांना वाचता न येणाऱ्या शब्दांचा अर्थ सुचवू शकते. तुमच्या होकाराशिवाय ते काहीही बदलत नाही.",
+  },
+  hr: {
+    title: "🤖 सहायक नै लागै थमनै यो बोल्या (सिर्फ सुझाव, अभी लागू कोनी)", yes: "✅ हाँ, सही सै", no: "❌ ना",
+    note: "थारे हाँ बोल्याँ बिना कुछ नहीं बदलै। हर गिनती थारी बात तै मिला कै जाँची सै।",
+    applied: "ठीक सै, अब आम जाँच कै साथ देखूँ सूं…", dismissed: "ठीक सै, इसनै काम में कोनी लूँगा। फेर बोल दे।",
+    badgeTip: "एक भाषा मॉडल उन बात्तां का सुझाव दे सकै सै जो नियम कोनी पढ़ पाते। थारे हाँ बिना यो कुछ नहीं बदलै।",
+  },
+  gu: {
+    title: "🤖 સહાયકને લાગે છે તમે આમ કહ્યું (ફક્ત સૂચન, હજી લાગુ નથી)", yes: "✅ હા, સાચું છે", no: "❌ ના",
+    note: "તમે હા કહો ત્યાં સુધી કંઈ બદલાતું નથી. દરેક સંખ્યા તમારી વાત સાથે મેળવીને તપાસેલી છે.",
+    applied: "બરાબર, હવે સામાન્ય તપાસ સાથે જોઉં છું…", dismissed: "બરાબર, આનો ઉપયોગ નહીં કરું. કૃપા કરીને ફરી બોલો.",
+    badgeTip: "ભાષા મોડેલ, નિયમો વાંચી ન શકે તેવા શબ્દોનું સૂચન કરી શકે. તમારી હા વગર તે કંઈ બદલતું નથી.",
+  },
+};
+function assistText() { return ASSIST_UI[state.lang] || ASSIST_UI.en; }
+function applyAssistLanguage() {
+  const t = assistText();
+  const set = (id, key) => { const n = document.getElementById(id); if (n) n.textContent = t[key]; };
+  set("assistTitle", "title"); set("assistYesBtn", "yes"); set("assistNoBtn", "no"); set("assistNote", "note");
+  const badge = document.getElementById("assistBadge");
+  if (badge) badge.title = t.badgeTip;
+}
+// The badge says what the server says (GET /api/health llm.assist): ON only when the flag is on AND a model is configured.
+function renderAssistBadge(health) {
+  const badge = document.getElementById("assistBadge");
+  if (!badge) return;
+  const on = Boolean(health && health.llm && health.llm.assist);
+  badge.textContent = `LLM assist: ${on ? "ON" : "OFF"}`;
+  badge.classList.toggle("is-on", on);
+  state.assistOn = on;
+  applyAssistLanguage();
+}
+function hideAssist() {
+  state.assistPending = null;
+  const card = document.getElementById("assistCard");
+  if (card) card.classList.add("hidden");
+  if (state.callAbortListen) { try { state.callAbortListen(); } catch {} }
+}
+function renderAssist(suggestion, kind) {
+  hideAssist();
+  if (!suggestion || !suggestion.canonical_text) return;
+  state.assistPending = { suggestion, kind };
+  applyAssistLanguage();
+  const local = suggestion.summary_local || suggestion.summary_en || "";
+  document.getElementById("assistSummary").textContent = local;
+  const english = document.getElementById("assistEnglish");
+  english.textContent = suggestion.summary_local && suggestion.summary_en ? suggestion.summary_en : "";
+  english.classList.toggle("hidden", !english.textContent);
+  document.getElementById("assistCard").classList.remove("hidden");
+  const spoken = suggestion.spoken_confirmation;
+  if (spoken) speakLocal(spoken, () => listenForAssistAnswer());
+}
+async function listenForAssistAnswer() {
+  const pending = state.assistPending;
+  if (!pending) return;
+  const heard = await listenOnceForCall({ timeoutMs: 8000 });
+  if (state.assistPending !== pending) return;          // answered by tap in the meantime
+  const answer = spokenYesNo(heard);
+  if (answer === "yes") confirmAssist();
+  else if (answer === "no") dismissAssist();             // no clear answer: the card stays and can be tapped
+}
+function confirmAssist() {
+  const pending = state.assistPending;
+  if (!pending) return;
+  hideAssist();
+  setPhase("PROCESSING", assistText().applied);
+  if (pending.kind === "buyer") {
+    if (els.buyerMsgInput) els.buyerMsgInput.value = pending.suggestion.canonical_text;
+    translateBuyerMessage(pending.suggestion.canonical_text, { speak: false, assistConfirmed: true });
+  } else {
+    processTranscript(pending.suggestion.canonical_text, { assistConfirmed: true });
+  }
+}
+function dismissAssist() {
+  if (!state.assistPending) return;
+  hideAssist();
+  stopSpeaking();
+  setPhase("IDLE", assistText().dismissed);
+}
+(function wireAssist() {
+  const yes = document.getElementById("assistYesBtn");
+  const no = document.getElementById("assistNoBtn");
+  if (yes) yes.addEventListener("click", confirmAssist);
+  if (no) no.addEventListener("click", dismissAssist);
+})();
 
 function updateActiveDealBadge(title) {
   if (title) state.currentDealTitle = title;
@@ -1539,7 +1652,8 @@ function _mergedThreadBuyerContext() {
 }
 
 // 6. Send Transcript to FastAPI Backend
-async function processTranscript(transcript) {
+async function processTranscript(transcript, { assistConfirmed = false } = {}) {
+  hideAssist();
   els.transcriptCard.classList.remove("hidden");
   els.heardText.textContent = `"${transcript}"`;
   setPhase("PROCESSING", "Translating and structuring B2B English draft...");
@@ -1588,6 +1702,7 @@ async function processTranscript(transcript) {
             buyer_context: buyerCtx,
             deal_id: state.currentDealId,
             careful_mode: state.carefulMode,
+            ...(assistConfirmed ? { assist_confirmed: true } : {}),
           };
 
     const res = await fetch(endpoint, {
@@ -1605,6 +1720,7 @@ async function processTranscript(transcript) {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
 
+    renderAssist(data.assist_suggestion || null, "artisan");   // a suggestion only: shown next to the rules' own reading below
     if (data.floor_saved) loadShopProfile(); // keep the My Shop floor list in step with what was just said
     if (data.needs_clarification && data.floor_saved) {
       // "650 se kam nahi": a floor was stored, no quote was drafted. Say what was saved, in the artisan's language.
@@ -2255,6 +2371,7 @@ async function setLang(lang, { rerender = true } = {}) {
   state.lang = lang;
   try { localStorage.setItem("vyaparLang", lang); } catch {}
   applySetupLanguage();
+  applyAssistLanguage();
 
   els.langPills.forEach((pill) => {
     const active = pill.dataset.lang === lang;
@@ -2413,7 +2530,7 @@ function markLatestArtisanTurnConfirmed(finalEnglish) {
 }
 
 // 6b. Incoming Buyer Message Reader
-async function translateBuyerMessage(rawMessage, { speak = true, isRerender = false } = {}) {
+async function translateBuyerMessage(rawMessage, { speak = true, isRerender = false, assistConfirmed = false } = {}) {
   const message = (rawMessage || "").trim();
   if (!message) {
     els.statusText.textContent = "Paste a buyer's English message or tap a sample inquiry first.";
@@ -2438,6 +2555,7 @@ async function translateBuyerMessage(rawMessage, { speak = true, isRerender = fa
         lang: state.lang,
         deal_id: state.currentDealId,
         ...(THREAD_ID !== null && !SHARE_TOKEN ? { thread_id: THREAD_ID } : {}),
+        ...(assistConfirmed ? { assist_confirmed: true } : {}),
       }),
     });
     if (res.status === 429) {
@@ -2446,6 +2564,7 @@ async function translateBuyerMessage(rawMessage, { speak = true, isRerender = fa
     }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
+    renderAssist(data.assist_suggestion || null, "buyer");
 
     els.buyerTranslatedText.textContent = data.translated_text || "";
     renderBuyerLanguage(data);

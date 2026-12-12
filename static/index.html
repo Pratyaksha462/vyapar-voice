@@ -18,7 +18,7 @@
   <meta name="apple-mobile-web-app-title" content="VyaparVoice" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 
-  <link rel="stylesheet" href="/static/styles.css?v=48" />
+  <link rel="stylesheet" href="/static/styles.css?v=50" />
 </head>
 <body>
   <main class="container app-shell">
@@ -34,6 +34,7 @@
         <button id="installAppBtn" type="button" class="badge badge-install hidden">📲 Install App</button>
         <span id="pipelineBadge" class="badge badge-pipeline">Deals: 0 • ₹0</span>
         <span id="engineBadge" class="badge">Checking engine...</span>
+        <span id="assistBadge" class="badge badge-assist" title="">LLM assist: OFF</span>
       </div>
     </header>
 
@@ -344,6 +345,18 @@
       </section>
 
       <!-- Spoken Transcript -->
+      <!-- LLM_ASSIST only: a checked SUGGESTION for words the rules could not place. It changes nothing until the artisan says yes. -->
+      <section id="assistCard" class="card assist-card hidden" role="alertdialog" aria-labelledby="assistTitle" aria-live="polite">
+        <div id="assistTitle" class="card-label">🤖 The assistant thinks you said (a suggestion, not applied)</div>
+        <p id="assistSummary" class="assist-summary"></p>
+        <p id="assistEnglish" class="edit-hint"></p>
+        <div class="choice-btn-row">
+          <button id="assistYesBtn" type="button" class="btn btn-confirm">✅ Yes, that is right</button>
+          <button id="assistNoBtn" type="button" class="btn btn-secondary">❌ No</button>
+        </div>
+        <p id="assistNote" class="edit-hint">Nothing changes until you say yes. Every number was checked against your words.</p>
+      </section>
+
       <section id="transcriptCard" class="card hidden">
         <div class="card-label">Aapne Kaha (Heard Input)</div>
         <p id="heardText" class="heard-text"></p>
@@ -583,7 +596,7 @@
     </div>
   </div>
 
-  <script src="/static/call_flow.js?v=48"></script>
-  <script src="/static/app.js?v=48"></script>
+  <script src="/static/call_flow.js?v=50"></script>
+  <script src="/static/app.js?v=50"></script>
 </body>
 </html>

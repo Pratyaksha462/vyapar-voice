@@ -78,8 +78,8 @@ def _normalise(text: str) -> Tuple[str, str]:
 
 _QTY_UNITS = (
     r"pieces?|pcs?|pc|units?|nos?\.?|items?|prints?|paintings?|pictures?|canvas(?:es)?|artworks?|baskets?|boxes|"
-    r"mats?|coasters?|sets?|नग|पीस|पेंटिंग\w*|पेन्टिंग\w*|चित्र\w*|टोकर\w*|टोकऱ्या|सेट|બાસ્કેટ\w*|ટોકરી\w*|નંગ|પીસ|"
-    r"પેઇન્ટિંગ\w*|પેઈન્ટિંગ\w*|ચિત્ર\w*|સેટ"
+    r"mats?|coasters?|sets?|sarees?|saris?|sarris?|नग|पीस|साड़ी\w*|साडी\w*|साड्या\w*|पेंटिंग\w*|पेन्टिंग\w*|चित्र\w*|टोकर\w*|टोकऱ्या|सेट|બાસ્કેટ\w*|ટોકરી\w*|નંગ|પીસ|"
+    r"પેઇન્ટિંગ\w*|પેઈન્ટિંગ\w*|ચિત્ર\w*|સેટ|સાડી\w*"
 )
 _QTY_UNIT_RE = re.compile(rf"(?<![\w.])(\d+)\s*(?:{_QTY_UNITS})(?![a-z])", re.I)
 _QTY_AFTER_VERB_RE = re.compile(
@@ -223,6 +223,12 @@ def parse_brief(
 
     dl_spans = [tuple(s) for s in find_deadline(lower, today).get("spans", [])]
     size, size_span = _find_size(_mask(lower, dl_spans), craft_key, crafts)
+    if size is None and craft_key:
+        # A craft with one standard size (a saree is about 6 m) needs no size from the buyer: that size is the craft's own,
+        # not a guess about the buyer. It is marked `assumed` so it is never shown as something the buyer said.
+        default_key = crafts["crafts"][craft_key].get("default_size")
+        if default_key and default_key in crafts["sizes"]:
+            size = {"key": default_key, "label": crafts["sizes"][default_key]["label"], "matched": None, "assumed": True}
     spans = list(dl_spans) + ([size_span] if size_span else [])
     budget_core, budget_span = _find_budget(_mask(lower, spans), engine)
     if budget_span:
@@ -321,7 +327,7 @@ def buyer_message_en(brief: Dict[str, Any]) -> str:
     head = f"Hello, we would like {qty['value']} pieces of {what}" if qty else f"Hello, we are looking for {what}"
     if style:
         head += f" in {style['label']} style"
-    if size:
+    if size and not size.get("assumed"):
         head += f", size {size['label']}"
     parts: List[str] = [head + "."]
     budget = brief.get("budget")
@@ -384,6 +390,17 @@ def _money(value: float) -> str:
     return f"₹{n}"
 
 
+def _illustration_of(craft_label: str) -> Dict[str, Any]:
+    """The picture that goes with a CRAFT (never with a person): an illustration made for this demo, labelled as such."""
+    crafts = load_crafts()
+    entry = next((c for c in crafts["crafts"].values() if c["label"] == craft_label), None) or {}
+    return {
+        "illustration": entry.get("illustration"),
+        "illustration_alt": entry.get("illustration_alt"),
+        "illustration_note": crafts["_meta"].get("illustration_note"),
+    }
+
+
 def _public_artisan(a: Dict[str, Any], size_key: Optional[str]) -> Dict[str, Any]:
     """Only whitelisted, non-personal fields ever leave the server."""
     ranges = a.get("price_ranges_inr") or {}
@@ -403,6 +420,7 @@ def _public_artisan(a: Dict[str, Any], size_key: Optional[str]) -> Dict[str, Any
         "self_declared_ids": dict(a.get("self_declared_ids") or {}),
         "declared_ids": declared,
         "ids_note": "self-declared by the artisan; not verified",
+        **_illustration_of(a["craft"]),
     }
 
 

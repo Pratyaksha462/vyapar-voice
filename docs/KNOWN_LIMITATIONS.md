@@ -14,7 +14,7 @@ Last updated `2026-12-11` for release candidate `finale-rc1`. This is what Vyapa
 ## Data and evaluation
 
 - **The evaluation dataset is synthetic.** `dataset/negotiation_gold.jsonl` has 1,500 template-generated rows. Reaching 0.0% wrong-total and 0.0% silent-guess on it shows the parser covers those phrasings; it is **not** an error rate on real speech, and the Marathi and Gujarati templates need native review too.
-- **The artisans in sourcing are fictional sample data.** The six artisans, their prices, capacities and lead times were made up to be plausible. The matches, rankings and quotes are an illustration of the flow, not a market. Every response and page says **SAMPLE DATA**.
+- **The artisans in sourcing are fictional sample data.** The eight artisans (four crafts: Madhubani, Pattachitra, Banarasi silk saree, Sikki), their prices, capacities and lead times were made up to be plausible. The matches, rankings and quotes are an illustration of the flow, not a market. Every response and page says **SAMPLE DATA**.
 - **Two of the three replies in the demo are simulated.** A simulated reply is a scripted input that goes through the real draft and verification pipeline; it is labelled **SIMULATED** in the thread, the quote, the order page and the receipt, and it is never described as a human confirmation.
 
 ## What the product is not
@@ -41,7 +41,8 @@ Last updated `2026-12-11` for release candidate `finale-rc1`. This is what Vyapa
 
 ## The buyer → artisan story (`/static/two-sided-demo.html`, `/static/buyer.html`, `/static/inbox.html`)
 
-- **The two artisans are fictional** (Meera and Anju, `sample: true` in `data/sample_artisans.json`). The cards' facts (craft, styles, lead time, capacity) are copied from that file and a test keeps them equal; the **short descriptions are written for the page**, not data. "Madhubani, Bihar" names the sample cluster only.
+- **The four story artisans are fictional** (Meera, Anju, Lipika and Rekha, `sample: true` in `data/sample_artisans.json`). The cards' facts (craft, styles, lead time, capacity) are copied from that file and a test keeps them equal; the **short descriptions are written for the page**, not data. "Madhubani, Bihar", "Raghurajpur, Odisha" and "Varanasi, Uttar Pradesh" name the sample cluster only.
+- **The craft pictures are AI-generated illustrations, not photographs.** `static/img/crafts/*.jpg` were made with an image generator for this demo. They show what a Madhubani painting, a Pattachitra painting and a Banarasi saree look like in general, **not any real artisan's work or any real product for sale**, and every card says **Illustrative image**. No photograph of a person is used anywhere. Replace them with licensed photographs before showing the product to real buyers.
 - **"Sent" means saved as a thread in this browser's sample sourcing desk.** The artisan pane reads that thread. Nothing is delivered to a person, there are no notifications, and **both panes (or both tabs) must be in the same browser** (they share one device id). For a second *device* use the sourcing desk's share link. The reply comes from whoever plays the artisan.
 - **The one-screen host trusts two messages.** `two-sided-demo.js` accepts only `demo_request_ready` and `demo_reset`, only from our own origin and only from the buyer frame it created, and checks the ids are integers. It is a demo convenience, not a messaging system.
 - **The pages are static files, so the URLs are `/static/two-sided-demo.html`, `/static/buyer.html` and `/static/inbox.html`** (no short route: adding one would be a backend change). The story page's buttons carry the link.

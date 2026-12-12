@@ -3,12 +3,15 @@
     "needs_native_review": true,
     "note": "Keyword lists for reading a buyer's sourcing brief in English, Hindi, Marathi and Gujarati (Hinglish uses the English/Roman lists). Written by the dev team from common usage; needs native review before production. Matching is case-insensitive substring matching on the brief text.",
     "languages": ["en", "hi", "mr", "gu"],
-    "last_reviewed": "2026-12-11"
+    "last_reviewed": "2026-12-11",
+    "illustration_note": "Illustrations made for this demo with an image generator. They are not photographs of any real artisan, workshop or product."
   },
   "crafts": {
     "madhubani": {
       "label": "Madhubani painting",
       "sizes": ["A4", "A3", "A2", "2x3ft"],
+      "illustration": "/static/img/crafts/madhubani.jpg",
+      "illustration_alt": "Illustration of a Madhubani painting: two fish, a peacock and a sun inside a patterned red border",
       "keywords": {
         "en": ["madhubani", "mithila painting", "mithila art", "mithila"],
         "hi": ["मधुबनी", "मिथिला पेंटिंग", "मिथिला चित्र", "मिथिला"],
@@ -24,6 +27,31 @@
         "hi": ["सिक्की", "सिक्की कला", "सिक्की घास"],
         "mr": ["सिक्की"],
         "gu": ["સિક્કી"]
+      }
+    },
+    "pattachitra": {
+      "label": "Pattachitra painting",
+      "sizes": ["A4", "A3", "A2", "2x3ft"],
+      "illustration": "/static/img/crafts/pattachitra.jpg",
+      "illustration_alt": "Illustration of an Odisha Pattachitra painting: a tree of life with birds and two elephants inside a floral border",
+      "keywords": {
+        "en": ["pattachitra", "patta chitra", "pattachitra painting", "pattachitra art", "odisha painting", "odia painting", "orissa painting", "raghurajpur"],
+        "hi": ["पट्टचित्र", "पटचित्र", "पट्ट चित्र", "ओडिशा पेंटिंग", "उड़ीसा पेंटिंग", "ओडिशा चित्रकला"],
+        "mr": ["पट्टचित्र", "पटचित्र", "ओडिशा चित्रकला"],
+        "gu": ["પટ્ટચિત્ર", "પટચિત્ર", "ઓડિશા ચિત્ર"]
+      }
+    },
+    "banarasi": {
+      "label": "Banarasi silk saree",
+      "sizes": ["standard_saree"],
+      "default_size": "standard_saree",
+      "illustration": "/static/img/crafts/banarasi.jpg",
+      "illustration_alt": "Illustration of Banarasi silk sarees: a maroon saree with gold zari work beside a stack of green sarees",
+      "keywords": {
+        "en": ["banarasi", "benarasi", "banaras silk", "banarasi silk saree", "banarasi saree", "banarasi sari"],
+        "hi": ["बनारसी", "बनारसी साड़ी", "बनारसी साडी"],
+        "mr": ["बनारसी"],
+        "gu": ["બનારસી"]
       }
     }
   },
@@ -57,15 +85,35 @@
       "label": "Pauti",
       "crafts": ["sikki"],
       "keywords": {"en": ["pauti"], "hi": ["पौती"], "mr": ["पौती"], "gu": ["પૌતી"]}
+    },
+    "treeoflife": {
+      "label": "Tree of Life",
+      "crafts": ["pattachitra"],
+      "keywords": {"en": ["tree of life"], "hi": ["जीवन वृक्ष", "जीवन का वृक्ष"], "mr": ["जीवनवृक्ष", "जीवन वृक्ष"], "gu": ["જીવનવૃક્ષ", "જીવન વૃક્ષ"]}
+    },
+    "dashavatara": {
+      "label": "Dashavatara",
+      "crafts": ["pattachitra"],
+      "keywords": {"en": ["dashavatara", "dashavatar", "dashavtar"], "hi": ["दशावतार"], "mr": ["दशावतार"], "gu": ["દશાવતાર"]}
+    },
+    "katan": {
+      "label": "Katan",
+      "crafts": ["banarasi"],
+      "keywords": {"en": ["katan"], "hi": ["कतान"], "mr": ["कतान"], "gu": ["કતાન"]}
+    },
+    "tanchoi": {
+      "label": "Tanchoi",
+      "crafts": ["banarasi"],
+      "keywords": {"en": ["tanchoi"], "hi": ["तंचोई", "तनछोई"], "mr": ["तंचोई"], "gu": ["તંચોઈ"]}
     }
   },
   "sizes": {
-    "A4": {"label": "A4", "crafts": ["madhubani"], "keywords": {"en": ["a4"], "hi": ["ए4", "ए-4", "ए 4"], "mr": ["ए4", "ए-4"], "gu": ["એ4", "એ-4"]}},
-    "A3": {"label": "A3", "crafts": ["madhubani"], "keywords": {"en": ["a3"], "hi": ["ए3", "ए-3", "ए 3"], "mr": ["ए3", "ए-3"], "gu": ["એ3", "એ-3"]}},
-    "A2": {"label": "A2", "crafts": ["madhubani"], "keywords": {"en": ["a2"], "hi": ["ए2", "ए-2", "ए 2"], "mr": ["ए2", "ए-2"], "gu": ["એ2", "એ-2"]}},
+    "A4": {"label": "A4", "crafts": ["madhubani", "pattachitra"], "keywords": {"en": ["a4"], "hi": ["ए4", "ए-4", "ए 4"], "mr": ["ए4", "ए-4"], "gu": ["એ4", "એ-4"]}},
+    "A3": {"label": "A3", "crafts": ["madhubani", "pattachitra"], "keywords": {"en": ["a3"], "hi": ["ए3", "ए-3", "ए 3"], "mr": ["ए3", "ए-3"], "gu": ["એ3", "એ-3"]}},
+    "A2": {"label": "A2", "crafts": ["madhubani", "pattachitra"], "keywords": {"en": ["a2"], "hi": ["ए2", "ए-2", "ए 2"], "mr": ["ए2", "ए-2"], "gu": ["એ2", "એ-2"]}},
     "2x3ft": {
       "label": "2 x 3 feet",
-      "crafts": ["madhubani"],
+      "crafts": ["madhubani", "pattachitra"],
       "keywords": {
         "en": ["2x3 feet", "2 x 3 feet", "2x3 ft", "2 x 3 ft", "2x3 foot", "2*3", "2 by 3", "2x3"],
         "hi": ["2 बाई 3", "2x3 फीट", "2 x 3 फीट", "2 फीट बाई 3 फीट"],
@@ -75,7 +123,8 @@
     },
     "small": {"label": "small", "crafts": ["sikki"], "keywords": {"en": ["small"], "hi": ["छोटा", "छोटी", "छोटे", "स्मॉल"], "mr": ["लहान", "छोटा"], "gu": ["નાનું", "નાની", "નાના", "સ્મોલ"]}},
     "medium": {"label": "medium", "crafts": ["sikki"], "keywords": {"en": ["medium"], "hi": ["मध्यम", "मीडियम", "मझोला", "मझोली"], "mr": ["मध्यम", "मीडियम"], "gu": ["મધ્યમ", "મીડિયમ"]}},
-    "large": {"label": "large", "crafts": ["sikki"], "keywords": {"en": ["large", "big"], "hi": ["बड़ा", "बड़ी", "बड़े", "लार्ज"], "mr": ["मोठा", "मोठी", "मोठे"], "gu": ["મોટું", "મોટી", "મોટા", "લાર્જ"]}}
+    "large": {"label": "large", "crafts": ["sikki"], "keywords": {"en": ["large", "big"], "hi": ["बड़ा", "बड़ी", "बड़े", "लार्ज"], "mr": ["मोठा", "मोठी", "मोठे"], "gu": ["મોટું", "મોટી", "મોટા", "લાર્જ"]}},
+    "standard_saree": {"label": "standard saree (about 6 m)", "crafts": ["banarasi"], "keywords": {"en": ["standard saree", "6 metre saree", "6 meter saree", "six metre saree"], "hi": ["6 मीटर साड़ी", "6 मीटर की साड़ी"], "mr": ["6 मीटर साडी"], "gu": ["6 મીટર સાડી"]}}
   },
   "use_cases": {
     "gift": {"label": "gift", "keywords": {"en": ["gift", "gifting", "present", "hamper"], "hi": ["गिफ्ट", "उपहार", "तोहफा", "तोहफ़ा", "भेंट"], "mr": ["गिफ्ट", "भेट", "भेटवस्तू"], "gu": ["ગિફ્ટ", "ભેટ"]}},

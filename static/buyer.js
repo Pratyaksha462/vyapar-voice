@@ -79,6 +79,10 @@
         class: `profile-card${chosen ? " is-selected" : ""}${locked && !chosen ? " is-dimmed" : ""}`,
         "data-artisan": p.id, "aria-labelledby": `pname-${p.id}`,
       },
+        // The picture is of the CRAFT: an illustration made for this demo, and it says so
+        el("figure", { class: "profile-photo" },
+          el("img", { src: p.image, alt: p.imageAlt, loading: "lazy", decoding: "async", width: "800", height: "600" }),
+          el("figcaption", { class: "photo-tag", text: S.ILLUSTRATION_NOTE })),
         el("div", { class: "profile-head" },
           el("div", { class: "avatar", "aria-hidden": "true", text: p.name.charAt(0) }),
           el("div", null,
@@ -96,8 +100,14 @@
     if (state.stage === "sent" || state.stage === "replied") return;
     const p = S.PROFILES.find((x) => x.id === id);
     if (!p) return;
-    if (!state.artisan || state.artisan.id !== id) { state.brief = null; state.fit = null; hideReview(); }
+    if (!state.artisan || state.artisan.id !== id) {
+      // A sample request written for the previous artisan's craft is not carried over to a different craft
+      const box = $("requestText");
+      if (box && S.presetsFor(state.artisan).some((x) => x.text === box.value)) box.value = "";
+      state.brief = null; state.fit = null; hideReview();
+    }
     state.artisan = p;
+    renderPresets();
     state.stage = "write";
     $("requestTo").textContent = `To: ${p.name} · sample artisan · usual lead time ${p.leadDays} days`;
     renderAll();
@@ -111,7 +121,7 @@
   function renderPresets() {
     const row = $("presetRow");
     clear(row);
-    S.PRESETS.forEach((p) => {
+    S.presetsFor(state.artisan).forEach((p) => {
       const chip = el("button", { type: "button", class: "chip", text: p.label });
       chip.addEventListener("click", () => {
         $("requestText").value = p.text;
@@ -707,7 +717,7 @@
       const t = (data.threads || []).find((x) => Number(x.id) === Number(story.threadId));
       if (!t) { S.clearStory(); return false; }
       state.artisan = S.PROFILES.find((p) => p.id === story.artisanId) || {
-        id: t.artisan.id, name: t.artisan.name, craft: t.artisan.craft, location: "Madhubani, Bihar",
+        id: t.artisan.id, name: t.artisan.name, craft: t.artisan.craft, location: t.artisan.cluster || "India",
         leadDays: t.artisan.usual_lead_days, styles: t.artisan.styles || [], about: "",
       };
       state.thread = t;

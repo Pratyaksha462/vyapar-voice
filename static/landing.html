@@ -6,6 +6,7 @@
   <title>Vyapar-Voice — say the deal, we check it says what you meant</title>
   <meta name="description" content="A voice-first negotiation assistant for India's artisans. Speak in your own language; Vyapar-Voice checks every price, quantity and date before anything is sent." />
   <meta name="theme-color" content="#0f172a" />
+  <meta name="author" content="Pratyaksha Newalkar" />
   <meta property="og:title" content="Vyapar-Voice" />
   <meta property="og:description" content="Voice-first negotiation for India's artisans — checked by ear before it is sent." />
   <link rel="manifest" href="/static/manifest.json" />
@@ -136,6 +137,19 @@
     ul.src{padding-left:18px;margin:14px 0 0;font-size:.82rem;color:var(--muted)}
     ul.src li{margin-bottom:5px}
     ul.src a{color:var(--blue)}
+    /* the crafts: pictures are illustrations made for this demo, and the page says so */
+    .byline{margin:16px 0 0;color:var(--muted);font-size:.92rem}
+    .byline b{color:var(--yellow-soft)}
+    .craft-grid{display:grid;gap:18px;margin-top:26px}
+    @media(min-width:760px){.craft-grid{grid-template-columns:repeat(3,1fr)}}
+    figure.craft{margin:0;background:var(--card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;display:flex;flex-direction:column}
+    figure.craft .pic{position:relative;aspect-ratio:4/3;background:var(--bg2)}
+    figure.craft img{display:block;width:100%;height:100%;object-fit:cover}
+    figure.craft .pic .tag{position:absolute;left:10px;bottom:10px;margin:0;background:rgba(15,23,42,.85);color:#e2e8f0;border:1px solid rgba(148,163,184,.5)}
+    figure.craft figcaption{padding:16px 18px 18px}
+    figure.craft figcaption b{display:block;font-size:1.08rem;margin-bottom:2px}
+    figure.craft figcaption span.where{display:block;color:var(--yellow-soft);font-size:.82rem;margin-bottom:8px}
+    figure.craft figcaption p{margin:0;color:var(--muted);font-size:.93rem}
     @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
   </style>
 </head>
@@ -146,7 +160,7 @@
   <div class="wrap">
     <a class="brand" href="/landing"><img src="/static/icons/icon-192.png" alt="" width="28" height="28" /> Vyapar-Voice</a>
     <div class="links">
-      <a href="#problem">The problem</a><a href="#how">How it works</a><a href="#not-translator">Not a translator</a><a href="#build">Under the hood</a><a href="#market">Market</a><a href="#risks">Risks</a>
+      <a href="#crafts">Crafts</a><a href="#problem">The problem</a><a href="#how">How it works</a><a href="#not-translator">Not a translator</a><a href="#build">Under the hood</a><a href="#market">Market</a><a href="#risks">Risks</a>
     </div>
     <a class="btn btn-primary btn-sm cta-nav" data-buyer href="/static/two-sided-demo.html?new=1">Use the product</a>
   </div>
@@ -164,12 +178,13 @@
         <a class="btn btn-ghost" href="https://youtu.be/vwILFdDneSI" target="_blank" rel="noopener">▶ Watch the demo</a>
         <a class="btn btn-ghost" href="#install">📲 Install on your phone</a>
       </div>
-      <p class="small muted cta-note">Starts with two <b>sample</b> artisans: pick one, send a request, then switch to the artisan's inbox and reply by voice.</p>
+      <p class="small muted cta-note">Starts with four <b>sample</b> artisans in three crafts: pick one, send a request, then switch to the artisan's inbox and reply by voice.</p>
       <div class="chips" aria-label="Highlights">
         <span class="chip">Hindi · Marathi · Haryanvi · Gujarati</span>
         <span class="chip">Runs with zero API keys</span>
         <span class="chip">540+ automated tests</span>
       </div>
+      <p class="byline">Built by <b>Pratyaksha Newalkar</b></p>
     </div>
     <div>
       <div class="phone" id="phone">
@@ -192,6 +207,30 @@
       </div>
       <p class="illu" id="illu" aria-live="polite">Illustration of the real flow</p>
     </div>
+  </div>
+</section>
+
+<section id="crafts" aria-labelledby="craftsTitle">
+  <div class="wrap">
+    <p class="eyebrow">What buyers can source</p>
+    <h2 id="craftsTitle">Three crafts in the demo, so a buyer can see what they are asking for.</h2>
+    <p class="lead">Pick an artisan, send a request in plain words, and the trade desk checks the price, quantity and date for that craft. Each craft has its own sizes, styles and sample requests.</p>
+    <div class="craft-grid">
+      <figure class="craft">
+        <div class="pic"><img src="/static/img/crafts/madhubani.jpg" alt="Illustration of a Madhubani painting: two fish, a peacock and a sun inside a patterned red border" width="800" height="600" loading="lazy" decoding="async" /><span class="tag">Illustrative image</span></div>
+        <figcaption><b>Madhubani painting</b><span class="where">Mithila, Bihar</span><p>Hand-painted folk art in Bharni, Kachni and Kohbar styles, sold by size from A4 to 2×3 ft.</p></figcaption>
+      </figure>
+      <figure class="craft">
+        <div class="pic"><img src="/static/img/crafts/pattachitra.jpg" alt="Illustration of an Odisha Pattachitra painting: a tree of life with birds and two elephants inside a floral border" width="800" height="600" loading="lazy" decoding="async" /><span class="tag">Illustrative image</span></div>
+        <figcaption><b>Pattachitra painting</b><span class="where">Raghurajpur, Odisha</span><p>Cloth paintings in natural colours, from a Tree of Life to a Dashavatara panel, sold by size from A4 to 2×3 ft.</p></figcaption>
+      </figure>
+      <figure class="craft">
+        <div class="pic"><img src="/static/img/crafts/banarasi.jpg" alt="Illustration of Banarasi silk sarees: a maroon saree with gold zari work beside a stack of green sarees" width="800" height="600" loading="lazy" decoding="async" /><span class="tag">Illustrative image</span></div>
+        <figcaption><b>Banarasi silk saree</b><span class="where">Varanasi, Uttar Pradesh</span><p>Katan and Tanchoi silk with gold zari, sold by the saree (about 6 m).</p></figcaption>
+      </figure>
+    </div>
+    <p class="small muted" style="margin-top:16px">The pictures are illustrations made for this demo, not photographs of real artisans or products. The four artisans in the demo (Meera, Anju, Lipika and Rekha) are fictional sample data.</p>
+    <div class="cta-row"><a class="btn btn-primary" data-buyer href="/static/two-sided-demo.html?new=1">Use the product →</a></div>
   </div>
 </section>
 
@@ -351,11 +390,11 @@
 <footer>
   <div class="wrap">
     <div class="row"><a data-buyer href="/static/two-sided-demo.html?new=1">Use the product</a><a data-product href="/app">Artisan app</a><a href="https://youtu.be/vwILFdDneSI" target="_blank" rel="noopener">Demo video</a><a href="https://github.com/Pratyaksha462/vyapar-voice" target="_blank" rel="noopener">GitHub</a><a href="/sourcing">Sourcing demo</a><a href="/schemes">Schemes</a></div>
-    <p>Built for the Scaler “India Runs on Voice” hackathon. Sourcing uses sample data. Scheme information links to official pages; check eligibility with your local office.</p>
+    <p>Built by <b>Pratyaksha Newalkar</b> for the Scaler “India Runs on Voice” hackathon. Sourcing uses sample data; craft pictures are illustrations made for the demo. Scheme information links to official pages; check eligibility with your local office.</p>
   </div>
 </footer>
 
-<script src="/static/qr.js?v=41"></script>
+<script src="/static/qr.js?v=42"></script>
 <script>
 (function(){
   var PRODUCT_URL = "/app"; // the artisan's trade desk (also what an installed app opens): single place to change it

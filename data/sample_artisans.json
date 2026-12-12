@@ -2,7 +2,7 @@
   "_meta": {
     "sample": true,
     "label": "SAMPLE DATA",
-    "notice": "These six artisans are FICTIONAL, made up for this demonstration. They are not real people, there are no contact details or photos, and every id flag below is self-declared and has not been verified by anyone.",
+    "notice": "These eight artisans are FICTIONAL, made up for this demonstration. They are not real people, there are no contact details and no photographs of any person, and the craft pictures shown beside them are illustrations made for this demo, not photographs of anyone's real work. Every id flag below is self-declared and has not been verified by anyone.",
     "currency": "INR",
     "price_unit": "per piece",
     "last_reviewed": "2026-12-11",
@@ -127,6 +127,43 @@
       "usual_lead_days": 18,
       "self_declared_ids": {"artisan_card": true, "pm_vishwakarma": false, "gi_craft": false, "udyam": true},
       "simulation": {"quote_as": "total", "price_position": 0.4}
+    },
+    {
+      "id": "sample-07",
+      "name": "Lipika",
+      "sample": true,
+      "craft": "Pattachitra painting",
+      "styles": ["Tree of Life", "Dashavatara"],
+      "cluster": "Raghurajpur, Puri, Odisha",
+      "languages": ["hi"],
+      "languages_roadmap": ["or"],
+      "price_ranges_inr": {
+        "A4": {"min": 600, "max": 1500},
+        "A3": {"min": 1200, "max": 3000},
+        "A2": {"min": 2500, "max": 6000},
+        "2x3ft": {"min": 4500, "max": 11000}
+      },
+      "monthly_capacity": 25,
+      "usual_lead_days": 16,
+      "self_declared_ids": {"artisan_card": true, "pm_vishwakarma": false, "gi_craft": true, "udyam": false},
+      "simulation": {"quote_as": "per_piece", "price_position": 0.4}
+    },
+    {
+      "id": "sample-08",
+      "name": "Rekha",
+      "sample": true,
+      "craft": "Banarasi silk saree",
+      "styles": ["Katan", "Tanchoi"],
+      "cluster": "Varanasi, Uttar Pradesh",
+      "languages": ["hi"],
+      "languages_roadmap": ["bho"],
+      "price_ranges_inr": {
+        "standard_saree": {"min": 4500, "max": 18000}
+      },
+      "monthly_capacity": 12,
+      "usual_lead_days": 21,
+      "self_declared_ids": {"artisan_card": false, "pm_vishwakarma": true, "gi_craft": true, "udyam": true},
+      "simulation": {"quote_as": "per_piece", "price_position": 0.4}
     }
   ]
 }

@@ -28,6 +28,14 @@ from app.engine import SUPPORTED_LANGS, generate_b2b_draft  # noqa: E402
 
 ARTISANS = json.loads((ROOT / "data" / "sample_artisans.json").read_text(encoding="utf-8"))
 CRAFTS = json.loads((ROOT / "data" / "crafts.json").read_text(encoding="utf-8"))
+
+# craft label -> (where its sample artisans are, the local language that is roadmap only)
+CLUSTER_AND_ROADMAP = {
+    "Madhubani painting": ("Madhubani / Darbhanga, Bihar", "mai"),
+    "Sikki craft": ("Madhubani / Darbhanga, Bihar", "mai"),
+    "Pattachitra painting": ("Raghurajpur, Puri, Odisha", "or"),
+    "Banarasi silk saree": ("Varanasi, Uttar Pradesh", "bho"),
+}
 RAW = (ROOT / "data" / "sample_artisans.json").read_text(encoding="utf-8")
 
 FORBIDDEN_KEYS = (
@@ -52,14 +60,14 @@ class TestSampleArtisans(unittest.TestCase):
     def setUp(self):
         self.artisans = ARTISANS["artisans"]
 
-    def test_six_fictional_artisans_all_flagged_sample(self):
-        self.assertEqual(len(self.artisans), 6)
+    def test_eight_fictional_artisans_all_flagged_sample(self):
+        self.assertEqual(len(self.artisans), 8)
         self.assertIs(ARTISANS["_meta"]["sample"], True)
         self.assertEqual(ARTISANS["_meta"]["label"], "SAMPLE DATA")
         self.assertIn("FICTIONAL", ARTISANS["_meta"]["notice"])
         for a in self.artisans:
             self.assertIs(a["sample"], True, a["id"])
-        self.assertEqual(len({a["id"] for a in self.artisans}), 6)
+        self.assertEqual(len({a["id"] for a in self.artisans}), 8)
 
     def test_first_name_only(self):
         for a in self.artisans:
@@ -84,10 +92,11 @@ class TestSampleArtisans(unittest.TestCase):
             for field in ("id", "name", "craft", "styles", "cluster", "languages", "price_ranges_inr",
                           "monthly_capacity", "usual_lead_days", "self_declared_ids"):
                 self.assertIn(field, a, (a["id"], field))
-            self.assertIn(a["craft"], ("Madhubani painting", "Sikki craft"))
-            self.assertEqual(a["cluster"], "Madhubani / Darbhanga, Bihar")
-            self.assertEqual(a["languages"], ["hi"])                       # Maithili is roadmap only
-            self.assertEqual(a["languages_roadmap"], ["mai"])
+            self.assertIn(a["craft"], CLUSTER_AND_ROADMAP)
+            cluster, roadmap = CLUSTER_AND_ROADMAP[a["craft"]]
+            self.assertEqual(a["cluster"], cluster)
+            self.assertEqual(a["languages"], ["hi"])                       # the local language (Maithili, Odia, Bhojpuri) is roadmap only
+            self.assertEqual(a["languages_roadmap"], [roadmap])
             self.assertGreater(a["monthly_capacity"], 0)
             self.assertTrue(3 <= a["usual_lead_days"] <= 60)
             sizes = crafts[a["craft"]]["sizes"]
@@ -98,11 +107,12 @@ class TestSampleArtisans(unittest.TestCase):
                 self.assertEqual(rng["max"] % 50, 0)
             self.assertEqual(set(a["styles"]) - {s["label"] for s in CRAFTS["styles"].values()}, set())
 
-    def test_both_crafts_and_several_styles_are_covered(self):
+    def test_all_four_crafts_and_several_styles_are_covered(self):
         crafts = {a["craft"] for a in self.artisans}
-        self.assertEqual(crafts, {"Madhubani painting", "Sikki craft"})
+        self.assertEqual(crafts, set(CLUSTER_AND_ROADMAP))
+        self.assertEqual(len([a for a in self.artisans if a["craft"] == "Madhubani painting"]), 4)
         styles = {s for a in self.artisans for s in a["styles"]}
-        self.assertTrue({"Bharni", "Kachni", "Kohbar", "Godna"} <= styles)
+        self.assertTrue({"Bharni", "Kachni", "Kohbar", "Godna", "Tree of Life", "Dashavatara", "Katan", "Tanchoi"} <= styles)
 
     def test_ids_are_self_declared_flags_never_verified(self):
         for a in self.artisans:
@@ -160,7 +170,7 @@ class TestLoader(unittest.TestCase):
         refdata.clear_cache()
 
     def test_loads_the_repo_files(self):
-        self.assertEqual(len(refdata.load_sample_artisans()["artisans"]), 6)
+        self.assertEqual(len(refdata.load_sample_artisans()["artisans"]), 8)
         self.assertIn("madhubani", refdata.load_crafts()["crafts"])
 
     def test_falls_back_to_reference_data_when_data_is_a_volume(self):
@@ -173,7 +183,7 @@ class TestLoader(unittest.TestCase):
             self.assertEqual(refdata.load_sample_artisans(), {"artisans": []})
             self.assertEqual(str(refdata.reference_path("sample_artisans.json")), str(Path(tmp, "sample_artisans.json")))
         refdata.clear_cache()
-        self.assertEqual(len(refdata.load_sample_artisans()["artisans"]), 6)
+        self.assertEqual(len(refdata.load_sample_artisans()["artisans"]), 8)
 
     def test_missing_file_is_an_error_not_invented_data(self):
         with self.assertRaises(FileNotFoundError):

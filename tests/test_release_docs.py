@@ -60,12 +60,12 @@ class TestReleaseDocs(unittest.TestCase):
                        "**L2 (Held-out eval scaffold", "**L3 (Single-thread share link",
                        "**M1 (A buyer says yes", "**M2 (Documentation", "**M3 (Wispr Flow API reframed",
                        "**M4 (Terse buyer numbers", "**M5 (Landing page and product route",
-                       "**M6 (The story page is the default front door", "**M10 (Speak-first product"):
+                       "**M6 (The story page is the default front door", "**M10 (Speak-first product", "**M11 (More crafts"):
             self.assertIn(marker, CHANGES, marker)
         review = CHANGES[CHANGES.index("## New Native-Script Strings"):]
         for item in ("Floor Price Guard Prompts", "Craft keyword lists", "Sourcing page UI strings", "Per-piece buyer-budget phrases", "Scheme passport",
                      "Match explanations", "Share link strings", "Buyer said yes", "Terse buyer numbers strings",
-                     "Landing page copy", "Sourcing page input hints"):
+                     "Landing page copy", "Sourcing page input hints", "More crafts (M11)"):
             self.assertIn(item, review, item)
         self.assertIn("docs/KNOWN_LIMITATIONS.md", CHANGES)
 

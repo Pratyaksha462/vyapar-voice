@@ -43,7 +43,7 @@
 |---|---|---|
 | **Quote** | speak → English quote + native read-back → 3-way verification → forced-choice cards → confirm → WhatsApp / PDF / order receipt | `/` |
 | **Buyer reader** | an English (or Hindi / Hinglish / Marathi / Gujarati) buyer message is summarised for the artisan in their language, with the buyer's intent, deadline and price understood; "Ok, I will buy it" is recognised as a yes | `/` (panel 1) |
-| **Sourcing** | a buyer brief is parsed, a "per piece or total?" question is asked if needed, six **fictional** sample artisans are ranked with reasons, a request goes to several of them, quotes are compared, one is accepted | `/sourcing` |
+| **Sourcing** | a buyer brief is parsed, a "per piece or total?" question is asked if needed, eight **fictional** sample artisans in four crafts (Madhubani painting, Pattachitra painting, Banarasi silk saree, Sikki craft) are ranked with reasons, a request goes to several of them, quotes are compared, one is accepted | `/sourcing` |
 | **Guard rails** | floor price ("650 se kam nahi"), delivery deadline feasibility, price sanity check, confusable numbers (15/50), receipts with a tamper-evident fingerprint | everywhere |
 
 **What it is not:** no payments, no accounts, no government verification of anything, not a marketplace of real artisans. See [section 12](#12-limitations).
@@ -91,7 +91,8 @@ An artisan (a Banarasi silk weaver, a Madhubani painter, a brass-lamp maker) neg
 | Thing | Status | How the user can tell |
 |---|---|---|
 | Quote parsing, read-back, verification, floor/price-basis/deadline guards, receipts | **Real code, tested** (zero-key rule engine) | n/a |
-| The six artisans in sourcing (first names, crafts, prices, capacities) | **Fictional sample data** | **SAMPLE DATA** label everywhere (API fields and pages) |
+| The eight artisans in sourcing (first names, crafts, prices, capacities) | **Fictional sample data** | **SAMPLE DATA** label everywhere (API fields and pages) |
+| The craft pictures (Madhubani, Pattachitra, Banarasi) | **Illustrations generated for the demo**, not photographs of any real artisan, workshop or product; attached to the craft, never to a person | **Illustrative image** on every card and picture; `illustration_note` in the API |
 | Replies from sample artisans | **Scripted** (but run through the real draft + verification pipeline) | **SIMULATED** on thread, quote, order page and receipt |
 | The live artisan's quote (this device or via share link) | **Real**, voice- or text-confirmed by a human | **LIVE**; receipt says *voice-confirmed by the artisan* |
 | Artisan Card / PM Vishwakarma / GI / Udyam ticks | **Self-declared** claims | always rendered "(self-declared)", never "verified" |
@@ -143,7 +144,7 @@ flowchart LR
     UI -->|"/api/confirm /orders"| REC
 ```
 
-The back end is **one FastAPI module** (`app/main.py`, routes, SQLite access, rate limits) over small, pure-function modules (engine, verify, floor, deadlines, brief, …). The front end is **static files** served from `/static` (service worker `static/sw.js`, network-first, cache name `vyapar-voice-shell-v41`). All state is in one SQLite file, scoped by the `X-Device-Id` header (a random id the browser generates and keeps in `localStorage`).
+The back end is **one FastAPI module** (`app/main.py`, routes, SQLite access, rate limits) over small, pure-function modules (engine, verify, floor, deadlines, brief, …). The front end is **static files** served from `/static` (service worker `static/sw.js`, network-first, cache name `vyapar-voice-shell-v42`). All state is in one SQLite file, scoped by the `X-Device-Id` header (a random id the browser generates and keeps in `localStorage`).
 
 ### 2.2 Journey A: the artisan quotes a buyer
 
@@ -340,12 +341,12 @@ See [section 2.6](#26-journey-e-schemes-and-my-ids). The page builds from `GET /
 ### F18. Offline-tolerant PWA
 
 - **What:** installable (manifest + `beforeinstallprompt`), mobile-first (`390×844` keyboard UX), three tabs, primary reviewed languages (hi, mr, hr, gu) plus a collapsible *More languages (beta)*, an online/offline badge fed by `/api/health`.
-- **How:** `static/sw.js` is network-first for pages and caches the shell only; **its cache name must be bumped whenever any static file changes** (currently `vyapar-voice-shell-v41`; asset URLs carry `?v=39`). Everything that reads or writes data needs the server.
+- **How:** `static/sw.js` is network-first for pages and caches the shell only; **its cache name must be bumped whenever any static file changes** (currently `vyapar-voice-shell-v42`; asset URLs carry `?v=42`). Everything that reads or writes data needs the server.
 - **Tests:** `tests/test_pages.py`, `tests/test_release_docs.py` (no stale version quoted).
 
 ### F21. Buyer → artisan story (tasks M7 and M8): the **Use the product** experience
 
-- **What:** one short, visible story for a live demo, on **one screen**. **1)** a buyer sees two **sample** artisan profiles (Meera and Anju: craft, location, typical lead time, styles, a short description, each tagged **SAMPLE DATA**) and chooses one; **2)** picks or writes a short request and reviews what the app understood (the budget question *per piece or in total?* is asked before anything is sent); **3)** sends it (**Request sent to the demo artisan**); **4)** the **artisan pane** opens the request by itself: a **Sample artisan** label, the buyer's message, a **summary in the artisan's language** (hi / mr / hr / gu, with an English caption) and **Listen to request**; **5)** the artisan replies in the **existing artisan desk, embedded** (in thread mode it is simplified to a mic, a text box, the read-back and **Confirm & send quote to buyer**; the read-back, 3-way verification, floor / deadline guards and the confirm gate are unchanged); **6)** the buyer pane shows the confirmed response (per piece, total, lead time against the deadline, *Terms verified*, receipt ref) and a **counter-offer or question** box whose message reaches the artisan pane as a **Buyer follow-up** (re-summarised in the artisan's language). **7)** when the reader cannot tell what a buyer's numbers mean (*150 for 3*), the artisan pane shows **Ask the buyer** with the English clarifying question already typed in (editable; Send or Copy); it goes to the buyer's pane through `POST /api/threads/{id}/ask-buyer` (task M9), where the buyer sees *Meera asks you* and answers with the box above.
+- **What:** one short, visible story for a live demo, on **one screen**. **1)** a buyer sees four **sample** artisan profiles in three crafts (Meera and Anju, Madhubani; Lipika, Pattachitra; Rekha, Banarasi silk saree: an **Illustrative image** of the craft, craft, location, typical lead time, styles, a short description, each tagged **SAMPLE DATA**) and chooses one; **2)** picks or writes a short request and reviews what the app understood (the budget question *per piece or in total?* is asked before anything is sent); **3)** sends it (**Request sent to the demo artisan**); **4)** the **artisan pane** opens the request by itself: a **Sample artisan** label, the buyer's message, a **summary in the artisan's language** (hi / mr / hr / gu, with an English caption) and **Listen to request**; **5)** the artisan replies in the **existing artisan desk, embedded** (in thread mode it is simplified to a mic, a text box, the read-back and **Confirm & send quote to buyer**; the read-back, 3-way verification, floor / deadline guards and the confirm gate are unchanged); **6)** the buyer pane shows the confirmed response (per piece, total, lead time against the deadline, *Terms verified*, receipt ref) and a **counter-offer or question** box whose message reaches the artisan pane as a **Buyer follow-up** (re-summarised in the artisan's language). **7)** when the reader cannot tell what a buyer's numbers mean (*150 for 3*), the artisan pane shows **Ask the buyer** with the English clarifying question already typed in (editable; Send or Copy); it goes to the buyer's pane through `POST /api/threads/{id}/ask-buyer` (task M9), where the buyer sees *Meera asks you* and answers with the box above.
 - **Pages:** `static/two-sided-demo.html` (+ `.js`, `.css`) is the one-screen host: two iframes, `buyer.html?pane=1` and `inbox.html?pane=1`, joined by same-origin `postMessage` (`demo_request_ready`, `demo_reset`; the host trusts only our own origin **and** the buyer frame, and checks the ids are integers before building the inbox URL). `static/buyer.html` + `buyer.js` and `static/inbox.html` + `inbox.js` also work **on their own**: the buyer view's **Open artisan inbox** opens the inbox in a second tab (an in-page, same-tab fallback and a one-click way back if the browser blocks it). The story page's **Use the product** buttons open the one-screen host.
 - **How (all API-backed, nothing new on the server):** the buyer pane calls `POST /api/brief`, `POST /api/briefs/{id}/resolve-choice`, `GET /api/match` (a fit check), `POST /api/briefs/{id}/send` with **one** artisan as `live_artisan_id`, `POST /api/threads/{id}/question` (the counter-offer) and polls `GET /api/briefs/{id}/threads`, the thread flow the sourcing desk uses. The artisan pane reads `GET /api/threads/{id}`, summarises with `POST /api/translate-buyer`, speaks with `POST /api/tts` (then a browser voice, like the product) and embeds `/app?thread=ID&embedded=1`; when the desk posts the confirmed quote it sends `thread_quote` to the inbox page, which accepts it only from our own origin **and** our own frame. `static/story_common.js` holds the profile and request content, the inbox strings, the pure helpers and the demo state; `static/story.css` the layout (it reuses the product's theme, buttons and language pills).
 - **Thread mode in the artisan desk (`static/app.js`, `static/styles.css`, task M8):** opened with `?thread=ID` the desk adds `thread-mode` and `embedded` classes, hides the cards the inbox already shows (buyer message, manual box, deal bar, language switcher, tips), makes the mic the main control, relabels the text button *Create quote from text* and the confirm button *Confirm & send quote to buyer*, starts a fresh local deal (never a stale one), uses the buyer's latest follow-up as the message to answer, and hides the send actions once the quote is sent. **Outside thread mode the desk is unchanged** (its button text, placeholder, header, tabs and language pills; a test pins this).
@@ -480,7 +481,7 @@ Stored in `drafts.entities` and returned by `/api/draft`. Key fields (only addit
 
 | File | Content |
 |---|---|
-| `data/sample_artisans.json` | six fictional artisans (id `sample-01…06`: Meera, Rukmini, Anju, Pushpa, Savitri, Lalita), craft, styles, price ranges (INR), monthly capacity, usual lead days, self-declared IDs, a `simulation` block that scripts their reply |
+| `data/sample_artisans.json` | eight fictional artisans (id `sample-01…08`: Meera, Rukmini, Anju, Pushpa, Savitri, Lalita, Lipika, Rekha), craft, styles, price ranges (INR), monthly capacity, usual lead days, self-declared IDs, a `simulation` block that scripts their reply |
 | `data/crafts.json` | craft/style/size/use-case keywords in en/hi/mr/gu (needs native review) |
 | `data/schemes.json` | the scheme passport: five schemes, tips, `_meta` (last_checked, languages, `not_official`, `check_eligibility`, `link_check`, `verification_notes`) |
 
@@ -568,11 +569,12 @@ Buyer-side understanding: English, Hinglish (Roman Hindi), Hindi, Marathi, Gujar
 | `static/noise-test.html` + `noise_prompts.json` | noise benchmark |
 | `static/landing.html` | the story page (English only, no framework): the problem with sourced statistics, how it works, why it is not just a translator, market and risks, install; **Use the product** opens the one-screen demo, a **Try it live** button creates an iframe of `/app` on wide screens, only when tapped |
 | `static/two-sided-demo.html` + `two-sided-demo.js` + `two-sided-demo.css` | the one-screen demo host (F21): the buyer view and the artisan inbox side by side in two same-origin frames, joined by two validated messages; stacks on a phone |
-| `static/buyer.html` + `buyer.js` | the buyer view (F21): two sample profiles, request, review, the artisan's response and a counter-offer box; on its own it opens the inbox in a second tab (same-tab fallback) |
+| `static/img/crafts/` | three illustrations (`madhubani.jpg`, `pattachitra.jpg`, `banarasi.jpg`, about 150 to 230 KB each, 800×600) made for the demo; precached by `sw.js`; shown on the buyer cards, the `/sourcing` artisan cell and the story page, always labelled *Illustrative image* |
+| `static/buyer.html` + `buyer.js` | the buyer view (F21): four sample profiles with a craft picture, sample requests per craft, request, review, the artisan's response and a counter-offer box; on its own it opens the inbox in a second tab (same-tab fallback) |
 | `static/inbox.html` + `inbox.js` | the artisan inbox (F21): New request, summary and Listen in hi / mr / hr / gu with English captions, the existing desk embedded for the reply |
 | `static/story_common.js` | shared by both: profile and request content, inbox strings, pure helpers (Node-tested), demo state, API helper |
 | `static/story.css` | layout for both story pages; reuses the product's theme, buttons and language pills |
-| `static/manifest.json`, `static/sw.js` | PWA install (`start_url` is `/app`) and offline shell (cache `vyapar-voice-shell-v41`) |
+| `static/manifest.json`, `static/sw.js` | PWA install (`start_url` is `/app`) and offline shell (cache `vyapar-voice-shell-v42`) |
 
 No framework, no bundler, no build step. Pure logic is kept in small files that run in both the browser and Node so it can be unit-tested.
 
@@ -625,7 +627,7 @@ make import-chat FILE=chat.txt # review every Buyer line of a pasted conversatio
 
 ### 11.2 What is automated
 
-**550 automated tests** across 24 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
+**567 automated tests** across 25 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
 
 | Area | Test files |
 |---|---|
@@ -635,7 +637,7 @@ make import-chat FILE=chat.txt # review every Buyer line of a pasted conversatio
 | buyer reader and acceptance | `tests/test_buyer_language.py`, `tests/test_acceptance.py`, `tests/test_buyer_numbers.py` |
 | receipts, price check | `tests/test_receipt.py`, `tests/test_pricing.py` |
 | API, pages, speech | `tests/test_api.py`, `tests/test_pages.py`, `tests/test_glossary.py`, `tests/test_call_flow.js` |
-| sourcing | `tests/test_sourcing_data.py`, `tests/test_brief.py`, `tests/test_threads.py` |
+| sourcing | `tests/test_sourcing_data.py`, `tests/test_crafts.py`, `tests/test_brief.py`, `tests/test_threads.py` |
 | share link, QR | `tests/test_share.py`, `tests/test_qr.js` |
 | buyer view, artisan inbox | `tests/test_story.js` |
 | schemes, IDs | `tests/test_schemes.py` |

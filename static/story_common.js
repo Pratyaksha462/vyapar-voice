@@ -30,31 +30,74 @@
   const INBOX_URL = "/static/inbox.html";
 
   // ---------------------------------------------------------------------------------------------
-  // The two sample artisans. They are FICTIONAL (data/sample_artisans.json, "sample": true). Facts below (craft, styles,
-  // lead time, monthly capacity) are copied from that file; the "about" lines are plain descriptions written for this page.
+  // The sample artisans: four FICTIONAL people (data/sample_artisans.json, "sample": true) in three crafts. Facts below
+  // (craft, styles, lead time, monthly capacity) are copied from that file; the "about" lines are plain descriptions
+  // written for this page. The pictures belong to the CRAFT, not to a person: they are illustrations made for this demo
+  // (data/crafts.json), never photographs of anyone or anyone's real work, and the page says so.
   // ---------------------------------------------------------------------------------------------
+  const ILLUSTRATION_NOTE = "Illustrative image";
+  const CRAFT_IMAGES = {
+    madhubani: { src: "/static/img/crafts/madhubani.jpg", alt: "Illustration of a Madhubani painting: two fish, a peacock and a sun inside a patterned red border" },
+    pattachitra: { src: "/static/img/crafts/pattachitra.jpg", alt: "Illustration of an Odisha Pattachitra painting: a tree of life with birds and two elephants inside a floral border" },
+    banarasi: { src: "/static/img/crafts/banarasi.jpg", alt: "Illustration of Banarasi silk sarees: a maroon saree with gold zari work beside a stack of green sarees" },
+  };
   const PROFILES = [
     {
-      id: "sample-01", name: "Meera", craft: "Madhubani painting", location: "Madhubani, Bihar", leadDays: 14,
+      id: "sample-01", name: "Meera", craftKey: "madhubani", craft: "Madhubani painting", location: "Madhubani, Bihar", leadDays: 14,
       styles: ["Bharni", "Kohbar"], monthly: 30,
       about: "Paints bold, colour-filled Bharni figures and Kohbar wedding motifs. She works at a steady pace of about 30 pieces a month, so a clear brief and a fair lead time suit her best.",
     },
     {
-      id: "sample-03", name: "Anju", craft: "Madhubani painting", location: "Madhubani, Bihar", leadDays: 10,
+      id: "sample-07", name: "Lipika", craftKey: "pattachitra", craft: "Pattachitra painting", location: "Raghurajpur, Odisha", leadDays: 16,
+      styles: ["Tree of Life", "Dashavatara"], monthly: 25,
+      about: "Paints Pattachitra on treated cloth in the Raghurajpur tradition, from a Tree of Life to a Dashavatara panel, in natural colours. She makes about 25 pieces a month and her usual lead time is 16 days.",
+    },
+    {
+      id: "sample-08", name: "Rekha", craftKey: "banarasi", craft: "Banarasi silk saree", location: "Varanasi, Uttar Pradesh", leadDays: 21,
+      styles: ["Katan", "Tanchoi"], monthly: 12,
+      about: "Weaves Katan and Tanchoi silk sarees with gold zari on a handloom in Varanasi. A saree takes days to weave, so she makes about 12 a month: plan around three weeks.",
+    },
+    {
+      id: "sample-03", name: "Anju", craftKey: "madhubani", craft: "Madhubani painting", location: "Madhubani, Bihar", leadDays: 10,
       styles: ["Bharni", "Kachni", "Kohbar"], monthly: 60,
       about: "Moves easily between Bharni, Kachni and Kohbar styles. With room for about 60 pieces a month she is the quicker choice when the date is tight.",
     },
-  ];
+  ].map((p) => Object.assign({ image: CRAFT_IMAGES[p.craftKey].src, imageAlt: CRAFT_IMAGES[p.craftKey].alt }, p));
 
-  // Short sample requests. Each one parses cleanly (no "per piece or total?" question) and fits both sample artisans.
-  const PRESETS = [
-    { id: "wedding", label: "Wedding gifts · 20 paintings",
-      text: "I need 20 Madhubani paintings in A3 size, ₹1,500 per piece, by 15 January, for wedding gifts." },
-    { id: "hotel", label: "Hotel lobby · 12 paintings",
-      text: "Can you make 12 Madhubani paintings, A3 size, around ₹1,800 each, ready in three weeks? They are for a hotel lobby." },
-    { id: "hindi", label: "Request in Hindi",
-      text: "मुझे 20 मधुबनी पेंटिंग चाहिए, A3 साइज़, ₹1,500 प्रति पीस, 15 जनवरी तक, शादी के गिफ्ट के लिए" },
-  ];
+  // Short sample requests, per craft. Each one parses cleanly (no "per piece or total?" question) and fits the artisans of
+  // its craft. PRESETS stays the Madhubani set (what the page used before the other crafts were added).
+  const PRESETS_BY_CRAFT = {
+    madhubani: [
+      { id: "wedding", label: "Wedding gifts · 20 paintings",
+        text: "I need 20 Madhubani paintings in A3 size, ₹1,500 per piece, by 15 January, for wedding gifts." },
+      { id: "hotel", label: "Hotel lobby · 12 paintings",
+        text: "Can you make 12 Madhubani paintings, A3 size, around ₹1,800 each, ready in three weeks? They are for a hotel lobby." },
+      { id: "hindi", label: "Request in Hindi",
+        text: "मुझे 20 मधुबनी पेंटिंग चाहिए, A3 साइज़, ₹1,500 प्रति पीस, 15 जनवरी तक, शादी के गिफ्ट के लिए" },
+    ],
+    pattachitra: [
+      { id: "corporate", label: "Corporate gifts · 15 paintings",
+        text: "I need 15 Pattachitra paintings in A3 size, ₹2,000 per piece, by 20 January, for corporate gifts." },
+      { id: "hotel", label: "Hotel lobby · 6 paintings",
+        text: "Can you make 6 Pattachitra paintings, A2 size, around ₹3,500 each, ready in four weeks? They are for a hotel lobby." },
+      { id: "hindi", label: "Request in Hindi",
+        text: "मुझे 15 पट्टचित्र पेंटिंग चाहिए, A3 साइज़, ₹2,000 प्रति पीस, 20 जनवरी तक, कॉर्पोरेट गिफ्ट के लिए" },
+    ],
+    banarasi: [
+      { id: "wedding", label: "Wedding · 10 sarees",
+        text: "I need 10 Banarasi silk sarees, ₹9,000 per piece, by 25 January, for a wedding." },
+      { id: "festival", label: "Festival gifting · 8 sarees",
+        text: "Can you make 8 Banarasi silk sarees in Katan style, around ₹12,000 each, ready in five weeks? They are for festival gifting." },
+      { id: "hindi", label: "Request in Hindi",
+        text: "मुझे 10 बनारसी साड़ी चाहिए, ₹9,000 प्रति पीस, 25 जनवरी तक, शादी के लिए" },
+    ],
+  };
+  const PRESETS = PRESETS_BY_CRAFT.madhubani;
+
+  /** The sample requests that suit a profile's craft (the Madhubani set when the craft is not known). */
+  function presetsFor(profile) {
+    return (profile && PRESETS_BY_CRAFT[profile.craftKey]) || PRESETS;
+  }
 
   // ---------------------------------------------------------------------------------------------
   // Artisan inbox strings. en is the source and is also shown as a small caption under the artisan's language, so a judge
@@ -269,14 +312,17 @@
     const dl = b.deadline;
     const needed = dl ? (dl.label || (dl.urgent ? "as soon as possible" : null)) : null;
     const uses = (b.use_cases || []).map((u) => u.label).join(", ");
+    // A craft with one standard size (a saree) supplies it itself: it is not something the buyer said, and not something
+    // the buyer left out, so the row is not shown at all.
+    const sizeIsTheCrafts = !!(b.size && b.size.assumed);
     return [
       { label: "Craft", value: (b.craft && b.craft.label) || null },
       { label: "Quantity", value: qty },
-      { label: "Size", value: (b.size && b.size.label) || null },
+      sizeIsTheCrafts ? null : { label: "Size", value: (b.size && b.size.label) || null },
       { label: "Budget", value: budget },
       { label: "Needed by", value: needed },
       { label: "Use", value: uses || null },
-    ].map((row) => ({ label: row.label, value: row.value, missing: !row.value }));
+    ].filter(Boolean).map((row) => ({ label: row.label, value: row.value, missing: !row.value }));
   }
 
   /** How the artisan's lead time sits against the buyer's deadline: {kind: fits|late|unknown, text}. */
@@ -441,7 +487,7 @@
   }
 
   return {
-    KEYS, BUYER_URL, INBOX_URL, PROFILES, PRESETS, INBOX_I18N, INBOX_LANGS,
+    KEYS, BUYER_URL, INBOX_URL, PROFILES, PRESETS, PRESETS_BY_CRAFT, presetsFor, CRAFT_IMAGES, ILLUSTRATION_NOTE, INBOX_I18N, INBOX_LANGS,
     parseId, inboxUrl, deskUrl, briefLang, previewText, money, plural, understoodRows, deliveryLine, inboxStatus,
     stepperState, timelineSteps, fill,
     loadStory, saveStory, clearStory, markOpened, isOpened, markReplied, getDeviceId, savedLang, saveLang, readJSON,

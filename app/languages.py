@@ -1200,17 +1200,17 @@ BUYER_PACKS: Dict[str, Dict[str, Any]] = {
 }
 
 
-# Madhubani painting and Sikki craft (sourcing briefs and quotes). Needs native review (see CHANGES.md).
+# Madhubani painting, Pattachitra painting and Sikki craft (sourcing briefs and quotes). Needs native review (see CHANGES.md).
 _CRAFT_PRODUCT_NAMES: Dict[str, Dict[str, str]] = {
-    "hi": {"madhubani painting": "मधुबनी पेंटिंग", "madhubani": "मधुबनी चित्र", "sikki craft": "सिक्की शिल्प", "sikki": "सिक्की"},
-    "mr": {"madhubani painting": "मधुबनी पेंटिंग", "madhubani": "मधुबनी चित्र", "sikki craft": "सिक्की हस्तकला", "sikki": "सिक्की"},
-    "hr": {"madhubani painting": "मधुबनी पेंटिंग", "madhubani": "मधुबनी चित्र", "sikki craft": "सिक्की शिल्प", "sikki": "सिक्की"},
-    "gu": {"madhubani painting": "મધુબની પેઇન્ટિંગ", "madhubani": "મધુબની ચિત્ર", "sikki craft": "સિક્કી હસ્તકલા", "sikki": "સિક્કી"},
-    "ta": {"madhubani painting": "மதுபனி ஓவியம்", "madhubani": "மதுபனி", "sikki craft": "சிக்கி கைவினை", "sikki": "சிக்கி"},
-    "te": {"madhubani painting": "మధుబని పెయింటింగ్", "madhubani": "మధుబని", "sikki craft": "సిక్కి హస్తకళ", "sikki": "సిక్కి"},
-    "bn": {"madhubani painting": "মধুবনী চিত্র", "madhubani": "মধুবনী", "sikki craft": "সিক্কি শিল্প", "sikki": "সিক্কি"},
-    "kn": {"madhubani painting": "ಮಧುಬನಿ ಚಿತ್ರಕಲೆ", "madhubani": "ಮಧುಬನಿ", "sikki craft": "ಸಿಕ್ಕಿ ಕರಕುಶಲ", "sikki": "ಸಿಕ್ಕಿ"},
-    "ml": {"madhubani painting": "മധുബനി ചിത്രം", "madhubani": "മധുബനി", "sikki craft": "സിക്കി കരകൗശലം", "sikki": "സിക്കി"},
+    "hi": {"madhubani painting": "मधुबनी पेंटिंग", "madhubani": "मधुबनी चित्र", "sikki craft": "सिक्की शिल्प", "sikki": "सिक्की", "pattachitra painting": "पट्टचित्र पेंटिंग", "pattachitra": "पट्टचित्र"},
+    "mr": {"madhubani painting": "मधुबनी पेंटिंग", "madhubani": "मधुबनी चित्र", "sikki craft": "सिक्की हस्तकला", "sikki": "सिक्की", "pattachitra painting": "पट्टचित्र पेंटिंग", "pattachitra": "पट्टचित्र"},
+    "hr": {"madhubani painting": "मधुबनी पेंटिंग", "madhubani": "मधुबनी चित्र", "sikki craft": "सिक्की शिल्प", "sikki": "सिक्की", "pattachitra painting": "पट्टचित्र पेंटिंग", "pattachitra": "पट्टचित्र"},
+    "gu": {"madhubani painting": "મધુબની પેઇન્ટિંગ", "madhubani": "મધુબની ચિત્ર", "sikki craft": "સિક્કી હસ્તકલા", "sikki": "સિક્કી", "pattachitra painting": "પટ્ટચિત્ર પેઇન્ટિંગ", "pattachitra": "પટ્ટચિત્ર"},
+    "ta": {"madhubani painting": "மதுபனி ஓவியம்", "madhubani": "மதுபனி", "sikki craft": "சிக்கி கைவினை", "sikki": "சிக்கி", "pattachitra painting": "பட்டசித்ரா ஓவியம்", "pattachitra": "பட்டசித்ரா"},
+    "te": {"madhubani painting": "మధుబని పెయింటింగ్", "madhubani": "మధుబని", "sikki craft": "సిక్కి హస్తకళ", "sikki": "సిక్కి", "pattachitra painting": "పట్టచిత్ర పెయింటింగ్", "pattachitra": "పట్టచిత్ర"},
+    "bn": {"madhubani painting": "মধুবনী চিত্র", "madhubani": "মধুবনী", "sikki craft": "সিক্কি শিল্প", "sikki": "সিক্কি", "pattachitra painting": "পট্টচিত্র", "pattachitra": "পট্টচিত্র"},
+    "kn": {"madhubani painting": "ಮಧುಬನಿ ಚಿತ್ರಕಲೆ", "madhubani": "ಮಧುಬನಿ", "sikki craft": "ಸಿಕ್ಕಿ ಕರಕುಶಲ", "sikki": "ಸಿಕ್ಕಿ", "pattachitra painting": "ಪಟ್ಟಚಿತ್ರ ಚಿತ್ರಕಲೆ", "pattachitra": "ಪಟ್ಟಚಿತ್ರ"},
+    "ml": {"madhubani painting": "മധുബനി ചിത്രം", "madhubani": "മധുബനി", "sikki craft": "സിക്കി കരകൗശലം", "sikki": "സിക്കി", "pattachitra painting": "പട്ടചിത്ര ചിത്രം", "pattachitra": "പട്ടചിത്ര"},
 }
 for _lang, _names in _CRAFT_PRODUCT_NAMES.items():
     LANG_PACKS[_lang]["products"].update(_names)

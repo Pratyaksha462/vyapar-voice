@@ -528,11 +528,17 @@ function reasonList(reasons) {
 
 function artisanCell(artisan) {
   const ids = (artisan.declared_ids || []).map((label) => el("span", { class: "id-badge", text: `${label}` }));
-  return el("div", null,
-    el("div", { class: "artisan-name" }, artisan.name, " ", el("span", { class: "sample-tag", text: "SAMPLE" })),
-    el("div", { class: "artisan-meta", text: `${artisan.craft} · ${(artisan.styles || []).join(", ")}` }),
-    el("div", { class: "artisan-meta", text: artisan.cluster || "" }),
-    ids.length ? el("div", null, ids) : null);
+  // A small picture of the CRAFT, an illustration made for this demo (never a photo of the person or of real work)
+  const pic = artisan.illustration
+    ? el("img", { class: "craft-thumb", src: artisan.illustration, alt: artisan.illustration_alt || "", title: artisan.illustration_note || "Illustrative image",
+        width: "64", height: "48", loading: "lazy", decoding: "async" })
+    : null;
+  return el("div", { class: "artisan-cell" }, pic,
+    el("div", null,
+      el("div", { class: "artisan-name" }, artisan.name, " ", el("span", { class: "sample-tag", text: "SAMPLE" })),
+      el("div", { class: "artisan-meta", text: `${artisan.craft} · ${(artisan.styles || []).join(", ")}` }),
+      el("div", { class: "artisan-meta", text: artisan.cluster || "" }),
+      ids.length ? el("div", null, ids) : null));
 }
 
 function renderMatches(result) {

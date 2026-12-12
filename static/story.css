@@ -61,6 +61,11 @@ body[data-role="artisan"] .role-strip { background: #16a34a; }
 .profile-card:hover { border-color: #64748b; }
 .profile-card.is-selected { border-color: #eab308; box-shadow: 0 0 0 4px rgba(234, 179, 8, 0.18); }
 .profile-card.is-dimmed { opacity: 0.5; }
+/* The picture is of the craft (an illustration made for this demo), full width at the top of the card, and labelled */
+.profile-photo { position: relative; margin: -18px -18px 0; border-radius: 16px 16px 0 0; overflow: hidden; background: #0f172a; aspect-ratio: 16 / 10; }
+.profile-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.photo-tag { position: absolute; left: 10px; bottom: 10px; padding: 3px 10px; border-radius: 999px; background: rgba(15, 23, 42, 0.82); color: #e2e8f0;
+  font-size: 0.72rem; font-weight: 700; letter-spacing: 0.03em; border: 1px solid rgba(148, 163, 184, 0.5); }
 .profile-head { display: flex; gap: 12px; align-items: center; }
 .avatar { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font-size: 1.5rem; font-weight: 800;
   background: linear-gradient(135deg, #eab308, #f97316); color: #1a1405; flex: 0 0 auto; }
@@ -70,7 +75,7 @@ body[data-role="artisan"] .role-strip { background: #16a34a; }
 .facts dd { margin: 0; font-weight: 700; }
 .style-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .style-chip { padding: 4px 10px; border-radius: 999px; background: #0f172a; border: 1px solid #475569; font-size: 0.8rem; color: #e2e8f0; }
-.profile-about { margin: 0; color: #cbd5e1; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.profile-about { margin: 0; color: #cbd5e1; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .profile-choose { margin-top: auto; width: 100%; flex: none; }
 
 /* The request */

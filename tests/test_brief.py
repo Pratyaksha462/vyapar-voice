@@ -218,7 +218,7 @@ class TestRanking(PinnedToday):
         m = matches("50 Madhubani paintings A3 size, budget 1500 rupees each, 15 jan tak")
         self.assertEqual(ids(m), ["sample-03"])                           # only Anju (60 a month) can do 50
         by_id = {e["artisan"]["id"]: e for e in m["excluded"]}
-        self.assertEqual(sorted(by_id), ["sample-01", "sample-02", "sample-04", "sample-05", "sample-06"])
+        self.assertEqual(sorted(by_id), ["sample-01", "sample-02", "sample-04", "sample-05", "sample-06", "sample-07", "sample-08"])
         self.assertIn("Monthly capacity is 30 pieces, less than the 50 asked.", by_id["sample-01"]["excluded_because"])
         self.assertIn("Monthly capacity is 12 pieces, less than the 50 asked.", by_id["sample-04"]["excluded_because"])
         self.assertTrue(any("not Madhubani painting" in t for t in by_id["sample-05"]["excluded_because"]))
@@ -241,7 +241,7 @@ class TestRanking(PinnedToday):
     def test_sikki_brief_ranks_the_sikki_artisans(self):
         m = matches("40 Sikki baskets medium size ₹600 each by 20 January")
         self.assertEqual(ids(m), ["sample-05", "sample-06"])
-        self.assertEqual(len(m["excluded"]), 4)
+        self.assertEqual(len(m["excluded"]), 6)             # four Madhubani artisans, one Pattachitra, one Banarasi
 
     def test_what_the_brief_does_not_say_is_not_scored_and_says_so(self):
         m = matches("Madhubani")
@@ -250,7 +250,7 @@ class TestRanking(PinnedToday):
         self.assertEqual(codes, {"craft_match", "capacity_unspecified", "lead_unspecified", "budget_unspecified"})
         self.assertEqual(m["matches"][0]["max_score"], 40)
         empty = matches("something nice please")
-        self.assertEqual(len(empty["matches"]), 6)                      # nothing to filter on, nothing invented
+        self.assertEqual(len(empty["matches"]), 8)                      # nothing to filter on, nothing invented
         self.assertTrue(all(e["score"] == 0 and e["max_score"] == 0 for e in empty["matches"]))
 
     def test_an_artisan_without_a_range_for_the_size_is_not_priced(self):
@@ -378,7 +378,7 @@ class TestTieBreakers(PinnedToday):
     def test_an_artisan_who_does_not_fit_gets_a_one_line_reason_in_every_language(self):
         m = matches("20 Madhubani paintings A3 size, budget 1500 rupees each, 23 dec tak")       # 12 days away
         by = {e["artisan"]["id"]: e for e in m["excluded"]}
-        self.assertEqual(set(by), {"sample-01", "sample-02", "sample-04", "sample-05", "sample-06"})
+        self.assertEqual(set(by), {"sample-01", "sample-02", "sample-04", "sample-05", "sample-06", "sample-07", "sample-08"})
         self.assertEqual(by["sample-02"]["excluded_line"]["en"], "Not a fit: usual lead time 21 days is 9 days too long for your deadline.")
         self.assertEqual(by["sample-04"]["excluded_line"]["en"],
                          "Not a fit: monthly capacity is 12 pieces, below the 20 asked; usual lead time 28 days is 16 days too long for your deadline.")

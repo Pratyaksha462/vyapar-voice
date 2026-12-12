@@ -10,7 +10,7 @@ One screen, two roles, one story a judge can follow without knowing the product.
 
 | Time | You do | They see | You say |
 |---|---|---|---|
-| `0:00–0:20` | Stay on the left. Point at the amber banner, then the two cards. | Meera and Anju: craft, location, typical lead time (14 and 10 days), styles, a short description, each tagged **SAMPLE DATA**. The right side says there are no requests yet. | *"Both artisans are fictional samples, labelled everywhere. A buyer compares them like this."* |
+| `0:00–0:20` | Stay on the left. Point at the amber banner, then the four cards. | Meera and Anju (Madhubani), Lipika (Pattachitra, Odisha) and Rekha (Banarasi silk saree): a picture of the craft labelled **Illustrative image**, location, typical lead time (14, 16, 21 and 10 days), styles, a short description, each tagged **SAMPLE DATA**. The right side says there are no requests yet. | *"All four artisans are fictional samples, labelled everywhere, and the pictures are illustrations of the crafts, not photographs. A buyer compares them like this."* |
 | `0:20–0:45` | **Choose Meera**, tap **Hotel lobby · 12 paintings**, tap **Review request**. | **What the app understood** (12 pieces, A3, ₹1,800 per piece, a date) and the fit check. | *"It reads the request back before anything is sent. If the budget were unclear it would ask 'per piece or total?' first."* |
 | `0:45–1:00` | Tap **Send to Meera**. | **Request sent to the demo artisan.** The right side opens the request **by itself**: a Sample artisan label, the message, a **summary in Hindi** with bullet points. | *"Sent into this demo's inbox. Meera is a sample, so I'll play her."* |
 | `1:00–1:15` | Tap **🔊 Listen to request** (tap **मराठी** to show another language). | The request spoken in her language. | *"She doesn't read English. She hears the request in her own language."* |
@@ -20,7 +20,7 @@ One screen, two roles, one story a judge can follow without knowing the product.
 
 **Fallbacks.** *No microphone, or a loud hall:* type the reply in the box. *No neural voice (restrictive Wi-Fi):* the browser's own voice reads it, or the page says that no voice is available for the language, and the summary is on screen anyway. *A previous run is still on screen:* tap **Start over** (it resets both sides). *Phone or narrow screen:* the two sides stack, buyer first. *Prefer two browser tabs:* open `/static/buyer.html` and use **Open artisan inbox**.
 
-**Say out loud that these are a visual demo, not live delivery:** (1) Meera and Anju are **fictional sample profiles**, and their card text is written for this page; (2) "sent" means the request is **saved as a thread in this browser** for the artisan side to read, so both sides are in the **same browser**, and the reply comes from **whoever plays the artisan**. The quote, read-back, verification, deadline check and receipt are the real product path.
+**Say out loud that these are a visual demo, not live delivery:** (1) Meera, Lipika, Rekha and Anju are **fictional sample profiles**, their card text is written for this page, and the craft pictures are **illustrations, not photographs**; (2) "sent" means the request is **saved as a thread in this browser** for the artisan side to read, so both sides are in the **same browser**, and the reply comes from **whoever plays the artisan**. The quote, read-back, verification, deadline check and receipt are the real product path.
 
 ---
 

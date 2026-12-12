@@ -2,7 +2,7 @@
 
 **A voice-in, voice-out trade desk for Indian artisans.** Speak a quote in Hindi, Marathi, Gujarati or Haryanvi-aware Hindi (plus Tamil, Telugu, Bengali, Kannada and Malayalam in beta). Vyapar-Voice writes it as a clear English quote, **reads the exact numbers back to you in your own language**, checks them three ways, and will not let anything be sent until you confirm. A buyer-side **sourcing desk** then lets a buyer describe what they need, compare ranked artisans, send the request to several of them and compare the quotes that come back.
 
-Built for the **Scaler “India Runs on Voice” hackathon (Round 3 Grand Finale)**. Installable mobile-first PWA · persistent deal threads · **works with zero API keys** (optional Whisper / LLM upgrades fall back to the local engine automatically).
+Built by **Pratyaksha Newalkar** for the **Scaler “India Runs on Voice” hackathon (Round 3 Grand Finale)**. Installable mobile-first PWA · persistent deal threads · **works with zero API keys** (optional Whisper / LLM upgrades fall back to the local engine automatically).
 
 - **🌐 Live demo:** https://vyapar-voice.onrender.com/
 - **🎬 Demo video (3 min):** https://youtu.be/vwILFdDneSI?si=kMzadt8fIaMxDgwc
@@ -77,7 +77,7 @@ One screen, two roles: the **Buyer** on the left and the **Artisan** on the righ
 
 | # | Do this | You should see / hear |
 |---|---------|------------------------|
-| S1 | Open the story page and tap **Use the product** | One screen with a **SAMPLE DEMO** tag and the line *No real artisan is contacted*. **Buyer** (left): an amber **SAMPLE DATA** banner and **two profile cards** (Meera, Anju): craft, location, typical lead time (14 and 10 days), styles, a short description, each tagged **SAMPLE DATA**. **Artisan** (right): *no requests yet* |
+| S1 | Open the story page and tap **Use the product** | One screen with a **SAMPLE DEMO** tag and the line *No real artisan is contacted*. **Buyer** (left): an amber **SAMPLE DATA** banner and **four profile cards** (Meera and Anju: Madhubani painting; Lipika: Pattachitra painting; Rekha: Banarasi silk saree), each with an *Illustrative image* of its craft: craft, location, typical lead time (14 and 10 days), styles, a short description, each tagged **SAMPLE DATA**. **Artisan** (right): *no requests yet* |
 | S2 | Buyer: **Choose Meera**, pick a sample request (e.g. *Hotel lobby · 12 paintings*), **Review request** | **What the app understood** (12 pieces, A3, ₹1,800 per piece, a deadline) and a fit check. A budget with no *per piece / total* (try `budget Rs 30000`) asks the question first and keeps **Send** locked |
 | S3 | Buyer: **Send to Meera** | **Request sent to the demo artisan**; *their reply will appear here* |
 | S4 | Look right | The artisan pane **opens the request by itself**: a **Sample artisan** label, the language pills (HI MR HR GU), the buyer's message, a **summary in the artisan's language** with bullet points (an English caption under each label), and **Listen to request** (neural voice, or a browser voice; if the device has none for the language it says so instead of speaking English) |
@@ -88,7 +88,7 @@ One screen, two roles: the **Buyer** on the left and the **Artisan** on the righ
 
 The two pages also work **separately** (`/static/buyer.html` and `/static/inbox.html`): **Open artisan inbox** then opens the inbox in a second tab (with an in-page, same-tab fallback and a way back).
 
-> **Honest labels.** Meera and Anju are fictional. "Sent" means *saved as a thread in this browser's sample sourcing desk, where the artisan pane reads it*: both panes are in the same browser (one device id), and the reply comes from whoever plays the artisan. The profile descriptions are written for the page. Nothing claims a real artisan received anything.
+> **Honest labels.** Meera, Lipika, Rekha and Anju are fictional, and the craft pictures are *illustrations made for the demo* (each says **Illustrative image**), not photographs of any real artisan or product. "Sent" means *saved as a thread in this browser's sample sourcing desk, where the artisan pane reads it*: both panes are in the same browser (one device id), and the reply comes from whoever plays the artisan. The profile descriptions are written for the page. Nothing claims a real artisan received anything.
 
 ### The quote loop (artisan side, `/app`)
 
@@ -207,7 +207,7 @@ node tests/test_call_flow.js && node tests/test_qr.js && node tests/test_story.j
 
 > 🧪 **Grow your own buyer test set.** `dataset/buyer_cases.jsonl` keeps terse buyer messages (`150 for 3`, `150 ruppes per piece`, `reduce by 50` …) together with what a person says they mean, and `make eval-buyer` (part of `make test`) fails if the reader gets any wrong. Add every conversation that surprises you: `make read MSG="150 for 3"` shows how we read it, `make add-case` saves one (we show our reading, you say if it is right), and `make import-chat FILE=chat.txt` takes a pasted conversation (`Buyer (English)` / the message, repeated). Messages the reader gets wrong wait in `dataset/buyer_cases_pending.jsonl` until a fix makes them pass. **It is a regression set written by the team that tuned the reader: it is not an accuracy number.** See `dataset/README.md`.
 
-**550 automated tests** (24 Python files plus 3 Node suites) guard the behaviour above. Every file, what it proves:
+**567 automated tests** (25 Python files plus 3 Node suites) guard the behaviour above. Every file, what it proves:
 
 | File | Tests | What it proves |
 |---|---|---|
@@ -224,7 +224,8 @@ node tests/test_call_flow.js && node tests/test_qr.js && node tests/test_story.j
 | `tests/test_indic_numbers.py` | 18 | every Marathi/Gujarati number 1–99 through the real pipeline, fractions (`સવા`, `दीड`, `पावणे`), fused hundreds, whole spoken sentences |
 | `tests/test_receipt.py` | 4 | canonical terms SHA-256 stability, tamper detection, one-way device hashing, IST timestamps, XSS escaping in receipt rendering |
 | `tests/test_pricing.py` | 4 | per-device price sanity (`unusual`, `no_history`, `ok`, currency flip, cross-device privacy) |
-| `tests/test_sourcing_data.py` | 16 | six fictional artisans (first name only, `sample: true`, no contact fields anywhere), craft keywords en/hi/mr/gu, the reference-data loader (survives the Docker volume), Madhubani / Sikki read back in every script |
+| `tests/test_sourcing_data.py` | 16 | eight fictional artisans in four crafts (first name only, `sample: true`, no contact fields anywhere), craft keywords en/hi/mr/gu, the reference-data loader (survives the Docker volume), Madhubani / Sikki read back in every script |
+| `tests/test_crafts.py` | 17 | the craft pictures (real small JPEGs, labelled *Illustrative image*, alt text, never attached to a person), every craft's sample requests read cleanly and fit only that craft's artisans, a saree's one standard size is the craft's own and never shown as the buyer's words, Pattachitra named in every language, a request for each new craft goes brief → match → send → simulated quote, the credit and the landing's crafts section |
 | `tests/test_brief.py` | 50 | hi / en / Hinglish / mr / gu briefs, numbers never borrowed across fields, the "per piece or total?" choice, deterministic ranking with reasons and tie-breakers, capacity/deadline exclusion, "nothing invented", SAMPLE DATA label, cross-device 404s, XSS-safe page |
 | `tests/test_threads.py` | 38 | thread lifecycle, **a quote only after the artisan's confirm gate**, simulated replies through the real pipeline, per-piece / total normalisation, deadline feasibility, Cheapest/Fastest only from data, isolation, hostile text, `postMessage` checks, SIMULATED receipts |
 | `tests/test_share.py` (+ `tests/test_qr.js`) | 44 | share links: tampered, expired, wrong-thread and forged tokens, the two things a token may do, rate limits, draft ownership, no leakage, same-browser path unchanged; the dependency-free QR encoder (Reed-Solomon, BCH, golden matrices decoded with an independent decoder) |
@@ -234,7 +235,7 @@ node tests/test_call_flow.js && node tests/test_qr.js && node tests/test_story.j
 | `tests/test_pages.py` (+ `tests/test_call_flow.js`) | 8 | Speak-first markup (mic before Type, typing box hidden until chosen, no autofocus, `vyaparInputModeV2`), `390×844` CSS, `/demo`, all 20 `/noise-test` prompts and the Browser-vs-typed harness, primary vs beta language honesty, demo docs, Careful-mode UI, Hands-Free Call Mode (transitions, half-duplex, 8 s re-prompts, stop words, forced choice) |
 | `tests/test_api.py` | 10 | per-device history isolation, proxy-safe rate limiting, SQLite migration, `/api/orders` + `/order/{id}` isolation, `/api/health`, `/api/draft` `confirm_choices` + `/api/resolve-choice`, receipt tamper detection (skipped when `fastapi` is not installed) |
 | `tests/test_landing.py` | 20 | the story page and the routes: `/landing` and `/app` always work, `/` is the story page by default and the product only when `LANDING_AT_ROOT` is explicitly off (a plain local run, `make demo` and Render all open on the story), a `thread` link is always the product so share links and the live-artisan frame keep working, every landing button and internal link resolves, the live product frame is created only when the visitor taps, nothing on the page overclaims (test count, "synthetic dataset", "targets, not results", "our estimate", no third-party speech product named), every statistic has a source link, the manifest opens `/app`, one cache version everywhere |
-| `tests/test_story.js` | Node | the buyer view, the artisan inbox and their shared module (frontend only): the two profiles match `data/sample_artisans.json` (same lead time, styles, capacity), the inbox strings are complete in en / hi / mr / hr / gu, the pure helpers (delivery line, status), the demo state, no markup is ever written from data, no inline handlers, only our own origin and our own frames are trusted (the one-screen host accepts only two message types from the buyer pane and validates the ids before building a URL), **every `/api` path the pages use is a documented route** (no invented endpoint), neither page can post a quote itself, one cache version for every page and every precached asset, the new files are precached, the main artisan desk keeps its own wording outside thread mode, and the story page's main button opens the one-screen demo |
+| `tests/test_story.js` | Node | the buyer view, the artisan inbox and their shared module (frontend only): the four profiles and their craft pictures match `data/sample_artisans.json` and `data/crafts.json` (same lead time, styles, capacity), the inbox strings are complete in en / hi / mr / hr / gu, the pure helpers (delivery line, status), the demo state, no markup is ever written from data, no inline handlers, only our own origin and our own frames are trusted (the one-screen host accepts only two message types from the buyer pane and validates the ids before building a URL), **every `/api` path the pages use is a documented route** (no invented endpoint), neither page can post a quote itself, one cache version for every page and every precached asset, the new files are precached, the main artisan desk keeps its own wording outside thread mode, and the story page's main button opens the one-screen demo |
 | `tests/test_release_docs.py` | 14 | the README and FEATURES test counts are the real count, every test file is listed here, **FEATURES.md names every route, table, env var, module, static file and test file that exists** (and no route that does not), `docs/KNOWN_LIMITATIONS.md` says what must be said, the demo script keeps its honesty lines, **the removed streaming-speech integration stays removed (no mention outside the changelog, its files and routes stay gone)**, the changelog covers every task |
 
 ---
@@ -267,7 +268,7 @@ make demo
 DEMO_MODE=true docker compose up --build
 ```
 
-- **Phone hotspot tip:** college/hackathon hall Wi-Fi sometimes blocks `edge-tts` or Chrome Web Speech endpoints. Tethering via a phone hotspot enables the Indian neural voices and live Web Speech; if the internet drops completely, the PWA service worker (`sw.js`, cache `vyapar-voice-shell-v41`) serves cached pages and speaks via the browser's `speechSynthesis` fallback (shown in the top-right status badge via `/api/health`).
+- **Phone hotspot tip:** college/hackathon hall Wi-Fi sometimes blocks `edge-tts` or Chrome Web Speech endpoints. Tethering via a phone hotspot enables the Indian neural voices and live Web Speech; if the internet drops completely, the PWA service worker (`sw.js`, cache `vyapar-voice-shell-v42`) serves cached pages and speaks via the browser's `speechSynthesis` fallback (shown in the top-right status badge via `/api/health`).
 - **`DEMO_MODE=true`:** raises per-IP rate limits for back-to-back judge testing without disabling any safety or verification gate.
 
 ### Configuration (all optional)
@@ -337,15 +338,16 @@ vyapar-voice/
 │   ├── share.py              # single-thread share links (HMAC token, 2 hours)
 │   ├── refdata.py            # loads data/*.json (also from /app/reference_data in Docker)
 │   └── glossary.py           # trade vocabulary for any speech service (GET /api/glossary)
-├── data/                     # sample_artisans.json (6 fictional), crafts.json, schemes.json (static, non-authoritative)
+├── data/                     # sample_artisans.json (8 fictional, 4 crafts), crafts.json, schemes.json (static, non-authoritative)
 ├── dataset/                  # negotiation_gold.jsonl (synthetic), heldout.jsonl (empty), eval_engine.py, README.md,
 │                             #   buyer_cases.jsonl + buyer_cases_pending.jsonl + eval_buyer.py (the buyer-message dataset you grow yourself)
 ├── evals/                    # negotiation_cases.jsonl + run_eval.py (informational)
 ├── docs/                     # DEMO_SCRIPT, KNOWN_LIMITATIONS, BACKUP_PLAN, PHONE_SETUP, NOISE_TEST, GIF + screenshots
 ├── static/                   # PWA: landing.html (story page), two-sided-demo.{html,js,css} (the one-screen demo), buyer.html + buyer.js (buyer view), inbox.html + inbox.js (artisan inbox), story_common.js + story.css (shared by both),
 │                             #      index.html (the artisan desk), app.js, styles.css, sourcing.{html,js,css}, schemes.{html,js}, demo.html, noise-test.html,
-│                             #      call_flow.js, qr.js, noise_prompts.json, manifest.json, sw.js
-├── tests/                    # 24 Python unittest files + 3 Node suites (test_call_flow.js, test_qr.js, test_story.js)
+│                             #      call_flow.js, qr.js, noise_prompts.json, manifest.json, sw.js,
+│                             #      img/crafts/ (three illustrations of the demo crafts)
+├── tests/                    # 25 Python unittest files + 3 Node suites (test_call_flow.js, test_qr.js, test_story.js)
 └── .github/workflows/ci.yml  # runs exactly `make test`
 ```
 

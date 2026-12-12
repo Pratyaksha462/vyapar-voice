@@ -22,7 +22,7 @@ MAX_THREADS_PER_SEND = 6
 SIMULATED_ENGINE = "SIMULATED (sample artisan, not a human confirmation)"
 
 # What the engine calls each craft ("madhubani painting" is a recognised product keyword).
-CRAFT_PRODUCT = {"madhubani": "madhubani painting", "sikki": "sikki craft"}
+CRAFT_PRODUCT = {"madhubani": "madhubani painting", "sikki": "sikki craft", "pattachitra": "pattachitra painting", "banarasi": "banarasi saree"}
 
 _MONEY_RE = re.compile(r"([₹$])\s*(\d+(?:\.\d+)?)")
 

@@ -20,9 +20,11 @@ const js = { common: read("static", "story_common.js"), buyer: read("static", "b
 const sw = read("static", "sw.js");
 const features = read("FEATURES.md");
 
-// ---- the two sample artisans are the fictional ones in the data file, with the same facts -------------------------------
+// ---- the four sample artisans are the fictional ones in the data file, with the same facts -------------------------------
 const data = JSON.parse(read("data", "sample_artisans.json")).artisans;
-assert.strictEqual(Story.PROFILES.length, 2, "exactly two profile cards");
+const crafts = JSON.parse(read("data", "crafts.json")).crafts;
+assert.strictEqual(Story.PROFILES.length, 4, "exactly four profile cards");
+assert.deepStrictEqual(new Set(Story.PROFILES.map((p) => p.craftKey)), new Set(["madhubani", "pattachitra", "banarasi"]), "three crafts");
 for (const p of Story.PROFILES) {
   const row = data.find((a) => a.id === p.id);
   assert.ok(row, `${p.id} is in data/sample_artisans.json`);
@@ -34,12 +36,36 @@ for (const p of Story.PROFILES) {
   assert.strictEqual(row.monthly_capacity, p.monthly, `${p.name}: capacity matches the data`);
   assert.ok(p.location && p.about && p.about.length > 40, "a location and a short description");
   assert.ok(p.about.includes(String(p.monthly)), "the description quotes the real capacity, it does not invent one");
+  // the picture is the CRAFT's illustration from data/crafts.json, it exists, it has alt text, and the card labels it
+  assert.strictEqual(crafts[p.craftKey].label, p.craft, `${p.name}: the craft label matches data/crafts.json`);
+  assert.strictEqual(p.image, crafts[p.craftKey].illustration, `${p.name}: the image is the craft's illustration`);
+  assert.strictEqual(p.imageAlt, crafts[p.craftKey].illustration_alt);
+  assert.ok(fs.existsSync(path.join(ROOT, p.image.replace(/^\//, ""))), `${p.image} exists`);
+  assert.ok(p.imageAlt.length > 30 && /^Illustration of/.test(p.imageAlt), "alt text that says it is an illustration");
 }
-assert.notStrictEqual(Story.PROFILES[0].leadDays, Story.PROFILES[1].leadDays, "the two profiles differ, so there is something to compare");
+assert.strictEqual(new Set(Story.PROFILES.map((p) => p.leadDays)).size, 4, "the profiles differ, so there is something to compare");
+assert.strictEqual(Story.ILLUSTRATION_NOTE, "Illustrative image");
+assert.ok(/ILLUSTRATION_NOTE/.test(js.buyer) && /profile-photo/.test(js.buyer), "the buyer cards show the picture with its label");
 
 // ---- sample requests are present and say what they are ---------------------------------------------------------------
 assert.ok(Story.PRESETS.length >= 2);
 for (const preset of Story.PRESETS) assert.ok(preset.text.length > 30 && preset.label);
+// every craft has its own sample requests, and a profile gets the ones for its craft
+for (const key of ["madhubani", "pattachitra", "banarasi"]) {
+  const list = Story.PRESETS_BY_CRAFT[key];
+  assert.ok(list.length >= 3, `${key}: sample requests`);
+  for (const preset of list) assert.ok(preset.text.length > 30 && preset.label);
+  assert.ok(list.some((x) => /[\u0900-\u097F]/.test(x.text)), `${key}: one sample request is in Hindi`);
+}
+assert.ok(Story.presetsFor(Story.PROFILES.find((p) => p.name === "Lipika"))[0].text.includes("Pattachitra"));
+assert.ok(Story.presetsFor(Story.PROFILES.find((p) => p.name === "Rekha"))[0].text.includes("Banarasi"));
+assert.ok(Story.presetsFor(Story.PROFILES.find((p) => p.name === "Meera"))[0].text.includes("Madhubani"));
+assert.strictEqual(Story.presetsFor(null), Story.PRESETS, "an unknown artisan keeps the Madhubani samples");
+// a size the craft supplies by itself ("assumed") is neither shown as something the buyer said nor as something they left out
+const rowsWith = (size) => Story.understoodRows({ craft: { label: "Banarasi silk saree" }, quantity: { value: 10 }, size });
+assert.ok(!rowsWith({ label: "standard saree (about 6 m)", assumed: true }).some((r) => r.label === "Size"), "no Size row for a saree");
+assert.strictEqual(rowsWith({ label: "A3" }).find((r) => r.label === "Size").value, "A3");
+assert.strictEqual(rowsWith(null).find((r) => r.label === "Size").missing, true, "a painting with no size still shows Size as missing");
 assert.strictEqual(Story.briefLang("I need 20 paintings"), "en");
 assert.strictEqual(Story.briefLang("मुझे 20 पेंटिंग चाहिए"), "hi");
 assert.strictEqual(Story.briefLang("મને 20 ચિત્ર જોઈએ"), "hi");
@@ -128,7 +154,7 @@ assert.strictEqual(Story.isOpened(7), false);
 
 // ---- the pages: honest labels, no markup written from data, no inline handlers --------------------------------------------
 assert.ok(/SAMPLE DATA/.test(html.buyer) && /fictional/.test(html.buyer), "the buyer view says SAMPLE DATA and fictional");
-assert.ok(/Meera and Anju/.test(html.buyer));
+assert.ok(/Meera, Lipika, Rekha and Anju/.test(html.buyer) && /illustrations/.test(html.buyer), "the banner names all four and says the pictures are illustrations");
 assert.ok(/role="note"/.test(html.buyer) && /role="note"/.test(html.inbox), "a visible sample-data note on both pages");
 assert.ok(/data-role="buyer"/.test(html.buyer) && /data-role="artisan"/.test(html.inbox), "each page declares its role");
 assert.ok(/Open artisan inbox/.test(html.buyer), "an obvious 'Open artisan inbox' action");

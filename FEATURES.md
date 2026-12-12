@@ -35,7 +35,7 @@
 
 **The one idea everything serves: never guess, always confirm.** A misquote (wrong price, quantity, lead time, or "₹40,000 per piece" when the artisan meant "₹40,000 in total") is the costly error. So wherever the app is unsure it **asks**, in the artisan's language, with a forced-choice card, and it **locks sending** until the answer is given.
 
-**Shape of the system:** FastAPI backend, SQLite, a vanilla-JS installable PWA (no front-end framework, no build step). It boots and works **with zero API keys** (a rule-based engine in `app/engine.py`); OpenAI and Whisper are optional upgrades that fall back silently, and the Wispr Flow streaming API is built but **not enabled** (Wispr grants access by approval only; see section 12).
+**Shape of the system:** FastAPI backend, SQLite, a vanilla-JS installable PWA (no front-end framework, no build step). It boots and works **with zero API keys** (a rule-based engine in `app/engine.py`); OpenAI and Whisper are optional upgrades that fall back silently, with the browser's speech recognition as the one speech step (swappable).
 
 **The four loops, in order of importance:**
 
@@ -72,7 +72,7 @@ An artisan (a Banarasi silk weaver, a Madhubani painter, a brass-lamp maker) neg
 | **Artisan** (the primary user) | reads the buyer's message in their language, speaks a reply, hears it back, confirms, sends | `/` (Negotiate · Deals & History · My Shop) |
 | **Buyer** (the second user) | writes a brief, compares ranked artisans, sends a request, accepts a quote | `/sourcing`, and `/demo` for the split-screen story |
 | **Live artisan on another phone** | opens a single-thread share link, hears the brief read to them, speaks a quote | `/?thread=ID&share=TOKEN` |
-| **Reviewer / judge** | walks the demo, checks the guarantees, reads this file | `/demo`, `/noise-test`, `/flow-test`, section 15 |
+| **Reviewer / judge** | walks the demo, checks the guarantees, reads this file | `/demo`, `/noise-test`, section 15 |
 
 ### 1.3 Design principles (each is enforced by tests, not just stated)
 
@@ -96,7 +96,7 @@ An artisan (a Banarasi silk weaver, a Madhubani painter, a brass-lamp maker) neg
 | The live artisan's quote (this device or via share link) | **Real**, voice- or text-confirmed by a human | **LIVE**; receipt says *voice-confirmed by the artisan* |
 | Artisan Card / PM Vishwakarma / GI / Udyam ticks | **Self-declared** claims | always rendered "(self-declared)", never "verified" |
 | Scheme passport | **Static, sourced, non-authoritative** | **NOT OFFICIAL** banner, *last checked* date, "Check eligibility with your local office." |
-| Wispr Flow streaming API | Client built to Wispr's published protocol, tested **only against a fake WebSocket / mocked HTTP**; **not enabled** (planned, awaiting Wispr's approval) | needs `WISPR_FLOW_API_KEY`; off by default |
+| Speech recognition | The browser's (Web Speech API); an optional server-side Whisper backup that has **never run with a real key**; accuracy on real noisy speech **not measured** | `/noise-test` is a harness, not a result |
 | OpenAI LLM / Whisper path | Implemented, **never run with a real key** in tests | needs `OPENAI_API_KEY` |
 | Native-language wording beyond the original Hindi/Marathi/Haryanvi read-backs | **First drafts**, pending native review | listed in `CHANGES.md` → "Needs native review" |
 | Accuracy on real noisy speech | **Not measured** | `/noise-test` is a harness, not a result |
@@ -117,9 +117,7 @@ flowchart LR
       QR["qr.js  QR encoder"]
     end
     subgraph Voice["Speech in / out"]
-      WF["Wispr Flow app dictation"]
-      WS["Chrome Web Speech"]
-      FL["Flow API (planned, not enabled)"]
+      WS["Browser speech recognition / typing"]
       TTS["edge-tts neural voices"]
     end
     subgraph API["FastAPI (app/main.py)"]
@@ -145,7 +143,7 @@ flowchart LR
     UI -->|"/api/confirm /orders"| REC
 ```
 
-The back end is **one FastAPI module** (`app/main.py`, routes, SQLite access, rate limits) over small, pure-function modules (engine, verify, floor, deadlines, brief, …). The front end is **static files** served from `/static` (service worker `static/sw.js`, network-first, cache name `vyapar-voice-shell-v40`). All state is in one SQLite file, scoped by the `X-Device-Id` header (a random id the browser generates and keeps in `localStorage`).
+The back end is **one FastAPI module** (`app/main.py`, routes, SQLite access, rate limits) over small, pure-function modules (engine, verify, floor, deadlines, brief, …). The front end is **static files** served from `/static` (service worker `static/sw.js`, network-first, cache name `vyapar-voice-shell-v41`). All state is in one SQLite file, scoped by the `X-Device-Id` header (a random id the browser generates and keeps in `localStorage`).
 
 ### 2.2 Journey A: the artisan quotes a buyer
 
@@ -157,7 +155,7 @@ sequenceDiagram
     A->>UI: pastes/receives buyer message
     UI->>S: POST /api/translate-buyer
     S-->>UI: summary in artisan's language + buyer_entities (product, MOQ, deadline, price, language)
-    A->>UI: speaks reply (Flow app / mic / call mode / quick test)
+    A->>UI: speaks reply (mic / typing / call mode / quick test)
     UI->>S: POST /api/draft (transcript, lang, reply_lang, buyer_context, deal_id)
     S-->>UI: English quote, native read-back, verification, price_check, confirm_choices
     UI->>S: POST /api/tts → neural voice reads the numbers back
@@ -227,22 +225,22 @@ Each entry: **What** the user sees · **How** it works · **Code** · **Tests** 
 
 ### F1. Voice and text input
 
-- **What:** four ways to get a transcript, plus no-mic quick tests.
-  1. **Speak with Wispr Flow (app)** (hero default): the free Wispr Flow desktop/phone app dictates into the auto-focused text box. **No API key.** See `docs/PHONE_FLOW.md`.
-  2. **Live Mic** (`Auto | Wispr Flow | Browser`): Chrome Web Speech (`hi-IN`, `mr-IN`, `gu-IN`, …) with interim text, auto-submit after a 3.5 s pause or on tap.
-  3. **Wispr Flow API streaming** (**planned, not enabled**: Wispr grants API access by approval only and we have no key): `POST /api/flow/token` would issue a 300 s client token; `static/flow_asr.js` opens `client_ws`; any failure falls back silently to Browser. Inert until `WISPR_FLOW_API_KEY` is set.
-  4. **Recorded audio → `POST /api/transcribe`** (optional Whisper via `ASR_API_KEY`/`OPENAI_API_KEY`).
-  5. **Hands-free Call Mode** (`static/call_flow.js`): a pure state machine (`IDLE → SPEAKING_BUYER → LISTENING_REPLY → SPEAKING_READBACK → LISTENING_CHOICE → ASKING_SEND → LISTENING_SEND → SENDING → ENDED`), half-duplex (never listens while speaking), 8 s silence re-prompts, spoken stop words, forced choices spoken and answered by voice.
-- **Code:** `static/app.js`, `static/flow_asr.js`, `static/call_flow.js`, `app/flow.py` (token broker: daily cap, access code, redaction), `app/main.py`.
-- **Tests:** `tests/test_flow.py` (mocked `httpx` broker, cap/rollover, `403` guard), `tests/test_flow_asr.js` (fake WebSocket), `tests/test_call_flow.js`, `tests/test_pages.py`.
-- **Limits:** recognition accuracy depends on the browser/Flow; not measured on real noisy audio; the Flow API is not enabled and was only tested against a fake server.
+- **What:** ways to get a transcript, plus no-mic quick tests.
+  1. **🎤 Speak** (the default where the browser can recognise speech): Chrome Web Speech (`hi-IN`, `mr-IN`, `gu-IN`, …) with interim text, auto-submit after a 3.5 s pause or on tap.
+  2. **⌨️ Type** (the default in browsers without speech recognition, such as Safari and Firefox): type or paste the sentence; the phone keyboard's own dictation button works in the box. Nothing is focused at page load, so the page never jumps (it used to open about 1,000px down); only a tap on **Type** focuses the box, without scrolling. The choice is remembered under a new key (`vyaparInputModeV2`) so every device gets the new default once. See `docs/PHONE_SETUP.md`.
+  3. **Recorded audio → `POST /api/transcribe`** (optional Whisper via `ASR_API_KEY`/`OPENAI_API_KEY`; never run with a real key).
+  4. **Hands-free Call Mode** (`static/call_flow.js`): a pure state machine (`IDLE → SPEAKING_BUYER → LISTENING_REPLY → SPEAKING_READBACK → LISTENING_CHOICE → ASKING_SEND → LISTENING_SEND → SENDING → ENDED`), half-duplex (never listens while speaking), 8 s silence re-prompts, spoken stop words, forced choices spoken and answered by voice. It needs the microphone (it refuses in Type mode and says so).
+- **Swappable:** the speech service is one step. A different speech-to-text service plugs in at `/api/transcribe` (server side) or in the browser; `GET /api/glossary` supplies the trade vocabulary to bias it (`app/glossary.py`), and `/noise-test` measures it against the browser's.
+- **Code:** `static/app.js`, `static/call_flow.js`, `app/glossary.py`, `app/main.py`.
+- **Tests:** `tests/test_pages.py` (Speak-first markup, no autofocus, saved-choice key), `tests/test_glossary.py`, `tests/test_call_flow.js`.
+- **Limits:** recognition accuracy is the browser's and is not measured on real noisy audio.
 
 ### F2. The zero-key engine (`app/engine.py`)
 
 - **What:** turns a transcript in any of 9 languages (or Hinglish/Roman script) into a structured quote.
 - **How:** deterministic rules: spoken numbers (*do, das, pachas, pandrah …*), native digits across 7 Indian scripts, scales (*सौ … करोड़*, *lakh*, *hazaar*), Marathi/Gujarati compound numbers and fractions (*सवा, दीड, पावणे*), trade glossary (`kodi`=20, `darjan`=12, `peti`, `gaj`, `thaan`, `zari`, `tana bana`), currency symbols/words (₹, rupees, $, USD; **INR and USD only**), formatted Flow output (`"50 pcs @ 15 USD"`), wording that matches what was said (statement vs counter vs acceptance vs MOQ), Order Total (qty × unit price, optional GST), voice edits (`POST /api/edit`: *"price 1200 rupees kar do"*), and a refusal for slang/inaudible input. An optional LLM path (`OPENAI_API_KEY`) can enrich results but any failure falls back to the rules.
 - **Output (`entities`):** see [section 5.2](#52-the-entities-object).
-- **Code:** `app/engine.py`, `app/languages.py` (9 language packs, native digits, voice map), `app/flow.py` (glossary hints).
+- **Code:** `app/engine.py`, `app/languages.py` (9 language packs, native digits, voice map), `app/glossary.py` (speech vocabulary hints).
 - **Tests:** `tests/test_engine.py`, `tests/test_indic_numbers.py`, `tests/test_api.py`, and the dataset gate (`make eval`).
 - **Limits:** the rule set was tuned on the team's phrasings; real-speech coverage is unmeasured (see F20).
 
@@ -342,7 +340,7 @@ See [section 2.6](#26-journey-e-schemes-and-my-ids). The page builds from `GET /
 ### F18. Offline-tolerant PWA
 
 - **What:** installable (manifest + `beforeinstallprompt`), mobile-first (`390×844` keyboard UX), three tabs, primary reviewed languages (hi, mr, hr, gu) plus a collapsible *More languages (beta)*, an online/offline badge fed by `/api/health`.
-- **How:** `static/sw.js` is network-first for pages and caches the shell only; **its cache name must be bumped whenever any static file changes** (currently `vyapar-voice-shell-v40`; asset URLs carry `?v=39`). Everything that reads or writes data needs the server.
+- **How:** `static/sw.js` is network-first for pages and caches the shell only; **its cache name must be bumped whenever any static file changes** (currently `vyapar-voice-shell-v41`; asset URLs carry `?v=39`). Everything that reads or writes data needs the server.
 - **Tests:** `tests/test_pages.py`, `tests/test_release_docs.py` (no stale version quoted).
 
 ### F21. Buyer → artisan story (tasks M7 and M8): the **Use the product** experience
@@ -359,10 +357,9 @@ See [section 2.6](#26-journey-e-schemes-and-my-ids). The page builds from `GET /
 
 - **`/landing`** (task M5): a story page for a first-time visitor, with a drawing of the "fifty or fifteen?" moment (labelled *Illustration of the real flow*) and, on screens 900 px or wider, a **Try it live** button that loads the real product (`/app`) in a phone-sized frame only after a tap (so no microphone prompt or autofocus happens unasked). Statistics carry source links; the market funnel's last bar and the pilot targets are labelled *our estimate* and *targets, not results*. `/` opens it everywhere by default (task M6: a plain local run, `make demo`, Docker and Render; set `LANDING_AT_ROOT=false` to make `/` the product). Its main **Use the product** buttons open the **one-screen buyer + artisan demo** (F21, tasks M7 and M8; the link carries `?new=1` so a visitor from the story page starts a fresh demo), and the artisan app stays one click away (**Open the artisan app**, and the installed app still opens `/app`); the stage demo should use `/static/two-sided-demo.html`, `/demo` or `/app`. `tests/test_landing.py` (20).
 - **`/demo`**: two-sided split screen: an English buyer's WhatsApp-style chat ↔ the artisan's desk, linked by `postMessage` (origin and frame checked).
-- **`/noise-test`**: 20 prompts × (A) Browser mic, (B) Flow-app dictation, (C) Flow API (shows *not run – no key* when unconfigured) across quiet/medium/loud, with CSV export (`static/noise_prompts.json`, `docs/NOISE_TEST.md`).
-- **`/flow-test`**: Wispr Flow WebSocket debug console with runtime-tunable chunk size/timeouts and a redacted frame log.
+- **`/noise-test`**: 20 prompts × (A) Browser mic, (B) typed or pasted text (also where any other speech service is scored) across quiet/medium/loud, with CSV export (`static/noise_prompts.json`, `docs/NOISE_TEST.md`).
 - **`DEMO_MODE=true`**: raises per-IP rate limits for back-to-back judge testing without disabling any gate.
-- **Docs:** `docs/DEMO_SCRIPT.md` (3-minute stage script plus a 60-second sourcing segment), `docs/BACKUP_PLAN.md` (offline Docker, hotspot, fallback matrix), `docs/FLOW_KEY_DAY_OF.md` (10-minute key switch-on kit).
+- **Docs:** `docs/DEMO_SCRIPT.md` (3-minute stage script plus a 60-second sourcing segment), `docs/BACKUP_PLAN.md` (offline Docker, hotspot, fallback matrix), `docs/PHONE_SETUP.md` (install and use on a phone), `docs/NOISE_TEST.md` (the noise protocol).
 
 ### F20. Evaluation harness (tasks A and L2)
 
@@ -386,7 +383,6 @@ Conventions: all data routes are scoped by the `X-Device-Id` header (≤ 64 char
 | `GET /sw.js` | service worker | served from root for scope |
 | `GET /demo` | split-screen buyer ↔ artisan demo | |
 | `GET /noise-test` | 20-prompt noise harness | |
-| `GET /flow-test` | Wispr Flow WebSocket debug console | |
 | `GET /sourcing` | buyer sourcing page | |
 | `GET /schemes` | scheme passport page | |
 | `GET /order/{order_id}` | server-rendered proforma order and receipt | 404 if unknown |
@@ -394,7 +390,6 @@ Conventions: all data routes are scoped by the `X-Device-Id` header (≤ 64 char
 | `GET /api/status` | `{openai_key_set, asr_key_set, supported_languages, engine_label}` | |
 | `POST /api/tts` | `{text, lang}` → `audio/mpeg` (edge-tts) | `tts` limit; 502 if unavailable |
 | `POST /api/transcribe` | `{audio_b64, mime_type, lang}` → text (optional Whisper) | 400 bad/short audio, 413 too large |
-| `POST /api/flow/token` | Wispr Flow client token (300 s) | `403` without valid `X-Flow-Code` when required; daily cap; `{available:false, reason}` when no key |
 | `GET /api/glossary` | trade terms and product keywords for Flow hints | |
 | `GET /api/profile` | shop profile + `declared_ids` | |
 | `PUT /api/profile` | shop name, owner, city, UPI, GSTIN, GST %, `price_floor`, `declared_ids` | unknown id → 400 |
@@ -435,7 +430,7 @@ Conventions: all data routes are scoped by the `X-Device-Id` header (≤ 64 char
 
 Static assets are served under `/static/*` with `Cache-Control: no-cache`. The buyer view and the artisan inbox (F21) are two such assets, `/static/buyer.html` and `/static/inbox.html`: they add **no route**, and they call only the routes above.
 
-**Rate-limit buckets** (per IP per 60 s, env-tunable; `DEMO_MODE` raises them): `tts` 120 (`/api/tts`), `llm` 100 (`/api/draft`, `/api/edit`, `/api/translate-buyer`, `/api/transcribe`, `/api/threads/{id}/simulate`), `flow_token` 20, `share` 30 (creating and using share links), `general` 240 (everything else).
+**Rate-limit buckets** (per IP per 60 s, env-tunable; `DEMO_MODE` raises them): `tts` 120 (`/api/tts`), `llm` 100 (`/api/draft`, `/api/edit`, `/api/translate-buyer`, `/api/transcribe`, `/api/threads/{id}/simulate`), `share` 30 (creating and using share links), `general` 240 (everything else).
 
 ---
 
@@ -514,7 +509,7 @@ Stored in `drafts.entities` and returned by `/api/draft`. Key fields (only addit
 
 **Rendering.** All server-rendered HTML escapes values; the sourcing and schemes pages build the DOM with text nodes (tests inject hostile strings); `postMessage` checks origin and frame; the Flow client redacts the org key in logs.
 
-**Secrets.** None in git (`.env` is ignored; `.env.example` has empty keys). The Wispr Flow org key never reaches the browser, only a 300 s client token; `FLOW_ACCESS_CODE` is compared in constant time.
+**Secrets.** None in git (`.env` is ignored; `.env.example` has empty keys). The optional keys (OpenAI, Whisper) are read on the server only and never sent to the browser.
 
 **Rate limiting.** In-memory per process (single node), proxy-aware client IP.
 
@@ -536,14 +531,10 @@ Nothing is required. All variables are optional:
 | `PUBLIC_BASE_URL` | request host | host inside share links (e.g. `https://vyapar-voice.onrender.com`) |
 | `LANDING_AT_ROOT` | on (the Dockerfile and `docker-compose.yml` also set `true` explicitly) | `/` opens the story page unless this is `false`, `0`, `no` or `off`, which makes `/` the product; `/app` is always the product and `/landing` always the story |
 | `SHARE_SECRET` | random, persisted | signs share links; change it to revoke every link |
-| `WISPR_FLOW_API_KEY` | unset | **planned**: enables `POST /api/flow/token` and live streaming (`fl-…`) once Wispr grants access; inert while unset |
-| `WISPR_FLOW_BASE` | Wispr default | override the Flow API base URL |
-| `FLOW_ACCESS_CODE` | unset | if set, `X-Flow-Code` is required (constant-time compare) |
-| `FLOW_TOKEN_DAILY_CAP` | `200` | tokens per UTC day |
 | `OPENAI_API_KEY` / `LLM_API_KEY` | unset | optional LLM enrichment (engine badge reads *llm*); falls back to rules on any error |
 | `OPENAI_BASE_URL`, `OPENAI_MODEL` | provider default, `gpt-4o-mini` | LLM endpoint and model |
 | `ASR_API_KEY`, `ASR_MODEL` | unset, `whisper-1` | optional server-side transcription |
-| `RATE_LIMIT_TTS` / `_LLM` / `_FLOW_TOKEN` / `_GENERAL` / `_SHARE` | 120 / 100 / 20 / 240 / 30 per minute | per-IP limits |
+| `RATE_LIMIT_TTS` / `_LLM` / `_GENERAL` / `_SHARE` | 120 / 100 / 240 / 30 per minute | per-IP limits |
 
 Run: `docker compose up --build` (port 8000; `/` is the story page, the product is at `/app`) · `make demo` (= `DEMO_MODE=true docker compose up --build`) · locally `pip install -r requirements.txt && DB_PATH=./dev.db uvicorn app.main:app --port 8000` (the default `DB_PATH` is the Docker volume path; `/` is the story page there too, the product is at `/app`).
 
@@ -570,20 +561,18 @@ Buyer-side understanding: English, Hinglish (Roman Hindi), Hindi, Marathi, Gujar
 |---|---|
 | `static/index.html` + `static/app.js` + `static/styles.css` | the trade desk: Negotiate (buyer panel, voice input, draft card, verification table, forced-choice cards, floor/price/deadline banners, WhatsApp/Copy/Quote Sheet), Deals & History, My Shop (profile, floor, My IDs), language pills, Careful-mode toggle, Start Call |
 | `static/call_flow.js` | hands-free call state machine (pure, Node-tested) |
-| `static/flow_asr.js` | Wispr Flow WebSocket client (pure, Node-tested against a fake server) |
 | `static/sourcing.html` + `sourcing.js` + `sourcing.css` | brief, forced choice, ranked table, threads and comparison, live artisan desk, share link and QR |
 | `static/qr.js` | dependency-free QR encoder (Node-tested) |
 | `static/schemes.html` + `schemes.js` | scheme passport page |
 | `static/demo.html` | split-screen demo (`postMessage`) |
 | `static/noise-test.html` + `noise_prompts.json` | noise benchmark |
-| `static/flow-test.html` | Flow debug console |
 | `static/landing.html` | the story page (English only, no framework): the problem with sourced statistics, how it works, why it is not just a translator, market and risks, install; **Use the product** opens the one-screen demo, a **Try it live** button creates an iframe of `/app` on wide screens, only when tapped |
 | `static/two-sided-demo.html` + `two-sided-demo.js` + `two-sided-demo.css` | the one-screen demo host (F21): the buyer view and the artisan inbox side by side in two same-origin frames, joined by two validated messages; stacks on a phone |
 | `static/buyer.html` + `buyer.js` | the buyer view (F21): two sample profiles, request, review, the artisan's response and a counter-offer box; on its own it opens the inbox in a second tab (same-tab fallback) |
 | `static/inbox.html` + `inbox.js` | the artisan inbox (F21): New request, summary and Listen in hi / mr / hr / gu with English captions, the existing desk embedded for the reply |
 | `static/story_common.js` | shared by both: profile and request content, inbox strings, pure helpers (Node-tested), demo state, API helper |
 | `static/story.css` | layout for both story pages; reuses the product's theme, buttons and language pills |
-| `static/manifest.json`, `static/sw.js` | PWA install (`start_url` is `/app`) and offline shell (cache `vyapar-voice-shell-v40`) |
+| `static/manifest.json`, `static/sw.js` | PWA install (`start_url` is `/app`) and offline shell (cache `vyapar-voice-shell-v41`) |
 
 No framework, no bundler, no build step. Pure logic is kept in small files that run in both the browser and Node so it can be unit-tested.
 
@@ -612,7 +601,7 @@ No framework, no bundler, no build step. Pure logic is kept in small files that 
 | `app/threads.py` | thread states, quote normalisation, tags, scripted replies |
 | `app/share.py` | HMAC share tokens |
 | `app/refdata.py` | reference-data loader |
-| `app/flow.py` | Wispr Flow token broker and glossary |
+| `app/glossary.py` | trade vocabulary for any speech service (`GET /api/glossary`) |
 
 Other top-level: `Dockerfile` (Python 3.11; `COPY data ./reference_data`; `ENV LANDING_AT_ROOT=true` so the public URL opens on the story page), `docker-compose.yml` (one service, volume `vyapar_data`), `Makefile`, `.github/workflows/ci.yml` (runs exactly `make test`), `requirements.txt` (fastapi, uvicorn, httpx, pydantic, edge-tts), `dataset/`, `evals/`, `docs/`, `tests/`.
 The dataset tooling lives in `dataset/`: `eval_engine.py` (the artisan-side gate and held-out report), `eval_buyer.py` (the buyer-message cases and the case tool), `buyer_cases.jsonl`, `buyer_cases_pending.jsonl`, `heldout.jsonl`.
@@ -624,7 +613,7 @@ The dataset tooling lives in `dataset/`: `eval_engine.py` (the artisan-side gate
 ### 11.1 How to run
 
 ```bash
-make test             # = Python unittest + 4 Node suites + dataset gate + held-out report (what CI runs)
+make test             # = Python unittest + 3 Node suites + dataset gate + held-out report (what CI runs)
 make eval             # dataset gate alone
 make eval-heldout     # held-out set ("no rows" while empty)
 make eval-cases       # hand-labelled cases (informational)
@@ -636,7 +625,7 @@ make import-chat FILE=chat.txt # review every Buyer line of a pasted conversatio
 
 ### 11.2 What is automated
 
-**553 automated tests** across 24 Python files plus 4 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
+**550 automated tests** across 24 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
 
 | Area | Test files |
 |---|---|
@@ -645,7 +634,7 @@ make import-chat FILE=chat.txt # review every Buyer line of a pasted conversatio
 | dates and deadlines | `tests/test_deadlines.py`, `tests/test_buyer_deadline.py` |
 | buyer reader and acceptance | `tests/test_buyer_language.py`, `tests/test_acceptance.py`, `tests/test_buyer_numbers.py` |
 | receipts, price check | `tests/test_receipt.py`, `tests/test_pricing.py` |
-| API, pages, Flow | `tests/test_api.py`, `tests/test_pages.py`, `tests/test_flow.py`, `tests/test_flow_asr.js`, `tests/test_call_flow.js` |
+| API, pages, speech | `tests/test_api.py`, `tests/test_pages.py`, `tests/test_glossary.py`, `tests/test_call_flow.js` |
 | sourcing | `tests/test_sourcing_data.py`, `tests/test_brief.py`, `tests/test_threads.py` |
 | share link, QR | `tests/test_share.py`, `tests/test_qr.js` |
 | buyer view, artisan inbox | `tests/test_story.js` |
@@ -656,7 +645,7 @@ make import-chat FILE=chat.txt # review every Buyer line of a pasted conversatio
 
 ### 11.3 What was only checked by hand (not in CI)
 
-Done with a real headless Chrome (CDP) during development, **not** automated: the Floor Guard card and spoken warning; the sourcing flow (brief → question → ranked table → three threads → accept); the schemes page and My IDs on the quote sheet; the share link opened in a **second browser profile** (the QR rendered on the page was decoded with OpenCV); the "buyer says yes" flow through the API. **Not done:** two physical phones, a real Wispr Flow key, a real OpenAI key, native-speaker review, noisy-room accuracy, opening the five scheme links.
+Done with a real headless Chrome (CDP) during development, **not** automated: the Floor Guard card and spoken warning; the sourcing flow (brief → question → ranked table → three threads → accept); the schemes page and My IDs on the quote sheet; the share link opened in a **second browser profile** (the QR rendered on the page was decoded with OpenCV); the "buyer says yes" flow through the API. **Not done:** two physical phones, a real OpenAI key, native-speaker review, noisy-room accuracy, opening the five scheme links.
 
 ### 11.4 Evidence of the gate
 
@@ -670,7 +659,7 @@ The authoritative list is [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md)
 
 - Evaluation data is **synthetic**; the held-out set is empty; no real-speech error rate exists.
 - Marathi/Gujarati/Haryanvi/beta-language wording written after the original templates is **unreviewed by native speakers**.
-- Wispr Flow API streaming is **not enabled** (access is by Wispr's approval only) and was only tested against a fake server; OpenAI path untested with a real key.
+- Speech recognition is the browser's (with an optional Whisper backup, never run with a real key); accuracy on real noisy speech is **not measured**; the OpenAI path is untested with a real key.
 - Sourcing artisans are **fictional**; two of three replies in the demo are **simulated**.
 - **No payments, no accounts**; receipts are proforma records, not contracts.
 - A share link is a **bearer token** (2 h, one thread, two actions), tested in two browser profiles rather than two phones; our QR encoder is checked against one independent decoder, not every phone camera.
@@ -683,7 +672,7 @@ The authoritative list is [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md)
 
 | Item | Status | What it needs |
 |---|---|---|
-| **Wispr Flow API streaming** | built to Wispr's published protocol, fake-server tested, **off** | Wispr approves API access (invite-only). Then set `WISPR_FLOW_API_KEY`, follow `docs/FLOW_KEY_DAY_OF.md`, and measure it in `/noise-test`. Expect final text after you stop, not live word-by-word text (Wispr's docs say partial results come roughly every 30 seconds) |
+| **A better speech service** | the browser's recognition is the only one today | the choice of service and its key; the seams are `/api/transcribe`, `GET /api/glossary` (vocabulary hints) and `/noise-test` (to measure it against the browser) |
 | Real-speech evaluation | `dataset/heldout.jsonl` empty on purpose | independent rows (F20) |
 | Native-speaker review | newer hi / mr / hr / gu strings and all beta languages are first drafts | the `CHANGES.md` list |
 | Regional speech for feature phones | idea only | BHASHINI / VoicERA behind the `engine.py` and `/api/tts` seams |
@@ -698,7 +687,7 @@ Newest last. `CHANGES.md` has the full entry for each.
 | Task | What | Commit |
 |---|---|---|
 | Phases 1–6 | 3-way verification, price sanity, `/demo` + order page, Flow-app input, `/noise-test`, health/demo mode | `a4575b8` … `e5d8a06` |
-| F1–F5 | Wispr Flow token broker, streaming client, noise A/B, `/flow-test` | `bf66fee` … `578c524` |
+| F1–F5 | an earlier third-party streaming-speech integration (removed completely in M10), the noise A/B harness | `bf66fee` … `578c524` |
 | G1–G8 | Flow-app hero mode, phone UX, token cap and guard, statement/counter/MOQ wording, language tiers, demo kit | `b4896dd` … `397b189` |
 | H1–H3 | confusable-number choice, hands-free Call Mode, receipts | `36eaf97` … `96970fa` |
 | I1–I5 | delivery deadlines, buyer deadline, Marathi/Gujarati numbers, confirm/edit fixes | `4543bcd` |
@@ -713,8 +702,15 @@ Newest last. `CHANGES.md` has the full entry for each.
 | L1 / L2 / L3 | match tie-breakers and "why first" / held-out scaffold / share link + QR | `5b976b9` / `17f36ad` / `6c33078` |
 | M1 | a buyer who says yes without the terms | `9bfc0be` |
 | M2 | README rewrite, `FEATURES.md`, drift guards | `44d57ac` |
-| M3 | Wispr Flow API described as planned, not working | `cf2c531` |
-| M4 | terse buyer numbers (`150 for 3`), the buyer-case dataset and its tool | this change |
+| M3 | the streaming-speech integration described as planned, not working (removed in M10) | `cf2c531` |
+| M4 | terse buyer numbers (`150 for 3`), the buyer-case dataset and its tool | `f2c3e03` |
+| M5 | story page at `/landing`, product at `/app`, `LANDING_AT_ROOT` | `184fc7d` |
+| M6 | the story page is the default front door everywhere | `d920a32` |
+| M7 | buyer → artisan story (buyer and inbox pages) | `7e6bb8e` |
+| M8 | one-screen two-sided demo, simplified artisan desk | `116785a` |
+| M9 | "total piece 20" read correctly, the artisan can ask the buyer | `bc72674` |
+| polish | progressive two-sided demo, auto-speak inbox, quote revision | `ffdc3e1` |
+| M10 | Speak-first product, the streaming-speech integration removed completely, first-load scroll fix, landing buttons fix | this change |
 
 `main` is untouched at `563d225` until the branch is reviewed and merged by a human; do not push to `main`.
 

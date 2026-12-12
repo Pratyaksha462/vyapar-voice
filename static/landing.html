@@ -14,6 +14,7 @@
   <style>
     :root{--bg:#0f172a;--bg2:#111c33;--card:#1e293b;--card2:#243247;--border:#334155;--text:#f8fafc;--muted:#a8b3c7;--yellow:#eab308;--yellow-soft:#fde68a;--green:#22c55e;--green-d:#16a34a;--red:#f87171;--blue:#60a5fa;--r:18px}
     *{box-sizing:border-box}
+    [hidden]{display:none !important}
     html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
     body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans","Noto Sans Devanagari","Noto Sans Gujarati",sans-serif;line-height:1.55;overflow-x:hidden}
     a{color:inherit}
@@ -155,7 +156,7 @@
 <section class="hero">
   <div class="wrap grid">
     <div>
-      <p class="eyebrow">Scaler × Wispr Flow · India Runs on Voice</p>
+      <p class="eyebrow">Scaler · India Runs on Voice</p>
       <h1>Say the deal. We check it says <em>what you meant</em>.</h1>
       <p class="lead">Vyapar-Voice is a voice-first negotiation assistant for India's artisans. Speak in your own language to any buyer. Before anything is sent, it reads the price, quantity and date back to you — and asks when two numbers sound alike.</p>
       <div class="cta-row">
@@ -167,7 +168,7 @@
       <div class="chips" aria-label="Highlights">
         <span class="chip">Hindi · Marathi · Haryanvi · Gujarati</span>
         <span class="chip">Runs with zero API keys</span>
-        <span class="chip">550+ automated tests</span>
+        <span class="chip">540+ automated tests</span>
       </div>
     </div>
     <div>
@@ -287,8 +288,8 @@
       <div class="card"><h3>Deterministic core</h3><p class="muted">Rules, a trade glossary and number normalisation across scripts. Same input, same output, no keys needed.</p></div>
       <div class="card"><h3>Three-way verification</h3><p class="muted">What you said, the English draft and the spoken read-back are compared term by term before the send gate opens.</p></div>
       <div class="card"><h3>Ask, don't guess</h3><p class="muted">Unclear slang, a missing price, an unclear price basis or look-alike numbers produce a spoken question, not a made-up quote.</p></div>
-      <div class="card"><h3>Fallbacks everywhere</h3><p class="muted">Speech: Wispr Flow app dictation or browser speech, then typing (Wispr Flow API streaming is planned, awaiting access). Voice: neural → browser. Installable, with an offline shell.</p></div>
-      <div class="card"><h3>Tested</h3><p class="muted">550+ automated tests, a 1,500-case synthetic dataset with a CI gate on wrong totals, and node tests for the call state machine.</p></div>
+      <div class="card"><h3>Fallbacks everywhere</h3><p class="muted">Speech: your browser's speech recognition, an optional Whisper backup when a key is set, then typing. Voice out: neural → browser. Installable, with an offline shell.</p></div>
+      <div class="card"><h3>Tested</h3><p class="muted">540+ automated tests, a 1,500-case synthetic dataset with a CI gate on wrong totals, and node tests for the call state machine.</p></div>
       <div class="card"><h3>Privacy basics</h3><p class="muted">Data is scoped per device, share links are signed and expire, output is escaped, and endpoints are rate-limited.</p></div>
     </div>
     <p class="muted" style="margin-top:16px">Read the code and the honest limits: <a href="https://github.com/Pratyaksha462/vyapar-voice" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/Pratyaksha462/vyapar-voice/blob/feat/wispr-flow-engine/docs/KNOWN_LIMITATIONS.md" target="_blank" rel="noopener">Known limitations</a></p>
@@ -350,11 +351,11 @@
 <footer>
   <div class="wrap">
     <div class="row"><a data-buyer href="/static/two-sided-demo.html?new=1">Use the product</a><a data-product href="/app">Artisan app</a><a href="https://youtu.be/vwILFdDneSI" target="_blank" rel="noopener">Demo video</a><a href="https://github.com/Pratyaksha462/vyapar-voice" target="_blank" rel="noopener">GitHub</a><a href="/sourcing">Sourcing demo</a><a href="/schemes">Schemes</a></div>
-    <p>Built for the Scaler × Wispr Flow hackathon. Sourcing uses sample data. Scheme information links to official pages; check eligibility with your local office.</p>
+    <p>Built for the Scaler “India Runs on Voice” hackathon. Sourcing uses sample data. Scheme information links to official pages; check eligibility with your local office.</p>
   </div>
 </footer>
 
-<script src="/static/qr.js?v=40"></script>
+<script src="/static/qr.js?v=41"></script>
 <script>
 (function(){
   var PRODUCT_URL = "/app"; // the artisan's trade desk (also what an installed app opens): single place to change it

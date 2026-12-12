@@ -30,7 +30,7 @@ class TestReleaseDocs(unittest.TestCase):
     def test_known_limitations_says_what_must_be_said(self):
         low = LIMITS.lower()
         required = (
-            "fake server", "gujarati", "pending native review", "synthetic", "speech recognition is the browser",
+            "gujarati", "pending native review", "synthetic", "speech recognition is the browser",
             "sample data", "simulated", "no payments", "self-declared", "no accounts", "bearer token", "share link",
             "not on two physical phones",
             "india.gov.in", "handicrafts.gov.in", "not been measured", "maithili", "no currency conversion",
@@ -38,7 +38,6 @@ class TestReleaseDocs(unittest.TestCase):
         for phrase in required:
             self.assertIn(phrase, low, phrase)
         self.assertNotRegex(low.replace("never calls them verified", "").replace("never says it", ""), r"\bwe verify\b")
-        self.assertIn("exclusive access", low)
         self.assertIn("2026-12-11", LIMITS)
         self.assertIn("finale-rc1", LIMITS)
 
@@ -61,12 +60,12 @@ class TestReleaseDocs(unittest.TestCase):
                        "**L2 (Held-out eval scaffold", "**L3 (Single-thread share link",
                        "**M1 (A buyer says yes", "**M2 (Documentation", "**M3 (Wispr Flow API reframed",
                        "**M4 (Terse buyer numbers", "**M5 (Landing page and product route",
-                       "**M6 (The story page is the default front door"):
+                       "**M6 (The story page is the default front door", "**M10 (Speak-first product"):
             self.assertIn(marker, CHANGES, marker)
         review = CHANGES[CHANGES.index("## New Native-Script Strings"):]
         for item in ("Floor Price Guard Prompts", "Craft keyword lists", "Sourcing page UI strings", "Per-piece buyer-budget phrases", "Scheme passport",
                      "Match explanations", "Share link strings", "Buyer said yes", "Terse buyer numbers strings",
-                     "Landing page copy"):
+                     "Landing page copy", "Sourcing page input hints"):
             self.assertIn(item, review, item)
         self.assertIn("docs/KNOWN_LIMITATIONS.md", CHANGES)
 
@@ -152,30 +151,42 @@ class TestFeaturesGuide(unittest.TestCase):
         self.assertNotRegex(low.replace("never calls them verified", ""), r"\bwe verify\b")
 
 
-class TestWisprFlowIsDescribedHonestly(unittest.TestCase):
-    """The Flow API needs Wispr's approval and we have no key: the docs must say it is planned, not working."""
+class TestTheOldStreamingIntegrationIsGone(unittest.TestCase):
+    """The owner removed the third-party streaming-speech integration completely (task M10). CHANGES.md keeps the history;
+    nothing else may mention it, and the files and routes must stay deleted."""
 
-    def test_the_api_is_a_roadmap_item_in_every_document_that_mentions_it(self):
-        flow_doc = (ROOT / "docs" / "WISPR_FLOW.md").read_text(encoding="utf-8")
-        day_of = (ROOT / "docs" / "FLOW_KEY_DAY_OF.md").read_text(encoding="utf-8")
-        for name, text in (("WISPR_FLOW.md", flow_doc), ("FLOW_KEY_DAY_OF.md", day_of)):
-            self.assertIn("exclusive access", text, name)
-            self.assertIn("NOT enabled" if name == "WISPR_FLOW.md" else "not enabled", text, name)
-        self.assertIn("## 🗺️ Roadmap", README)
-        self.assertIn("not enabled", README.lower())
-        self.assertIn("### Planned (not built, or built but not enabled)", FEATURES)
-        self.assertIn("exclusive access", LIMITS.lower())
-        self.assertNotIn("ready to switch on in 10 minutes", DEMO)
+    BRAND = re.compile(r"wispr|flow_asr|flow-test|flowasr|api/flow|flow_token|flow_access|flow_code", re.I)
+    SKIP_DIRS = {".git", "__pycache__", "node_modules", ".venv", "venv"}
+    SUFFIXES = {".py", ".js", ".mjs", ".html", ".css", ".json", ".md", ".yml", ".yaml", ".txt", ".toml", ".cfg", ".example", ""}
 
-    def test_the_token_lifetime_in_the_docs_is_the_real_one(self):
-        from app.flow import TOKEN_DURATION_SECS
-        flow_doc = (ROOT / "docs" / "WISPR_FLOW.md").read_text(encoding="utf-8")
-        self.assertIn(f"{TOKEN_DURATION_SECS}-second client JWT", flow_doc)
-        self.assertIn(f"duration_secs: {TOKEN_DURATION_SECS}", flow_doc)
-        self.assertNotRegex(flow_doc, r"(?<!\d)600(?!\d)")  # the old, wrong lifetime (16000 is fine)
-        self.assertNotIn("primary speech engine", flow_doc)
-        self.assertIn(f"`{TOKEN_DURATION_SECS}s`", README)
-        self.assertIn(f"{TOKEN_DURATION_SECS} s client token", FEATURES)
+    def test_no_file_mentions_it_except_the_changelog(self):
+        offenders = []
+        for path in ROOT.rglob("*"):
+            if not path.is_file() or path.name in {"CHANGES.md", "test_release_docs.py", "test_glossary.py", "test_pages.py", "test_landing.py"}:
+                continue
+            if any(part in self.SKIP_DIRS for part in path.relative_to(ROOT).parts) or path.suffix not in self.SUFFIXES:
+                continue
+            if path.stat().st_size > 2_000_000:
+                continue
+            try:
+                text = path.read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                continue
+            # the git branch name that appears in a link is not a mention of the feature
+            text = text.replace("feat/wispr-flow-engine", "")
+            if self.BRAND.search(text):
+                offenders.append(str(path.relative_to(ROOT)))
+        self.assertEqual(offenders, [])
+
+    def test_the_files_stay_deleted(self):
+        for gone in ("app/flow.py", "static/flow_asr.js", "static/flow-test.html", "docs/WISPR_FLOW.md", "docs/FLOW_KEY_DAY_OF.md",
+                     "docs/PHONE_FLOW.md", "tests/test_flow.py", "tests/test_flow_asr.js"):
+            self.assertFalse((ROOT / gone).exists(), gone)
+
+    def test_the_settings_are_gone_from_the_configuration(self):
+        for name in ("docker-compose.yml", ".env.example", "Dockerfile", "Makefile"):
+            self.assertFalse(self.BRAND.search((ROOT / name).read_text(encoding="utf-8")), name)
+        self.assertNotIn("test_flow_asr", (ROOT / "Makefile").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

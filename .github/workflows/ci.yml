@@ -1,7 +1,7 @@
 name: CI
 
 # One workflow. It runs exactly what `make test` runs locally, so CI and your laptop cannot disagree:
-#   1. Python unit + API tests   2. Node tests (Wispr Flow client, hands-free call machine)
+#   1. Python unit + API tests   2. Node tests (hands-free call machine, QR encoder, story pages)
 #   3. the dataset gate (wrong-total and silent-guess must stay <= 2% on dataset/negotiation_gold.jsonl)
 on:
   push:

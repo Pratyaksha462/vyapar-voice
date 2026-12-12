@@ -170,22 +170,19 @@ function loadSavedLang() {
   }
 }
 
-function loadSavedInputMode() {
-  try {
-    const saved = localStorage.getItem("vyaparInputMode");
-    return saved === "speak" ? "speak" : "dictate";
-  } catch {
-    return "dictate";
-  }
+function speechRecognitionSupported() {
+  return Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
 }
 
-function loadSavedSpeechEngine() {
+// Tap-to-speak comes first whenever the browser can recognise speech; typing is the default where it cannot (Safari,
+// Firefox). The "V2" key means every device gets this default once, instead of an older saved choice.
+function loadSavedInputMode() {
   try {
-    const saved = localStorage.getItem("vyaparSpeechEngine");
-    return saved === "flow" || saved === "browser" ? saved : "auto";
-  } catch {
-    return "auto";
-  }
+    const saved = localStorage.getItem("vyaparInputModeV2");
+    if (saved === "type") return "type";
+    if (saved === "speak") return speechRecognitionSupported() ? "speak" : "type";
+  } catch {}
+  return speechRecognitionSupported() ? "speak" : "type";
 }
 
 function loadSavedCarefulMode() {
@@ -218,11 +215,8 @@ function saveActiveDealId(dealId) {
 
 const state = {
   lang: loadSavedLang(),
-  inputMode: loadSavedInputMode(),
-  speechEngine: loadSavedSpeechEngine(), // "auto" | "flow" | "browser"
+  inputMode: loadSavedInputMode(), // "speak" (tap the mic) | "type"
   carefulMode: loadSavedCarefulMode(),
-  flowConfigured: null,
-  flowAsr: null,
   deviceId: getOrCreateDeviceId(),
   phase: "IDLE", // IDLE | LISTENING | PROCESSING | VERIFYING | CONFIRMED
   editMode: false,
@@ -282,15 +276,14 @@ const els = {
   newDealBtn: document.getElementById("newDealBtn"),
   startFreshDealBtn: document.getElementById("startFreshDealBtn"),
   modePills: document.querySelectorAll(".mode-pill"),
-  enginePills: document.querySelectorAll(".engine-pill"),
   activeSpeechBadge: document.getElementById("activeSpeechBadge"),
   detectedLangChip: document.getElementById("detectedLangChip"),
   latencyChip: document.getElementById("latencyChip"),
   speechToast: document.getElementById("speechToast"),
   speakModePanel: document.getElementById("speakModePanel"),
-  dictateModePanel: document.getElementById("dictateModePanel"),
-  wisprDictateInput: document.getElementById("wisprDictateInput"),
-  wisprSubmitBtn: document.getElementById("wisprSubmitBtn"),
+  typeModePanel: document.getElementById("typeModePanel"),
+  typeInput: document.getElementById("typeInput"),
+  typeSubmitBtn: document.getElementById("typeSubmitBtn"),
   micBtn: document.getElementById("micBtn"),
   micLabel: document.getElementById("micLabel"),
   venueMicBtn: document.getElementById("venueMicBtn"),
@@ -442,12 +435,10 @@ async function loadStatus() {
     ]);
     const health = healthRes.ok ? await healthRes.json() : null;
     const data = statusRes.ok ? await statusRes.json() : {};
-    state.flowConfigured = Boolean(health && health.flow && health.flow.configured);
     const modeTag = health && health.engine_mode === "llm" ? "LLM" : "Rules";
     const ttsTag = health && health.tts_available ? "Neural TTS" : "Browser Voice";
-    const flowTag = state.flowConfigured ? " • Flow Ready" : "";
     const demoTag = health && health.demo_mode ? " • DEMO" : "";
-    els.engineBadge.textContent = `● Online (${modeTag} • ${ttsTag}${flowTag}${demoTag})`;
+    els.engineBadge.textContent = `● Online (${modeTag} • ${ttsTag}${demoTag})`;
     els.engineBadge.classList.add("badge-online");
     els.engineBadge.classList.remove("badge-offline");
     updateEngineBadgePreview();
@@ -1049,22 +1040,12 @@ function showSpeechToast(message) {
 
 function updateEngineBadgePreview() {
   if (!els.activeSpeechBadge) return;
-  let label = "Browser";
-  let isFlow = false;
-  if (state.speechEngine === "flow" || (state.speechEngine === "auto" && state.flowConfigured)) {
-    label = "Wispr Flow";
-    isFlow = true;
-  } else if (state.speechEngine === "auto" && state.flowConfigured === null) {
-    label = "Auto";
-  }
-  els.activeSpeechBadge.textContent = label;
-  els.activeSpeechBadge.classList.toggle("is-flow", isFlow);
+  els.activeSpeechBadge.textContent = "Browser";
 }
 
 function updateSpeechTelemetry({ engine, detectedLang, latencyMs }) {
   if (els.activeSpeechBadge && engine) {
     els.activeSpeechBadge.textContent = engine;
-    els.activeSpeechBadge.classList.toggle("is-flow", engine === "Wispr Flow");
   }
   if (els.detectedLangChip) {
     if (detectedLang) {
@@ -1084,164 +1065,8 @@ function updateSpeechTelemetry({ engine, detectedLang, latencyMs }) {
   }
 }
 
-function setSpeechEngine(engine) {
-  const normalized = engine === "flow" || engine === "browser" ? engine : "auto";
-  state.speechEngine = normalized;
-  try { localStorage.setItem("vyaparSpeechEngine", normalized); } catch {}
-  if (els.enginePills) {
-    els.enginePills.forEach((pill) => {
-      const active = pill.dataset.speechEngine === normalized;
-      pill.classList.toggle("active", active);
-      pill.setAttribute("aria-checked", String(active));
-    });
-  }
-  updateEngineBadgePreview();
-  if (normalized === "flow" && state.flowConfigured === false) {
-    showSpeechToast("Flow API key not set — using Browser mic or switch to 'Speak with Wispr Flow (app)'.");
-  }
-}
-
-function buildFlowContext() {
-  const buyerMessages = state.conversationThread
-    .filter((t) => t.role === "buyer" && t.primary)
-    .slice(-4)
-    .map((t) => ({ role: "user", content: t.primary }));
-  return {
-    app: { name: "Vyapar-Voice", type: "other" },
-    conversation: buyerMessages.length
-      ? {
-          id: state.currentDealId ? `deal-${state.currentDealId}` : "active-deal",
-          participants: ["Buyer", "Artisan"],
-          messages: buyerMessages,
-        }
-      : null,
-  };
-}
-
 function startListening(confirmOnly = false) {
-  const tryFlow =
-    typeof window !== "undefined" &&
-    typeof window.FlowASR === "function" &&
-    (state.speechEngine === "flow" || (state.speechEngine === "auto" && state.flowConfigured !== false));
-
-  if (tryFlow) {
-    startFlowListening(confirmOnly);
-  } else {
-    startBrowserListening(confirmOnly);
-  }
-}
-
-async function startFlowListening(confirmOnly = false) {
-  if (!window.isSecureContext) {
-    els.statusText.textContent = "The mic only works on http://localhost or HTTPS.";
-    return;
-  }
-  stopSpeaking();
-  clearSilenceTimer();
-  if (state.startDelayTimer) {
-    clearTimeout(state.startDelayTimer);
-    state.startDelayTimer = null;
-  }
-
-  const flow = new window.FlowASR();
-  state.flowAsr = flow;
-  let stopped = false;
-  let cancelled = false;
-
-  const fallbackToBrowser = (reason) => {
-    if (cancelled || stopped) return;
-    cancelled = true;
-    try { flow.abort(); } catch {}
-    state.flowAsr = null;
-    state.stopListeningFn = null;
-    state.abortListeningFn = null;
-    showSpeechToast(`Wispr Flow unavailable (${reason}) — switched silently to Browser mic.`);
-    startBrowserListening(confirmOnly);
-  };
-
-  state.abortListeningFn = () => {
-    cancelled = true;
-    try { flow.abort(); } catch {}
-    state.flowAsr = null;
-    state.stopListeningFn = null;
-    state.abortListeningFn = null;
-    els.noiseBar.style.width = "10%";
-    els.noiseBar.style.background = "#16a34a";
-    els.noiseStatus.textContent = "Calm";
-  };
-
-  state.stopListeningFn = async () => {
-    if (stopped || cancelled) return;
-    stopped = true;
-    setPhase("PROCESSING", "Finalizing Wispr Flow transcript...");
-    try {
-      const res = await flow.stop();
-      state.flowAsr = null;
-      state.stopListeningFn = null;
-      state.abortListeningFn = null;
-      els.noiseBar.style.width = "10%";
-      els.noiseBar.style.background = "#16a34a";
-      els.noiseStatus.textContent = "Calm";
-
-      const text = stripSpokenEcho((res && res.transcript) || "", state.lastSpokenText);
-      updateSpeechTelemetry({
-        engine: "Wispr Flow",
-        detectedLang: res && res.detectedLanguage,
-        latencyMs: res && res.latencyMs,
-      });
-      if (!text) {
-        setPhase("IDLE", "No speech captured. Tap the mic to try again.");
-        return;
-      }
-      if (confirmOnly) handleVoiceConfirmation(text);
-      else processTranscript(text);
-    } catch (err) {
-      state.flowAsr = null;
-      state.stopListeningFn = null;
-      state.abortListeningFn = null;
-      showSpeechToast(`Wispr Flow commit fallback (${(err && err.code) || "timeout"}) — try Browser mic.`);
-      setPhase("IDLE", "Wispr Flow timed out. Tap mic to retry with Browser speech.");
-    }
-  };
-
-  setPhase(
-    "LISTENING",
-    confirmOnly
-      ? "Listening via Wispr Flow for confirmation..."
-      : "Streaming via Wispr Flow... Tap mic when done."
-  );
-
-  try {
-    await flow.start({
-      lang: state.lang,
-      deviceId: state.deviceId,
-      context: buildFlowContext(),
-      onLevel: (vol) => {
-        const pct = Math.min(100, Math.max(8, Math.round(vol * 450)));
-        els.noiseBar.style.width = `${pct}%`;
-        if (pct > 75) {
-          els.noiseBar.style.background = "#eab308";
-          els.noiseStatus.textContent = "Loud Background!";
-        } else {
-          els.noiseBar.style.background = "#16a34a";
-          els.noiseStatus.textContent = "Clear";
-        }
-      },
-      onPartial: (partialText, detectedLang) => {
-        const live = stripSpokenEcho(partialText, state.lastSpokenText);
-        if (live) {
-          els.transcriptCard.classList.remove("hidden");
-          els.heardText.textContent = `"${live}"`;
-        }
-        updateSpeechTelemetry({ engine: "Wispr Flow", detectedLang, latencyMs: null });
-      },
-      onError: () => {
-        if (!stopped && !cancelled) fallbackToBrowser("stream error");
-      },
-    });
-  } catch (err) {
-    fallbackToBrowser((err && (err.code || err.message)) || "connect error");
-  }
+  startBrowserListening(confirmOnly);
 }
 
 function startBrowserListening(confirmOnly = false) {
@@ -2174,11 +1999,7 @@ function renderDraft(data) {
 }
 
 function _currentConfirmEngineLabel() {
-  if (state.inputMode === "dictate") return "Wispr Flow app";
-  if (state.speechEngine === "flow" || (state.speechEngine === "auto" && state.flowConfigured === true)) {
-    return "Wispr Flow API";
-  }
-  return "Browser Web Speech";
+  return state.inputMode === "type" ? "Typed text" : "Browser Web Speech";
 }
 
 async function confirmDraft(spokenConfirmation = "") {
@@ -2336,8 +2157,8 @@ async function setLang(lang, { rerender = true } = {}) {
     pill.classList.toggle("active", active);
     pill.setAttribute("aria-checked", String(active));
   });
-  if (els.wisprDictateInput) {
-    els.wisprDictateInput.setAttribute("lang", lang === "hr" ? "hi" : lang);
+  if (els.typeInput) {
+    els.typeInput.setAttribute("lang", lang === "hr" ? "hi" : lang);
   }
 const BETA_LANGS = new Set(["ta", "te", "bn", "kn", "ml"]);
 const cfg = LANGS[lang];
@@ -2703,11 +2524,13 @@ els.manualInput.addEventListener("keydown", (e) => {
   }
 });
 
-function setInputMode(mode) {
-  const normalized = mode === "dictate" ? "dictate" : "speak";
+// `userChosen` is true only when the person taps the Speak / Type switch. Nothing is focused at page load, because a
+// focused input scrolls the page (the product used to open about 1,000px down the page).
+function setInputMode(mode, userChosen = false) {
+  const normalized = mode === "type" ? "type" : "speak";
   const threadMode = document.body.classList.contains("thread-mode");
   state.inputMode = normalized;
-  try { localStorage.setItem("vyaparInputMode", normalized); } catch {}
+  try { localStorage.setItem("vyaparInputModeV2", normalized); } catch {}
 
   if (els.modePills) {
     els.modePills.forEach((pill) => {
@@ -2717,13 +2540,15 @@ function setInputMode(mode) {
     });
   }
   if (els.speakModePanel) els.speakModePanel.classList.toggle("hidden", !threadMode && normalized !== "speak");
-  if (els.dictateModePanel) els.dictateModePanel.classList.toggle("hidden", !threadMode && normalized !== "dictate");
+  if (els.typeModePanel) els.typeModePanel.classList.toggle("hidden", !threadMode && normalized !== "type");
   if (els.callHintBanner && normalized === "speak") els.callHintBanner.classList.add("hidden");
 
-  if (normalized === "dictate" && !threadMode) {
+  if (normalized === "type" && !threadMode) {
     if (state.activeCall && state.activeCall.running) endHandsFreeCall();
     if (state.phase === "LISTENING" && state.abortListeningFn) state.abortListeningFn();
-    if (els.wisprDictateInput) els.wisprDictateInput.focus();
+    if (userChosen && els.typeInput) {
+      try { els.typeInput.focus({ preventScroll: true }); } catch { els.typeInput.focus(); }
+    }
   }
 }
 
@@ -2772,51 +2597,6 @@ function speakForCall(text, lang) {
 }
 
 function listenOnceForCall({ timeoutMs = 8000 } = {}) {
-  const tryFlow =
-    typeof window !== "undefined" &&
-    typeof window.FlowASR === "function" &&
-    (state.speechEngine === "flow" || (state.speechEngine === "auto" && state.flowConfigured === true));
-
-  if (tryFlow) {
-    return new Promise((resolve) => {
-      const flow = new window.FlowASR();
-      let settled = false;
-      let timer = null;
-      const done = (val) => {
-        if (settled) return;
-        settled = true;
-        if (timer) clearTimeout(timer);
-        state.callAbortListen = null;
-        resolve(val || null);
-      };
-      state.callAbortListen = () => {
-        try { flow.abort(); } catch {}
-        done(null);
-      };
-      flow.start({
-        lang: state.lang,
-        deviceId: state.deviceId,
-        context: buildFlowContext(),
-        onError: () => {
-          try { flow.abort(); } catch {}
-          listenWithBrowserOnce({ timeoutMs }).then(done);
-        },
-      }).then(() => {
-        timer = setTimeout(async () => {
-          try {
-            const res = await flow.stop();
-            const txt = stripSpokenEcho((res && res.transcript) || "", state.lastSpokenText);
-            done(txt || null);
-          } catch {
-            done(null);
-          }
-        }, Math.min(timeoutMs, 6500));
-      }).catch(() => {
-        try { flow.abort(); } catch {}
-        listenWithBrowserOnce({ timeoutMs }).then(done);
-      });
-    });
-  }
   return listenWithBrowserOnce({ timeoutMs });
 }
 
@@ -2893,10 +2673,10 @@ function listenWithBrowserOnce({ timeoutMs = 8000 } = {}) {
 
 async function startHandsFreeCall() {
   if (typeof window.CallFlow !== "function" && !(window.CallFlow && window.CallFlow.CallFlowMachine)) return;
-  if (state.inputMode === "dictate") {
+  if (state.inputMode === "type") {
     if (els.callHintBanner) els.callHintBanner.classList.remove("hidden");
-    showSpeechToast("Hands-Free Call needs Live Mic (Browser speech or Wispr Flow API). Switch mode to start.");
-    setPhase("IDLE", "Switch to 'Live Mic (Browser / API)' to use Hands-Free Call Mode.");
+    showSpeechToast("Hands-Free Call needs the microphone. Switch to Speak to start.");
+    setPhase("IDLE", "Switch to 'Speak' to use Hands-Free Call Mode.");
     return;
   }
   if (state.activeCall && state.activeCall.running) return;
@@ -3055,46 +2835,41 @@ if (els.switchSpeakForCallBtn) {
   });
 }
 
-function submitWisprDictation() {
-  if (!els.wisprDictateInput) return;
-  const val = els.wisprDictateInput.value.trim();
+function submitTypedText() {
+  if (!els.typeInput) return;
+  const val = els.typeInput.value.trim();
   if (!val) return;
-  els.wisprDictateInput.value = "";
+  els.typeInput.value = "";
   state.editMode = false;
   processTranscript(val);
 }
 
 if (els.modePills) {
   els.modePills.forEach((pill) => {
-    pill.addEventListener("click", () => setInputMode(pill.dataset.inputMode));
+    pill.addEventListener("click", () => setInputMode(pill.dataset.inputMode, true));
   });
 }
-if (els.enginePills) {
-  els.enginePills.forEach((pill) => {
-    pill.addEventListener("click", () => setSpeechEngine(pill.dataset.speechEngine));
-  });
-}
-if (els.wisprSubmitBtn) els.wisprSubmitBtn.addEventListener("click", submitWisprDictation);
-if (els.wisprDictateInput) {
+if (els.typeSubmitBtn) els.typeSubmitBtn.addEventListener("click", submitTypedText);
+if (els.typeInput) {
   const ensureMobileFieldVisible = () => {
-    if (window.innerWidth <= 640 && els.wisprSubmitBtn) {
+    if (window.innerWidth <= 640 && els.typeSubmitBtn) {
       setTimeout(() => {
         try {
-          els.wisprSubmitBtn.scrollIntoView({ block: "nearest", behavior: "smooth" });
+          els.typeSubmitBtn.scrollIntoView({ block: "nearest", behavior: "smooth" });
         } catch {}
       }, 180);
     }
   };
-  els.wisprDictateInput.addEventListener("focus", ensureMobileFieldVisible);
-  els.wisprDictateInput.addEventListener("keydown", (e) => {
+  els.typeInput.addEventListener("focus", ensureMobileFieldVisible);
+  els.typeInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      submitWisprDictation();
+      submitTypedText();
     }
   });
   if (window.visualViewport) {
     window.visualViewport.addEventListener("resize", () => {
-      if (document.activeElement === els.wisprDictateInput) {
+      if (document.activeElement === els.typeInput) {
         ensureMobileFieldVisible();
       }
     });
@@ -3186,22 +2961,19 @@ const THREAD_ID = /^\d+$/.test(threadParams.get("thread") || "") ? Number(thread
 if (threadParams.get("embedded") === "1" || THREAD_ID !== null) document.body.classList.add("embedded");
 if (THREAD_ID !== null) {
   document.body.classList.add("thread-mode");
-  if (els.wisprDictateInput) {
-    els.wisprDictateInput.removeAttribute("autofocus");
-    if (document.activeElement === els.wisprDictateInput) els.wisprDictateInput.blur();
-  }
+  if (els.typeInput && document.activeElement === els.typeInput) els.typeInput.blur();
   try { window.scrollTo(0, 0); } catch {}
   const hint = document.getElementById("threadModeHint");
   if (hint) hint.classList.remove("hidden");
-  const dictateHint = document.getElementById("dictateHint");
-  const dictateSub = document.getElementById("dictateSub");
-  if (dictateHint) dictateHint.textContent = "Or type / dictate your quote:";
-  if (dictateSub) dictateSub.textContent = "Microphone is ready above. You can type your offer here instead.";
-  if (els.wisprDictateInput) {
-    els.wisprDictateInput.rows = 1;
-    els.wisprDictateInput.placeholder = "e.g. 12 pieces, ₹1,800 each, 3 weeks";
+  const typeHint = document.getElementById("typeHint");
+  const typeSub = document.getElementById("typeSub");
+  if (typeHint) typeHint.textContent = "Or type your quote:";
+  if (typeSub) typeSub.textContent = "Microphone is ready above. You can type your offer here instead.";
+  if (els.typeInput) {
+    els.typeInput.rows = 1;
+    els.typeInput.placeholder = "e.g. 12 pieces, ₹1,800 each, 3 weeks";
   }
-  if (els.wisprSubmitBtn) els.wisprSubmitBtn.textContent = "Create quote from text";
+  if (els.typeSubmitBtn) els.typeSubmitBtn.textContent = "Create quote from text";
   if (els.confirmBtn) els.confirmBtn.textContent = "✅ Haan, Theek Hai (Confirm & Send)";
 }
 
@@ -3340,8 +3112,8 @@ initReplyLang();
   const replySelect = document.getElementById("replyLangSelect");
   if (replySelect) replySelect.addEventListener("change", () => onReplyLangChange(replySelect.value));
 }
-setInputMode(document.body.classList.contains("thread-mode") ? "speak" : document.body.classList.contains("embedded") ? "dictate" : state.inputMode);
-setSpeechEngine(state.speechEngine);
+setInputMode(document.body.classList.contains("thread-mode") ? "speak" : document.body.classList.contains("embedded") ? "type" : state.inputMode);
+updateEngineBadgePreview();
 loadStatus();
 loadShopProfile();
 loadDeals();

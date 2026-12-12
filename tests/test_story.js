@@ -220,7 +220,7 @@ assert.ok(/data-product href="\/app"/.test(landing), "the artisan app is still l
 
 // ---- the artisan app outside thread mode keeps its own wording (the thread-mode relabelling is done in code, per request) ----
 const index = read("static", "index.html");
-assert.ok(/Submit &amp; Draft Quote/.test(index) && /Click here, then dictate with Wispr Flow/.test(index), "the main desk keeps its original button text and placeholder");
+assert.ok(/Submit &amp; Draft Quote/.test(index) && /id="typeInput"/.test(index) && /e\.g\. 'We can do 50 pieces at \$15 each/.test(index), "the main desk keeps its button text and example placeholder");
 const app = read("static", "app.js");
 assert.ok(/Create quote from text/.test(app) && /classList\.add\("thread-mode"\)/.test(app), "the thread-mode relabelling happens only in thread mode");
 

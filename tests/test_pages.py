@@ -22,23 +22,27 @@ DOCS_DIR = ROOT / "docs"
 
 
 class TestStaticPagesAndModes(unittest.TestCase):
-    def test_wispr_dictation_mode_markup_and_persistence(self):
+    def test_speak_and_type_modes_markup_and_persistence(self):
         html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
         js = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
-        flow_js = (STATIC_DIR / "flow_asr.js").read_text(encoding="utf-8")
 
-        self.assertIn("Auto", html)
-        self.assertIn("Wispr Flow", html)
-        self.assertIn("Browser", html)
-        self.assertIn("Speak with Wispr Flow (app)", html)
-        self.assertIn("Open Wispr Flow, set language to Hindi or Hinglish, click here, press your Flow shortcut", html)
+        # Speak (tap the mic) comes first, Type second; the typing box is hidden until it is chosen
+        self.assertLess(html.index('data-input-mode="speak"'), html.index('data-input-mode="type"'))
+        self.assertIn('id="modeSpeakBtn" type="button" class="mode-pill active"', html)
+        self.assertIn('<div id="typeModePanel" class="dictate-panel hidden">', html)
+        self.assertIn('<div id="speakModePanel">', html)
+        self.assertIn('id="typeInput"', html)
         self.assertIn('autocapitalize="off"', html)
         self.assertIn('autocorrect="off"', html)
-        self.assertIn('id="wisprDictateInput"', html)
-        self.assertIn("vyaparInputMode", js)
-        self.assertIn("vyaparSpeechEngine", js)
-        self.assertIn("FlowASR", flow_js)
+        # opening the page must not scroll it: nothing is autofocused, and only a tap on "Type" focuses (without scrolling)
+        self.assertNotRegex(html, r"<textarea[^>]*\sautofocus")
+        self.assertIn("preventScroll: true", js)
+        self.assertIn("userChosen", js)
+        # the saved choice uses a new key so every device gets the new default once; speech first where the browser can
+        self.assertIn('"vyaparInputModeV2"', js)
+        self.assertIn("speechRecognitionSupported()", js)
         self.assertIn("processTranscript(val)", js)
+        self.assertNotIn("flow_asr.js", html)
 
     def test_demo_page_has_split_screen_scripts_and_postmessage(self):
         demo = (STATIC_DIR / "demo.html").read_text(encoding="utf-8")
@@ -68,56 +72,25 @@ class TestStaticPagesAndModes(unittest.TestCase):
 
         harness = (STATIC_DIR / "noise-test.html").read_text(encoding="utf-8")
         self.assertIn("Numbers correct: Browser", harness)
-        self.assertIn("vs Flow app", harness)
-        self.assertIn("not run – no key", harness)
+        self.assertIn("vs Typed", harness)
         self.assertIn("(A) Browser mic live", harness)
-        self.assertIn("(B) Flow app dictation", harness)
-        self.assertIn("(C) Flow API", harness)
+        self.assertIn("(B) Typed or pasted text", harness)
         self.assertIn("browser_transcript", harness)
-        self.assertIn("flow_app_transcript", harness)
-        self.assertIn("flow_api_status", harness)
+        self.assertIn("typed_transcript", harness)
         self.assertIn("Download CSV", harness)
         self.assertIn("/static/noise_prompts.json", harness)
         if DOCS_DIR.is_dir():
             self.assertTrue((DOCS_DIR / "NOISE_TEST.md").is_file())
-
-    def test_flow_test_debug_page_and_wispr_flow_docs(self):
-        flow_html = (STATIC_DIR / "flow-test.html").read_text(encoding="utf-8")
-        for needle in (
-            "/api/flow/token",
-            "Flow API: key not set (using browser/Flow app)",
-            "flow_chunk=16000",
-            "Token Status",
-            "WebSocket State",
-            "Chunk Count",
-            "Detected Language",
-            "Partial Transcript",
-            "Final Transcript",
-            "Copy Log",
-            "flow_asr.js",
-        ):
-            self.assertIn(needle, flow_html)
-
-        doc = (DOCS_DIR / "WISPR_FLOW.md").read_text(encoding="utf-8")
-        self.assertIn("WISPR_FLOW_API_KEY", doc)
-        self.assertIn("client_ws", doc)
-        self.assertIn("16 kHz", doc)
-        self.assertIn("Privacy", doc)
-
-        day_doc = (DOCS_DIR / "FLOW_KEY_DAY_OF.md").read_text(encoding="utf-8")
-        self.assertIn("WISPR_FLOW_API_KEY", day_doc)
-        self.assertIn("/flow-test", day_doc)
-        self.assertIn("flow_chunk=16000", day_doc)
 
     def test_phone_usability_and_docs(self):
         css = (STATIC_DIR / "styles.css").read_text(encoding="utf-8")
         self.assertIn("font-size: 18px;", css)
         self.assertIn("font-size: max(16px, 1rem);", css)
         self.assertIn("@media (max-width: 480px)", css)
-        phone_doc = (DOCS_DIR / "PHONE_FLOW.md").read_text(encoding="utf-8")
+        phone_doc = (DOCS_DIR / "PHONE_SETUP.md").read_text(encoding="utf-8")
         self.assertIn("iPhone", phone_doc)
         self.assertIn("Android", phone_doc)
-        self.assertIn("Speak with Wispr Flow (app)", phone_doc)
+        self.assertIn("Speak", phone_doc)
 
     def test_language_selector_honesty_primary_and_beta_disclosure(self):
         html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
@@ -135,7 +108,7 @@ class TestStaticPagesAndModes(unittest.TestCase):
     def test_demo_kit_docs_present(self):
         demo_doc = (DOCS_DIR / "DEMO_SCRIPT.md").read_text(encoding="utf-8")
         backup_doc = (DOCS_DIR / "BACKUP_PLAN.md").read_text(encoding="utf-8")
-        self.assertIn("Speak with Wispr Flow (app)", demo_doc)
+        self.assertIn("🎤", demo_doc)
         self.assertIn("/noise-test", demo_doc)
         self.assertIn("/order/", demo_doc)
         self.assertIn("make demo", backup_doc)

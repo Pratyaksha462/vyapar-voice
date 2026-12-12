@@ -17,7 +17,7 @@ const I18N = {
     sampleNote: "The artisans on this page are fictional, made up for this demo. IDs are self-declared, never verified.",
     briefLabel: "Describe what you need",
     placeholder: "e.g. 50 Madhubani paintings, A3 size, budget ₹40,000, by 15 January, for wedding gifts",
-    flowHint: "Using the Wispr Flow app? Click the box and dictate with your Flow shortcut. Or type, or tap the mic.",
+    inputHint: "Type your request, or tap the mic and speak.",
     speak: "🎙️ Speak", stop: "⏹ Stop", understand: "Understand brief", chips: "Try a sample brief:",
     understood: "What I understood", craft: "Craft", style: "Style", quantity: "Quantity", size: "Size",
     budget: "Budget", deadline: "Deadline", useCase: "Use", notStated: "not stated", pieces: "pieces",
@@ -27,7 +27,7 @@ const I18N = {
     shareBtn: "Share link for another device", shareTitle: "Share with the live artisan", shareHint: "Anyone with this link can read this one request and send one quote for it, on any phone. It cannot open anything else. Share it only with the artisan.", shareExpires: "Valid until", shareCopy: "Copy link", shareCopied: "Copied.", shareError: "Could not make a share link. Please try again.", shareClose: "Close",
     matchTitle: "Best matches", matchNote: "Ranked by how well each sample artisan fits your brief. Every score is explained; nothing is assumed.",
     thArtisan: "Artisan", thFit: "Fit", thLead: "Usual lead", thWhy: "Why", days: "days", notFit: "Not a fit",
-    noMic: "Voice typing is not available in this browser. Type here, or dictate with the Wispr Flow app.",
+    noMic: "Voice typing is not available in this browser. Type here.",
     listening: "Listening…", heard: "Heard", error: "Something went wrong. Please try again.", reading: "Reading your brief…",
     emptyBrief: "Please type or say what you need first.", selfDeclared: "self-declared",
     pickHint: "Tick up to 3 artisans, then send the brief.", send: "Send brief to selected artisans",
@@ -54,7 +54,7 @@ const I18N = {
     sampleNote: "इस पेज के कारीगर काल्पनिक हैं, सिर्फ़ डेमो के लिए बनाए गए हैं। आईडी खुद बताई गई हैं, जाँची हुई नहीं।",
     briefLabel: "बताइए आपको क्या चाहिए",
     placeholder: "जैसे: 50 मधुबनी पेंटिंग, A3 साइज़, बजट ₹40,000, 15 जनवरी तक, शादी के गिफ्ट के लिए",
-    flowHint: "Wispr Flow ऐप इस्तेमाल कर रहे हैं? बॉक्स पर क्लिक करके Flow शॉर्टकट से बोलें। या टाइप करें, या माइक दबाएँ।",
+    inputHint: "अपनी ज़रूरत टाइप करें, या माइक दबाकर बोलें।",
     speak: "🎙️ बोलें", stop: "⏹ रोकें", understand: "ब्रीफ समझें", chips: "नमूना ब्रीफ आज़माएँ:",
     understood: "मैंने यह समझा", craft: "शिल्प", style: "शैली", quantity: "मात्रा", size: "साइज़",
     budget: "बजट", deadline: "आख़िरी तारीख", useCase: "उपयोग", notStated: "नहीं बताया", pieces: "पीस",
@@ -64,7 +64,7 @@ const I18N = {
     shareBtn: "दूसरे डिवाइस के लिए लिंक", shareTitle: "लाइव कारीगर के साथ साझा करें", shareHint: "इस लिंक वाला कोई भी, किसी भी फ़ोन पर, सिर्फ़ यह एक अनुरोध पढ़ सकता है और इसके लिए एक भाव भेज सकता है। इससे और कुछ नहीं खुलता। इसे सिर्फ़ कारीगर को भेजें।", shareExpires: "इस समय तक चालू", shareCopy: "लिंक कॉपी करें", shareCopied: "कॉपी हो गया।", shareError: "लिंक नहीं बन सका। कृपया दोबारा कोशिश करें।", shareClose: "बंद करें",
     matchTitle: "सबसे अच्छे मेल", matchNote: "हर नमूना कारीगर आपके ब्रीफ से कितना मेल खाता है, उसी हिसाब से क्रम। हर अंक की वजह दी गई है; कुछ भी अंदाज़े से नहीं।",
     thArtisan: "कारीगर", thFit: "मेल", thLead: "आम तैयारी समय", thWhy: "वजह", days: "दिन", notFit: "मेल नहीं खाते",
-    noMic: "इस ब्राउज़र में आवाज़ से टाइपिंग नहीं है। यहाँ टाइप करें, या Wispr Flow ऐप से बोलें।",
+    noMic: "इस ब्राउज़र में आवाज़ से टाइपिंग नहीं है। यहाँ टाइप करें।",
     listening: "सुन रहे हैं…", heard: "सुना", error: "कुछ गड़बड़ हुई। कृपया दोबारा कोशिश करें।", reading: "ब्रीफ पढ़ रहे हैं…",
     emptyBrief: "पहले लिखें या बोलें कि आपको क्या चाहिए।", selfDeclared: "खुद बताई गई",
     pickHint: "अधिकतम 3 कारीगर चुनें, फिर ब्रीफ भेजें।", send: "चुने हुए कारीगरों को ब्रीफ भेजें",
@@ -101,7 +101,7 @@ const I18N = {
     sampleNote: "या पानावरील कारागीर काल्पनिक आहेत, फक्त डेमोसाठी बनवले आहेत. आयडी स्वतः सांगितलेले आहेत, तपासलेले नाहीत.",
     briefLabel: "तुम्हाला काय हवे ते सांगा",
     placeholder: "उदा. 50 मधुबनी पेंटिंग, A3 आकार, बजेट ₹40,000, 15 जानेवारीपर्यंत, लग्नाच्या भेटीसाठी",
-    flowHint: "Wispr Flow ॲप वापरता? बॉक्सवर क्लिक करून Flow शॉर्टकटने बोला. किंवा टाइप करा, किंवा माइक दाबा.",
+    inputHint: "तुमची गरज टाइप करा, किंवा माइक दाबून बोला.",
     speak: "🎙️ बोला", stop: "⏹ थांबवा", understand: "ब्रीफ समजून घ्या", chips: "नमुना ब्रीफ वापरून पहा:",
     understood: "मला हे समजले", craft: "कला", style: "शैली", quantity: "संख्या", size: "आकार",
     budget: "बजेट", deadline: "अंतिम तारीख", useCase: "वापर", notStated: "सांगितले नाही", pieces: "नग",
@@ -111,7 +111,7 @@ const I18N = {
     shareBtn: "दुसऱ्या डिव्हाइससाठी दुवा", shareTitle: "लाइव्ह कारागिराबरोबर शेअर करा", shareHint: "या दुव्यावरून कोणीही, कोणत्याही फोनवर, फक्त ही एक विनंती वाचू शकतो आणि त्यासाठी एक भाव पाठवू शकतो. यातून दुसरे काहीही उघडत नाही. हा फक्त कारागिराला पाठवा.", shareExpires: "इथपर्यंत चालू", shareCopy: "दुवा कॉपी करा", shareCopied: "कॉपी झाले.", shareError: "दुवा तयार करता आला नाही. कृपया पुन्हा प्रयत्न करा.", shareClose: "बंद करा",
     matchTitle: "सर्वोत्तम जुळणारे", matchNote: "प्रत्येक नमुना कारागीर तुमच्या ब्रीफशी किती जुळतो त्यानुसार क्रम. प्रत्येक गुणाचे कारण दिले आहे; काहीही अंदाजाने नाही.",
     thArtisan: "कारागीर", thFit: "जुळणी", thLead: "नेहमीचा कालावधी", thWhy: "कारण", days: "दिवस", notFit: "जुळत नाहीत",
-    noMic: "या ब्राउझरमध्ये आवाजाने टाइपिंग नाही. इथे टाइप करा, किंवा Wispr Flow ॲपने बोला.",
+    noMic: "या ब्राउझरमध्ये आवाजाने टाइपिंग नाही. इथे टाइप करा.",
     listening: "ऐकत आहे…", heard: "ऐकले", error: "काहीतरी चुकले. कृपया पुन्हा प्रयत्न करा.", reading: "ब्रीफ वाचत आहे…",
     emptyBrief: "आधी तुम्हाला काय हवे ते लिहा किंवा बोला.", selfDeclared: "स्वतः सांगितलेले",
     pickHint: "जास्तीत जास्त 3 कारागीर निवडा, मग ब्रीफ पाठवा.", send: "निवडलेल्या कारागिरांना ब्रीफ पाठवा",
@@ -148,7 +148,7 @@ const I18N = {
     sampleNote: "इस पेज के कारीगर बणावटी सैं, बस डेमो खातर बणाए सैं। आईडी खुद बताई होई सैं, जाँची होई कोनी।",
     briefLabel: "बता तनै के चाहिए",
     placeholder: "जियां: 50 मधुबनी पेंटिंग, A3 साइज़, बजट ₹40,000, 15 जनवरी तक, ब्याह के गिफ्ट खातर",
-    flowHint: "Wispr Flow ऐप चला रह्या सै? बॉक्स पै क्लिक करके Flow शॉर्टकट तै बोल। या टाइप कर, या माइक दबा।",
+    inputHint: "अपणी जरूरत टाइप कर, या माइक दबाकै बोल।",
     speak: "🎙️ बोल", stop: "⏹ रोक", understand: "ब्रीफ समझ", chips: "नमूना ब्रीफ आज़मा:",
     understood: "मनै यो समझ्या", craft: "शिल्प", style: "शैली", quantity: "गिनती", size: "साइज़",
     budget: "बजट", deadline: "आखिरी तारीख", useCase: "काम", notStated: "बताया कोनी", pieces: "पीस",
@@ -158,7 +158,7 @@ const I18N = {
     shareBtn: "दूसरे डिवाइस खातर लिंक", shareTitle: "लाइव कारीगर कै साथ साझा कर", shareHint: "इस लिंक आळा कोय भी, किसै भी फोन पै, बस यो एक अनुरोध पढ़ सकै सै अर इसकी खातर एक भाव भेज सकै सै। इसतै और किमे कोनी खुलै। इसनै बस कारीगर नै भेज।", shareExpires: "इस टेम ताईं चालू", shareCopy: "लिंक कॉपी कर", shareCopied: "कॉपी होग्या।", shareError: "लिंक कोनी बण सक्या। फेर कोशिश कर।", shareClose: "बंद कर",
     matchTitle: "सबतै बढ़िया मेल", matchNote: "हर नमूना कारीगर तेरे ब्रीफ तै कितना मेल खावै सै, उसे हिसाब तै क्रम। हर अंक की वजह लिखी सै; किमे भी अंदाज़े तै कोनी।",
     thArtisan: "कारीगर", thFit: "मेल", thLead: "आम टेम", thWhy: "वजह", days: "दिन", notFit: "मेल कोनी खाते",
-    noMic: "इस ब्राउज़र मैं बोलकै टाइपिंग कोनी। यहाँ टाइप कर, या Wispr Flow ऐप तै बोल।",
+    noMic: "इस ब्राउज़र मैं बोलकै टाइपिंग कोनी। यहाँ टाइप कर।",
     listening: "सुण रह्या सूं…", heard: "सुण्या", error: "किमे गड़बड़ होगी। फेर कोशिश कर।", reading: "ब्रीफ पढ़ रह्या सूं…",
     emptyBrief: "पहल्यां लिख या बोल के चाहिए।", selfDeclared: "खुद बताई होई",
     pickHint: "ज्यादा तै ज्यादा 3 कारीगर चुण, फेर ब्रीफ भेज।", send: "चुणे होए कारीगरां नै ब्रीफ भेज",
@@ -195,7 +195,7 @@ const I18N = {
     sampleNote: "આ પાનાના કારીગરો કાલ્પનિક છે, ફક્ત ડેમો માટે બનાવ્યા છે. આઈડી જાતે જણાવેલા છે, ચકાસેલા નથી.",
     briefLabel: "તમારે શું જોઈએ છે તે જણાવો",
     placeholder: "દા.ત. 50 મધુબની પેઇન્ટિંગ, A3 સાઇઝ, બજેટ ₹40,000, 15 જાન્યુઆરી સુધી, લગ્નની ભેટ માટે",
-    flowHint: "Wispr Flow એપ વાપરો છો? બોક્સ પર ક્લિક કરીને Flow શૉર્ટકટથી બોલો. અથવા ટાઇપ કરો, અથવા માઇક દબાવો.",
+    inputHint: "તમારી જરૂરિયાત ટાઇપ કરો, અથવા માઇક દબાવીને બોલો.",
     speak: "🎙️ બોલો", stop: "⏹ અટકાવો", understand: "બ્રીફ સમજો", chips: "નમૂના બ્રીફ અજમાવો:",
     understood: "મેં આ સમજ્યું", craft: "કળા", style: "શૈલી", quantity: "જથ્થો", size: "સાઇઝ",
     budget: "બજેટ", deadline: "છેલ્લી તારીખ", useCase: "ઉપયોગ", notStated: "જણાવ્યું નથી", pieces: "નંગ",
@@ -205,7 +205,7 @@ const I18N = {
     shareBtn: "બીજા ડિવાઇસ માટે લિંક", shareTitle: "લાઇવ કારીગર સાથે શેર કરો", shareHint: "આ લિંક ધરાવનાર કોઈ પણ, કોઈ પણ ફોન પર, ફક્ત આ એક વિનંતી વાંચી શકે છે અને તેના માટે એક ભાવ મોકલી શકે છે. તેનાથી બીજું કંઈ ખૂલતું નથી. તેને ફક્ત કારીગરને મોકલો.", shareExpires: "આ સમય સુધી ચાલુ", shareCopy: "લિંક કૉપિ કરો", shareCopied: "કૉપિ થયું.", shareError: "લિંક બની શકી નથી. ફરી પ્રયત્ન કરો.", shareClose: "બંધ કરો",
     matchTitle: "શ્રેષ્ઠ મેળ", matchNote: "દરેક નમૂના કારીગર તમારા બ્રીફ સાથે કેટલો મળે છે તે પ્રમાણે ક્રમ. દરેક ગુણનું કારણ આપ્યું છે; કંઈ પણ અંદાજે નથી.",
     thArtisan: "કારીગર", thFit: "મેળ", thLead: "સામાન્ય સમય", thWhy: "કારણ", days: "દિવસ", notFit: "મેળ ખાતા નથી",
-    noMic: "આ બ્રાઉઝરમાં અવાજથી ટાઇપિંગ નથી. અહીં ટાઇપ કરો, અથવા Wispr Flow એપથી બોલો.",
+    noMic: "આ બ્રાઉઝરમાં અવાજથી ટાઇપિંગ નથી. અહીં ટાઇપ કરો.",
     listening: "સાંભળી રહ્યા છીએ…", heard: "સાંભળ્યું", error: "કંઈક ખોટું થયું. ફરી પ્રયત્ન કરો.", reading: "બ્રીફ વાંચી રહ્યા છીએ…",
     emptyBrief: "પહેલા લખો અથવા બોલો કે તમને શું જોઈએ છે.", selfDeclared: "જાતે જણાવેલ",
     pickHint: "વધુમાં વધુ 3 કારીગર પસંદ કરો, પછી બ્રીફ મોકલો.", send: "પસંદ કરેલા કારીગરોને બ્રીફ મોકલો",
@@ -343,7 +343,7 @@ function applyLanguage(code) {
   };
   set("srcTitle", "title"); set("srcSubtitle", "subtitle"); set("srcBack", "back");
   set("srcSampleNote", "sampleNote"); set("briefLabel", "briefLabel"); set("briefText", "placeholder", "placeholder");
-  set("flowHint", "flowHint"); set("understandBtn", "understand"); set("chipsTitle", "chips");
+  set("inputHint", "inputHint"); set("understandBtn", "understand"); set("chipsTitle", "chips");
   set("briefCardTitle", "understood"); set("srcChoiceTitle", "choiceTitle");
   set("matchTitle", "matchTitle"); set("matchNote", "matchNote");
   set("thArtisan", "thArtisan"); set("thFit", "thFit"); set("thLead", "thLead"); set("thWhy", "thWhy");

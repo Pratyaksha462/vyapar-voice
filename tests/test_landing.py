@@ -99,7 +99,7 @@ class TestRoutes(unittest.TestCase):
 
     def test_the_other_pages_link_to_the_product_not_the_root(self):
         for page, needle in (("sourcing.html", 'id="srcBack" href="/app"'), ("schemes.html", 'id="schBack" href="/app"'),
-                             ("flow-test.html", 'href="/app">← Artisan App'), ("noise-test.html", 'href="/app">← Artisan App'),
+                             ("noise-test.html", 'href="/app">← Artisan App'),
                              ("demo.html", 'id="artisanFrame" src="/app"')):
             with self.subTest(page=page):
                 text = (STATIC / page).read_text(encoding="utf-8")
@@ -176,8 +176,8 @@ class TestTheLandingPage(unittest.TestCase):
             self.assertLess(real - claimed, 80, "the landing's test count is stale: update it")
         self.assertNotIn("450+", LANDING)
         low = LANDING.lower()
-        self.assertNotIn("wispr flow api (when configured)", low)      # the API is planned, not a working fallback
-        self.assertIn("api streaming is planned", low)
+        self.assertNotIn("wispr", low.replace("feat/wispr-flow-engine", ""))  # no third-party speech product is named (the branch name in a URL is not a mention)
+        self.assertIn("optional whisper backup when a key is set", low)
         self.assertIn("synthetic dataset", low)
         self.assertNotIn("labelled dataset", low)
         for honest in ("sample data", "targets, not results", "our estimate", "self-declared", "check eligibility with your local office"):

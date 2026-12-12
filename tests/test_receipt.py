@@ -69,7 +69,7 @@ class TestVoiceReceipt(unittest.TestCase):
             "receipt_ref": compute_receipt_ref("ord-1", stored_fp),
             "confirmed_at_utc": "2026-12-10T10:00:00+00:00",
             "confirmed_at_ist": "2026-12-10T15:30:00+05:30",
-            "engine_used": "Wispr Flow app",
+            "engine_used": "Typed text",
             "device_id_hash": hash_device_id("dev-1"),
         }
         self.assertTrue(verify_order_fingerprint(row)["matches"])
@@ -114,7 +114,7 @@ class TestVoiceReceipt(unittest.TestCase):
             "confirmed_at_utc": "2026-12-10T10:00:00+00:00",
             "confirmed_at_ist": "2026-12-10T15:30:00+05:30",
             "confirmation_transcript": "Haan <script>alert(1)</script> bhejo",
-            "engine_used": "Wispr Flow <b>app</b>",
+            "engine_used": "Typed <b>text</b>",
             "device_id_hash": hash_device_id("dev-xss"),
             "receipt_ref": "ab12cd34",
             "terms_fingerprint": compute_terms_fingerprint(

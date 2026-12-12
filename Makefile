@@ -13,7 +13,6 @@ test-py:
 	$(PYTHON) -m unittest discover -s tests -v
 
 test-node:
-	node tests/test_flow_asr.js
 	node tests/test_call_flow.js
 	node tests/test_qr.js
 	node tests/test_story.js

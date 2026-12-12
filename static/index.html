@@ -18,7 +18,7 @@
   <meta name="apple-mobile-web-app-title" content="VyaparVoice" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 
-  <link rel="stylesheet" href="/static/styles.css?v=40" />
+  <link rel="stylesheet" href="/static/styles.css?v=41" />
 </head>
 <body>
   <main class="container app-shell">
@@ -192,24 +192,24 @@
         </div>
 
         <div class="input-mode-toggle" role="radiogroup" aria-label="Input Mode">
-          <button id="modeDictateBtn" type="button" class="mode-pill active" data-input-mode="dictate" role="radio" aria-checked="true">
-            🎙️ Speak with Wispr Flow (app)
+          <button id="modeSpeakBtn" type="button" class="mode-pill active" data-input-mode="speak" role="radio" aria-checked="true">
+            🎤 Speak
           </button>
-          <button id="modeSpeakBtn" type="button" class="mode-pill" data-input-mode="speak" role="radio" aria-checked="false">
-            🎤 Live Mic (Browser / API)
+          <button id="modeTypeBtn" type="button" class="mode-pill" data-input-mode="type" role="radio" aria-checked="false">
+            ⌨️ Type
           </button>
         </div>
 
         <div class="thread-inputs">
-        <div id="dictateModePanel" class="dictate-panel">
+        <div id="typeModePanel" class="dictate-panel hidden">
           <div class="dictate-head">
-            <label for="wisprDictateInput" class="dictate-hint" id="dictateHint">
-              Open Wispr Flow, set language to Hindi or Hinglish, click here, press your Flow shortcut
+            <label for="typeInput" class="dictate-hint" id="typeHint">
+              Type or paste what you would say
             </label>
-            <span class="dictate-sub" id="dictateSub">Uses the free Wispr Flow app directly into this field (no Flow API key involved)</span>
+            <span class="dictate-sub" id="typeSub">Works in every browser. The microphone button on your phone keyboard works here too.</span>
           </div>
           <textarea
-            id="wisprDictateInput"
+            id="typeInput"
             class="dictate-textarea"
             rows="4"
             lang="hi"
@@ -217,22 +217,16 @@
             autocorrect="off"
             autocomplete="off"
             spellcheck="false"
-            autofocus
-            placeholder="Click here, then dictate with Wispr Flow... e.g. 'We can do 50 pieces at $15 each, delivery in 2 weeks.' or '50 pieces, 15 dollar per piece, 2 hafte mein delivery.'"
+            placeholder="e.g. 'We can do 50 pieces at $15 each, delivery in 2 weeks.' or '50 pieces, 15 dollar per piece, 2 hafte mein delivery.'"
           ></textarea>
-          <button id="wisprSubmitBtn" type="button" class="btn btn-primary dictate-submit">
+          <button id="typeSubmitBtn" type="button" class="btn btn-primary dictate-submit">
             Submit &amp; Draft Quote
           </button>
           <p id="threadModeHint" class="fine thread-mode-hint hidden">Type the artisan’s offer above, review the read-back, then confirm to send it to the buyer.</p>
         </div>
 
-        <div id="speakModePanel" class="hidden">
+        <div id="speakModePanel">
           <div class="speech-engine-row">
-            <div class="speech-engine-toggle" role="radiogroup" aria-label="Speech Engine">
-              <button type="button" class="engine-pill active" data-speech-engine="auto" role="radio" aria-checked="true">Auto</button>
-              <button type="button" class="engine-pill" data-speech-engine="flow" role="radio" aria-checked="false">Wispr Flow</button>
-              <button type="button" class="engine-pill" data-speech-engine="browser" role="radio" aria-checked="false">Browser</button>
-            </div>
             <div class="speech-chips">
               <span id="activeSpeechBadge" class="telemetry-chip">Browser</span>
               <span id="detectedLangChip" class="telemetry-chip hidden"></span>
@@ -273,8 +267,8 @@
         </div>
 
         <div id="callHintBanner" class="call-hint-banner hidden" role="status">
-          <span>Hands-free call needs Live Mic (Browser speech or Flow API). Switch engine to start calling.</span>
-          <button id="switchSpeakForCallBtn" type="button" class="btn-mini btn-primary">Switch to Live Mic</button>
+          <span>Hands-free call needs the microphone. Switch to Speak to start calling.</span>
+          <button id="switchSpeakForCallBtn" type="button" class="btn-mini btn-primary">Switch to Speak</button>
         </div>
 
         <div id="callPanel" class="call-panel hidden" aria-live="polite">
@@ -570,8 +564,7 @@
     </div>
   </div>
 
-  <script src="/static/flow_asr.js?v=40"></script>
-  <script src="/static/call_flow.js?v=40"></script>
-  <script src="/static/app.js?v=40"></script>
+  <script src="/static/call_flow.js?v=41"></script>
+  <script src="/static/app.js?v=41"></script>
 </body>
 </html>

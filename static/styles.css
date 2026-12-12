@@ -846,7 +846,7 @@ h1 { margin: 0; font-size: 1.6rem; }
 .price-check-reason, .price-check-local { margin: 0; font-size: 0.84rem; line-height: 1.4; }
 .btn-price-ack { background: #d97706; color: #fff; min-height: 44px; font-size: 0.9rem; }
 
-/* Phase 4: Input Mode Toggle + Wispr Flow Dictation Mode */
+/* Input mode toggle: Speak / Type */
 .input-mode-toggle {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -907,7 +907,7 @@ h1 { margin: 0; font-size: 1.6rem; }
 .dictate-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px; }
 .dictate-sub { font-size: 0.75rem; color: var(--muted); }
 
-/* F2: Wispr Flow Primary Speech Selector & Telemetry */
+/* Speech telemetry chips */
 .speech-engine-row {
   display: flex;
   flex-wrap: wrap;
@@ -916,26 +916,6 @@ h1 { margin: 0; font-size: 1.6rem; }
   gap: 8px;
   margin-bottom: 10px;
 }
-.speech-engine-toggle {
-  display: inline-flex;
-  gap: 4px;
-  padding: 4px;
-  background: #0f172a;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-}
-.engine-pill {
-  min-height: 32px;
-  padding: 4px 12px;
-  border: none;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 0.78rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-.engine-pill.active { background: #16a34a; color: #fff; }
 .speech-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .telemetry-chip {
   font-size: 0.72rem;
@@ -945,11 +925,6 @@ h1 { margin: 0; font-size: 1.6rem; }
   background: rgba(37, 99, 235, 0.16);
   border: 1px solid rgba(96, 165, 250, 0.45);
   color: #bfdbfe;
-}
-.telemetry-chip.is-flow {
-  background: rgba(22, 163, 74, 0.16);
-  border-color: rgba(34, 197, 94, 0.5);
-  color: #86efac;
 }
 .speech-toast {
   margin-bottom: 10px;
@@ -1084,7 +1059,7 @@ body.embedded .reply-lang-row select { min-height: 38px; padding: 4px 8px; font-
 body.embedded.thread-quote-sent #sendActions { display: none !important; }
 body.thread-mode .thread-inputs { display: flex; flex-direction: column; gap: 10px; }
 body.thread-mode #speakModePanel { display: block !important; order: 0; }
-body.thread-mode #dictateModePanel {
+body.thread-mode #typeModePanel {
   order: 1;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1093,8 +1068,8 @@ body.thread-mode #dictateModePanel {
 }
 body.thread-mode .dictate-head { grid-column: 1 / -1; }
 body.thread-mode .dictate-hint { font-size: 0.78rem; color: var(--muted); font-weight: 600; }
-body.thread-mode #dictateSub, body.thread-mode #threadModeHint { display: none !important; }
-body.thread-mode #wisprDictateInput {
+body.thread-mode #typeSub, body.thread-mode #threadModeHint { display: none !important; }
+body.thread-mode #typeInput {
   min-height: 44px;
   height: 44px;
   padding: 9px 12px;
@@ -1103,7 +1078,7 @@ body.thread-mode #wisprDictateInput {
   resize: none;
   border-width: 1px;
 }
-body.thread-mode #wisprSubmitBtn {
+body.thread-mode #typeSubmitBtn {
   width: auto;
   min-height: 44px;
   padding: 8px 14px;
@@ -1111,8 +1086,8 @@ body.thread-mode #wisprSubmitBtn {
   white-space: nowrap;
 }
 @media (max-width: 440px) {
-  body.thread-mode #dictateModePanel { grid-template-columns: 1fr; }
-  body.thread-mode #wisprSubmitBtn { width: 100%; }
+  body.thread-mode #typeModePanel { grid-template-columns: 1fr; }
+  body.thread-mode #typeSubmitBtn { width: 100%; }
 }
 body.thread-mode #micBtn {
   min-height: 116px;

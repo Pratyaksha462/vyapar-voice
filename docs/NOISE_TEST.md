@@ -1,11 +1,11 @@
 # Noise Robustness Test Protocol
 
-1. Open `http://localhost:8000/noise-test` in Chrome with microphone permission enabled (and Wispr Flow desktop/mobile app active if testing Flow dictation).
-2. Place a speaker playing factory/power-loom background noise ~1 meter from the microphone.
-3. Run the 20 prompts across **3 noise levels**: `quiet` (ambient only), `medium` (conversational ~60 dB), and `loud` (loom/hall ~75+ dB).
-4. At each noise level, select `quiet`, `medium`, or `loud` in the dropdown.
-5. For **(A) Browser mic live**, click **🎙 Browser Mic** on each prompt, speak the sentence aloud, and click **⏹ Stop Mic**.
-6. For **(B) Flow app dictation**, click into the per-prompt Flow app textarea, dictate using your Wispr Flow shortcut while the same noise plays, and press **Enter** (or **✓ Score Flow App**).
-7. **(C) Flow API** automatically displays `not run – no key` cleanly when `WISPR_FLOW_API_KEY` is unset (no errors), or allows streaming if a key is provided at the venue.
-8. Both (A) and (B) evaluate through `POST /api/draft` and check quantity, price, currency, and lead time (`Numbers correct: Browser X/20 vs Flow app Y/20` per level). Only measured inputs are counted — never hard-coded numbers.
-9. Click **⬇ Download CSV** after completing each noise level (`vyapar-noise-test-quiet.csv`, `vyapar-noise-test-medium.csv`, `vyapar-noise-test-loud.csv`) to save full comparison columns for the demo.
+1. Open `http://localhost:8000/noise-test` in Chrome with microphone permission enabled.
+2. Place a speaker playing factory/power-loom background noise about 1 meter from the microphone.
+3. Run the 20 prompts across **3 noise levels**: `quiet` (ambient only), `medium` (conversational, about 60 dB) and `loud` (loom/hall, 75+ dB). Choose the level in the dropdown.
+4. For **(A) Browser mic live**, click **🎙 Browser Mic** on each prompt, say the sentence aloud, and click **⏹ Stop Mic**.
+5. For **(B) Typed or pasted text**, type or paste what was said into the per-prompt box and press **Enter** (or **✓ Score typed text**). This column is also where you score any *other* speech service: dictate with it, paste its transcript here, and the same checks apply. Use it for a typed baseline too (typed text should score near 20/20, which isolates the speech step from the parser).
+6. Both columns are checked through `POST /api/draft` for quantity, price, currency and lead time (`Numbers correct: Browser X/20 vs Typed Y/20` per level). Only measured inputs are counted, never hard-coded numbers.
+7. Click **⬇ Download CSV** after each noise level (`vyapar-noise-test-quiet.csv`, `…-medium.csv`, `…-loud.csv`) to keep the full comparison.
+
+This harness is a **measuring tool, not a result**: nothing in the repository reports a measured accuracy on real noisy speech yet.

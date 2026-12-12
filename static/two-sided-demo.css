@@ -8,6 +8,8 @@ html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--te
 .demo-header p { margin: 0; color: var(--muted); }
 .demo-tag { margin-left: auto; border: 1px solid #334867; border-radius: 999px; padding: 4px 9px; color: #b7c7e0; font-size: 11px; font-weight: 800; letter-spacing: .08em; }
 .demo-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; height: calc(100dvh - 106px); min-height: 570px; }
+body:not(.has-artisan) .demo-grid { grid-template-columns: minmax(0, 760px); justify-content: center; }
+body:not(.has-artisan) .artisan-panel { display: none; }
 .demo-panel { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); box-shadow: 0 10px 32px #03071255; }
 .panel-heading { display: flex; align-items: center; gap: 10px; padding: 12px 15px; border-bottom: 1px solid var(--line); }
 .panel-heading h1, .panel-heading h2 { margin: 0; font-size: 16px; line-height: 1.25; }

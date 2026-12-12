@@ -269,7 +269,7 @@ make demo
 DEMO_MODE=true docker compose up --build
 ```
 
-- **Phone hotspot tip:** college/hackathon hall Wi-Fi sometimes blocks `edge-tts` or Chrome Web Speech endpoints. Tethering via a phone hotspot enables the Indian neural voices and live Web Speech; if the internet drops completely, the PWA service worker (`sw.js`, cache `vyapar-voice-shell-v39`) serves cached pages and speaks via the browser's `speechSynthesis` fallback (shown in the top-right status badge via `/api/health`).
+- **Phone hotspot tip:** college/hackathon hall Wi-Fi sometimes blocks `edge-tts` or Chrome Web Speech endpoints. Tethering via a phone hotspot enables the Indian neural voices and live Web Speech; if the internet drops completely, the PWA service worker (`sw.js`, cache `vyapar-voice-shell-v40`) serves cached pages and speaks via the browser's `speechSynthesis` fallback (shown in the top-right status badge via `/api/health`).
 - **`DEMO_MODE=true`:** raises per-IP rate limits for back-to-back judge testing without disabling any safety or verification gate.
 
 ### Configuration (all optional)

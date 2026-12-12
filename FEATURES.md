@@ -145,7 +145,7 @@ flowchart LR
     UI -->|"/api/confirm /orders"| REC
 ```
 
-The back end is **one FastAPI module** (`app/main.py`, routes, SQLite access, rate limits) over small, pure-function modules (engine, verify, floor, deadlines, brief, …). The front end is **static files** served from `/static` (service worker `static/sw.js`, network-first, cache name `vyapar-voice-shell-v39`). All state is in one SQLite file, scoped by the `X-Device-Id` header (a random id the browser generates and keeps in `localStorage`).
+The back end is **one FastAPI module** (`app/main.py`, routes, SQLite access, rate limits) over small, pure-function modules (engine, verify, floor, deadlines, brief, …). The front end is **static files** served from `/static` (service worker `static/sw.js`, network-first, cache name `vyapar-voice-shell-v40`). All state is in one SQLite file, scoped by the `X-Device-Id` header (a random id the browser generates and keeps in `localStorage`).
 
 ### 2.2 Journey A: the artisan quotes a buyer
 
@@ -342,7 +342,7 @@ See [section 2.6](#26-journey-e-schemes-and-my-ids). The page builds from `GET /
 ### F18. Offline-tolerant PWA
 
 - **What:** installable (manifest + `beforeinstallprompt`), mobile-first (`390×844` keyboard UX), three tabs, primary reviewed languages (hi, mr, hr, gu) plus a collapsible *More languages (beta)*, an online/offline badge fed by `/api/health`.
-- **How:** `static/sw.js` is network-first for pages and caches the shell only; **its cache name must be bumped whenever any static file changes** (currently `vyapar-voice-shell-v39`; asset URLs carry `?v=39`). Everything that reads or writes data needs the server.
+- **How:** `static/sw.js` is network-first for pages and caches the shell only; **its cache name must be bumped whenever any static file changes** (currently `vyapar-voice-shell-v40`; asset URLs carry `?v=39`). Everything that reads or writes data needs the server.
 - **Tests:** `tests/test_pages.py`, `tests/test_release_docs.py` (no stale version quoted).
 
 ### F21. Buyer → artisan story (tasks M7 and M8): the **Use the product** experience
@@ -406,7 +406,7 @@ Conventions: all data routes are scoped by the `X-Device-Id` header (≤ 64 char
 | `POST /api/resolve-choice` | answer a forced-choice card | `{entities, chosen_term, chosen_value, chosen_option, …}` |
 | `POST /api/reply` | re-render the buyer-language reply for existing entities | |
 | `POST /api/readback` | re-render the native read-back | |
-| `POST /api/translate-buyer` | summarise the buyer's message for the artisan | `{message, lang, deal_id}`; uses the deal's last confirmed quote for a bare "yes"; unclear numbers add `buyer_numbers`, `clarify_question_en`, `number_note`; empty → 400 |
+| `POST /api/translate-buyer` | summarise the buyer's message for the artisan | `{message, lang, deal_id, thread_id}`; uses the deal's or thread's last confirmed quote for a bare "yes"; unclear numbers add `buyer_numbers`, `clarify_question_en`, `number_note`; empty → 400 |
 | `POST /api/confirm` | mark a draft confirmed (with transcript, engine) | **409** if below the floor and not overridden |
 | `GET /api/deals` | list this device's deals | |
 | `POST /api/deals` | create a deal `{title}` | |
@@ -583,7 +583,7 @@ Buyer-side understanding: English, Hinglish (Roman Hindi), Hindi, Marathi, Gujar
 | `static/inbox.html` + `inbox.js` | the artisan inbox (F21): New request, summary and Listen in hi / mr / hr / gu with English captions, the existing desk embedded for the reply |
 | `static/story_common.js` | shared by both: profile and request content, inbox strings, pure helpers (Node-tested), demo state, API helper |
 | `static/story.css` | layout for both story pages; reuses the product's theme, buttons and language pills |
-| `static/manifest.json`, `static/sw.js` | PWA install (`start_url` is `/app`) and offline shell (cache `vyapar-voice-shell-v39`) |
+| `static/manifest.json`, `static/sw.js` | PWA install (`start_url` is `/app`) and offline shell (cache `vyapar-voice-shell-v40`) |
 
 No framework, no bundler, no build step. Pure logic is kept in small files that run in both the browser and Node so it can be unit-tested.
 

@@ -1075,16 +1075,47 @@ body.embedded #buyerContextPill, body.embedded .tip-card,
 body.embedded .input-mode-toggle, body.embedded #speakModePanel, body.embedded .venue-row,
 body.embedded .noise-wrap, body.embedded #startCallBtn,
 body.embedded .thread-banner-title, body.embedded .thread-banner-brief, body.embedded .thread-banner-questions { display: none !important; }
-body.embedded .container { padding-top: 8px; }
-body.embedded .thread-banner { padding: 8px 12px; margin-bottom: 8px; }
-body.embedded .voice-hub { margin-top: 0; }
-body.embedded .reply-lang-row { margin: 4px 0 8px; }
+body.embedded .container { padding-top: 8px; padding-bottom: 20px; }
+body.embedded .thread-banner { padding: 6px 10px; margin-bottom: 8px; }
+body.embedded .thread-banner-status { margin-top: 0; font-size: 0.84rem; }
+body.embedded .voice-hub { margin-top: 0; padding: 14px 12px; margin-bottom: 12px; }
+body.embedded .reply-lang-row { margin: 2px 0 8px; font-size: 0.84rem; }
+body.embedded .reply-lang-row select { min-height: 38px; padding: 4px 8px; font-size: 0.86rem; }
 body.embedded.thread-quote-sent #sendActions { display: none !important; }
-body.thread-mode .thread-inputs { display: flex; flex-direction: column; gap: 12px; }
+body.thread-mode .thread-inputs { display: flex; flex-direction: column; gap: 10px; }
 body.thread-mode #speakModePanel { display: block !important; order: 0; }
-body.thread-mode #dictateModePanel { order: 1; }
+body.thread-mode #dictateModePanel {
+  order: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 8px;
+  align-items: center;
+}
+body.thread-mode .dictate-head { grid-column: 1 / -1; }
+body.thread-mode .dictate-hint { font-size: 0.78rem; color: var(--muted); font-weight: 600; }
+body.thread-mode #dictateSub, body.thread-mode #threadModeHint { display: none !important; }
+body.thread-mode #wisprDictateInput {
+  min-height: 44px;
+  height: 44px;
+  padding: 9px 12px;
+  font-size: 16px;
+  line-height: 1.3;
+  resize: none;
+  border-width: 1px;
+}
+body.thread-mode #wisprSubmitBtn {
+  width: auto;
+  min-height: 44px;
+  padding: 8px 14px;
+  font-size: 0.86rem;
+  white-space: nowrap;
+}
+@media (max-width: 440px) {
+  body.thread-mode #dictateModePanel { grid-template-columns: 1fr; }
+  body.thread-mode #wisprSubmitBtn { width: 100%; }
+}
 body.thread-mode #micBtn {
-  min-height: 148px;
+  min-height: 116px;
   background: #16a34a !important;
   box-shadow: 0 8px 24px rgba(22, 163, 74, 0.3);
 }

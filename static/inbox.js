@@ -122,7 +122,7 @@
     renderLangPills();
     applyLanguage();
     if (state.open) {
-      loadSummary();
+      loadSummary({ autoSpeak: true });
       if (state.frame && !state.replied) { mountFrame(); say("langRestart"); }
     }
   }
@@ -225,7 +225,35 @@
     renderFollowups();
     renderAsk();
     $("fullScreenLink").setAttribute("href", S.deskUrl(state.thread.id, false));
-    $("doneBanner").classList.toggle("hidden", !state.replied);
+    const st = state.thread.status;
+    const latestBuyer = buyerQuestions(state.thread).slice(-1)[0];
+    const latestBuyerMs = latestBuyer && latestBuyer.at ? Date.parse(latestBuyer.at) : NaN;
+    const quotedMs = state.thread.quote && state.thread.quote.confirmed_at_utc ? Date.parse(state.thread.quote.confirmed_at_utc) : NaN;
+    const awaitingRevision = Number.isFinite(latestBuyerMs) && Number.isFinite(quotedMs) && latestBuyerMs > quotedMs && st === "quoted";
+    const banner = $("doneBanner");
+    banner.classList.toggle("hidden", awaitingRevision || (!state.replied && st !== "accepted" && st !== "declined"));
+    const titleKey = st === "accepted" ? "buyerAcceptedTitle" : st === "declined" ? "buyerDeclinedTitle" : "replyDoneTitle";
+    const bodyKey = st === "accepted" ? "buyerAcceptedBody" : st === "declined" ? "buyerDeclinedBody" : "replyDoneBody";
+    setLabel($("doneTitle"), titleKey, true);
+    setLabel($("doneBody"), bodyKey, true);
+    const orderObj = st === "accepted" && state.thread.quote && state.thread.quote.order;
+    const orderUrl = orderObj && orderObj.order_url;
+    const orderLink = $("doneOrderLink");
+    if (orderUrl) {
+      const backTarget = DEMO_PANE ? "/static/two-sided-demo.html" : S.inboxUrl(state.threadId, state.briefId);
+      orderLink.setAttribute("href", `${orderUrl}?back=${encodeURIComponent(backTarget)}`);
+      orderLink.classList.remove("hidden");
+    } else {
+      orderLink.classList.add("hidden");
+    }
+    const waUrl = orderObj && orderObj.whatsapp_url;
+    const waLink = $("doneWaLink");
+    if (waUrl) {
+      waLink.setAttribute("href", waUrl);
+      waLink.classList.remove("hidden");
+    } else {
+      waLink.classList.add("hidden");
+    }
     renderSummary();
   }
 
@@ -327,12 +355,12 @@
     renderList();
     renderDetail();
     S.reveal($("detailSection"), "detailTitle");
-    if (!state.summary) loadSummary();
+    if (!state.summary) loadSummary({ autoSpeak: true });
     if (!state.frame) mountFrame();
     startPolling();
   }
 
-  async function loadSummary() {
+  async function loadSummary({ autoSpeak = false } = {}) {
     const message = latestBuyerMessage(state.thread);
     if (!message) return;
     const lang = state.lang;
@@ -341,14 +369,23 @@
     state.summaryLoading = true;
     renderSummary();
     try {
-      const r = await S.api("/api/translate-buyer", { method: "POST", body: JSON.stringify({ message, lang }) });
+      const r = await S.api("/api/translate-buyer", {
+        method: "POST",
+        body: JSON.stringify({ message, lang, thread_id: state.threadId || null }),
+      });
       if (lang !== state.lang) return; // the language changed while this was loading
       state.summary = { text: r.translated_text || "", points: r.buyer_summary_points || [], lang, clarify: r.clarify_question_en || "" };
     } catch (err) {
       if (lang !== state.lang) return;
       state.summaryError = true;
     } finally {
-      if (lang === state.lang) { state.summaryLoading = false; renderSummary(); }
+      if (lang === state.lang) {
+        state.summaryLoading = false;
+        renderSummary();
+        if (autoSpeak && state.summary && state.summary.text) {
+          listen({ isAuto: true });
+        }
+      }
     }
   }
 
@@ -412,7 +449,7 @@
     }
   }
 
-  async function listen() {
+  async function listen({ isAuto = false } = {}) {
     if (state.listenState === "playing") { stopSpeaking(); return; }
     const text = state.summary && state.summary.text;
     if (!text || state.listenState === "busy") return;
@@ -443,6 +480,11 @@
     } catch (err) {
       if (token !== state.speakToken) return;
       if (err && err.name === "AbortError") return;
+      if (isAuto && err && err.name === "NotAllowedError") {
+        state.audio = null;
+        setListen("idle");
+        return;
+      }
       speakInBrowser(text, token);
     }
   }
@@ -451,7 +493,6 @@
   // The reply was confirmed in the desk: tell the artisan, and let the buyer's tab know
   // ---------------------------------------------------------------------------------------------
   function onReplySent() {
-    if (state.replied) return;
     state.replied = true;
     S.markReplied(state.thread.id);
     renderList();
@@ -483,8 +524,10 @@
     if (!state.threadId) return;
     try {
       const oldSig = state.buyerMessageSig;
+      const oldStatus = state.thread && state.thread.status;
       const t = await S.api(`/api/threads/${state.threadId}`);
       state.thread = t;
+      state.replied = isReplied(t);
       const nextSig = buyerQuestionSignature(t);
       const newQuestion = nextSig !== oldSig && nextSig;
       state.buyerMessageSig = nextSig;
@@ -492,14 +535,17 @@
       if (state.open) renderDetail();
       if (newQuestion && state.open) {
         state.summary = null;
-        loadSummary();
+        loadSummary({ autoSpeak: true });
         const newest = latestBuyerMessage(t);
         if (state.frame && state.frame.contentWindow) {
           state.frame.contentWindow.postMessage({ type: "buyer_message", text: newest }, window.location.origin);
         }
+        try { $("followupBox").scrollIntoView({ behavior: S.reduceMotion() ? "auto" : "smooth", block: "nearest" }); } catch (e) { /* ignore */ }
         say("New buyer follow-up received.");
       }
-      if (isReplied(t) && !state.replied) onReplySent();
+      if (oldStatus !== t.status && ["accepted", "declined"].includes(t.status)) {
+        try { $("doneBanner").scrollIntoView({ behavior: S.reduceMotion() ? "auto" : "smooth", block: "nearest" }); } catch (e) { /* ignore */ }
+      }
       if (["accepted", "declined"].includes(t.status)) stopPolling();
     } catch (err) { /* keep what is on screen; the next tick tries again */ }
   }
@@ -557,8 +603,8 @@
 
   function init() {
     renderLangPills();
-    $("listenBtn").addEventListener("click", listen);
-    $("summaryRetry").addEventListener("click", loadSummary);
+    $("listenBtn").addEventListener("click", () => listen());
+    $("summaryRetry").addEventListener("click", () => loadSummary({ autoSpeak: true }));
     $("askSendBtn").addEventListener("click", sendAsk);
     $("askCopyBtn").addEventListener("click", copyAsk);
     $("backBuyerBtn").addEventListener("click", backToBuyer);

@@ -140,21 +140,43 @@ body[data-role="artisan"] .role-strip { background: #16a34a; }
 .counter-actions .fine { margin: 0; }
 
 /* The one-screen demo owns the role labels and keeps each embedded role focused. */
+.request-head { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-start; justify-content: space-between; margin-bottom: 10px; }
+.request-head .section-sub { margin-bottom: 0; }
 body.demo-pane .role-strip, body.demo-pane .story-top, body.demo-pane .story-sample-banner, body.demo-pane .story-foot { display: none !important; }
 body.demo-pane .story-shell { width: 100%; max-width: none; margin: 0; padding: 8px 10px 14px; }
 body.demo-pane .status-line { min-height: 1.2em; margin: 2px 0 8px; font-size: .84rem; }
-body[data-role="buyer"].demo-pane #openInboxBtn, body[data-role="buyer"].demo-pane #popupNotice { display: none !important; }
+body.demo-pane .status-line:empty { display: none; }
+body[data-role="buyer"].demo-pane #openInboxBtn, body[data-role="buyer"].demo-pane #popupNotice, body[data-role="buyer"].demo-pane #sentHonest { display: none !important; }
 body[data-role="artisan"].demo-pane .inbox-list-wrap,
 body[data-role="artisan"].demo-pane .detail-placeholder,
-body[data-role="artisan"].demo-pane #fullScreenLink { display: none !important; }
+body[data-role="artisan"].demo-pane #fullScreenLink,
+body[data-role="artisan"].demo-pane .reply-steps,
+body[data-role="artisan"].demo-pane #replyTypeHint,
+body[data-role="artisan"].demo-pane #doneBackBtn { display: none !important; }
 body[data-role="artisan"].demo-pane .inbox-grid { display: block; }
 body[data-role="artisan"].demo-pane .inbox-detail { padding: 10px; }
 body[data-role="artisan"].demo-pane .detail-head { margin-bottom: 6px; }
-body[data-role="artisan"].demo-pane #doneBanner { display: none !important; }
+body[data-role="artisan"].demo-pane .reply-box { margin-top: 12px; }
+body[data-role="artisan"].demo-pane .frame-host iframe { height: clamp(460px, 68vh, 660px); }
 body.embedded.thread-quote-sent #sendActions { display: none !important; }
+.convo-heading { display: block; margin-bottom: 8px; font-size: 0.9rem; color: #cbd5e1; }
+.convo-bubbles { display: flex; flex-direction: column; gap: 8px; }
+.convo-bubble { max-width: 92%; padding: 10px 13px; border-radius: 12px; font-size: 0.88rem; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; }
+.convo-bubble.is-buyer { align-self: flex-end; background: #0b4f44; color: #ecfdf5; border: 1px solid rgba(34, 197, 94, 0.35); }
+.convo-bubble.is-artisan { align-self: flex-start; background: #1e293b; color: #f1f5f9; border: 1px solid #334155; }
+.convo-bubble.is-quote { max-width: 96%; border-color: rgba(234, 179, 8, 0.45); background: #0f172a; }
+.convo-role { display: block; font-size: 0.68rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #94a3b8; margin-bottom: 4px; }
+.english-quote-card { margin: 10px 0 4px; }
+.english-quote-title { font-size: 0.8rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: #93c5fd; margin-bottom: 4px; }
+.rev-tag { background: #2563eb; margin-left: 4px; }
+.quote-decision-bar { margin: 14px 0 6px; padding: 12px 14px; border-radius: 14px; border: 1px solid rgba(34, 197, 94, 0.45); background: rgba(22, 163, 74, 0.08); }
+.quote-decision-bar .actions { margin-top: 0; }
+.order-confirmed-box { margin: 14px 0; }
+.order-confirmed-box strong { display: block; font-size: 1rem; margin-bottom: 4px; }
+.btn-whatsapp { background: #15803d; color: #fff; border-color: #22c55e; }
 .english-quote { margin: 8px 0; }
 .english-quote summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
-.draft-box { white-space: pre-wrap; background: #0f172a; border: 1px solid #334155; border-radius: 12px; padding: 12px; font-size: 0.88rem; margin: 6px 0 0; }
+.draft-box { white-space: pre-wrap; font-family: inherit; background: #0f172a; border: 1px solid #334155; border-radius: 12px; padding: 12px; font-size: 0.88rem; line-height: 1.5; margin: 6px 0 0; }
 
 /* Artisan inbox */
 .lang-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 6px; }

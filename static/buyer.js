@@ -342,6 +342,12 @@
     state.poller = null;
   }
 
+  function threadSig(t) {
+    const rev = t && t.quote ? `${t.quote.revision || 1}:${t.quote.draft_id || ""}` : "";
+    const msgCount = ((t && t.messages) || []).length;
+    return `${t.status}|${t.updated_at}|${rev}|${msgCount}|${S.isOpened(t.id)}`;
+  }
+
   async function refreshThread() {
     if (!state.briefId || !state.thread) return;
     try {
@@ -349,8 +355,9 @@
       const t = (data.threads || []).find((x) => Number(x.id) === Number(state.thread.id));
       if (!t) return;
       const before = state.stage;
+      const prevRev = state.thread && state.thread.quote ? Number(state.thread.quote.revision || 1) : 0;
       // Redraw only when something a person can see has changed (the poll runs every 2 seconds).
-      const sig = `${t.status}|${t.updated_at}|${S.isOpened(t.id)}`;
+      const sig = threadSig(t);
       if (sig === state.sig && before === state.stage) return;
       state.sig = sig;
       const askedBefore = artisanQuestions(state.thread).length;
@@ -362,9 +369,13 @@
         if (["accepted", "declined"].includes(t.status)) stopPolling();
       }
       renderAll();
+      const nextRev = t.quote ? Number(t.quote.revision || 1) : 0;
       if (before !== "replied" && state.stage === "replied") {
         S.reveal($("responseSection"), "responseTitle");
         say(`${state.artisan.name} replied. Her confirmed response is below.`);
+      } else if (nextRev > prevRev && prevRev > 0) {
+        S.reveal($("responseSection"), "responseTitle");
+        say(`${state.artisan.name} sent an updated quote (Rev ${nextRev}).`);
       }
     } catch (err) {
       if (err && err.status === 404) { stopPolling(); say("This request is no longer on this browser."); }
@@ -373,6 +384,69 @@
 
   function stat(label, value) {
     return el("div", { class: "stat" }, el("div", { class: "stat-n", text: value }), el("div", { class: "stat-l", text: label }));
+  }
+
+  function looksLikeBuyerAccept(text) {
+    const clean = String(text || "").trim().toLowerCase();
+    if (!clean || clean.includes("?")) return false;
+    if (/\b(if|but|unless|maybe|reduce|lower|discount|less|cheaper|cannot|can't|won't|not|no|don't)\b/.test(clean)) return false;
+    return /\b(accept|accepted|agree|agreed|confirm|confirmed|deal|go ahead|let'?s do it|i'?ll take it|will buy)\b/.test(clean);
+  }
+
+  async function acceptQuote(acceptBtn, declineBtn, statusEl, noteText = "") {
+    if (!state.thread || state.busy) return;
+    state.busy = "accept";
+    acceptBtn.disabled = true;
+    if (declineBtn) declineBtn.disabled = true;
+    acceptBtn.textContent = "Confirming order…";
+    if (statusEl) statusEl.textContent = "Locking terms & generating proforma…";
+    try {
+      if (noteText && state.thread.status === "quoted") {
+        try {
+          await S.api(`/api/threads/${state.thread.id}/question`, {
+            method: "POST", body: JSON.stringify({ text: noteText }),
+          });
+        } catch (e) { /* keep going to accept even if question note fails */ }
+      }
+      const updated = await S.api(`/api/threads/${state.thread.id}/accept`, { method: "POST" });
+      state.thread = updated;
+      state.sig = threadSig(updated);
+      state.busy = "";
+      stopPolling();
+      renderAll();
+      S.reveal($("responseSection"), "responseTitle");
+      say("Order confirmed! Your proforma order & WhatsApp summary are ready.");
+    } catch (err) {
+      state.busy = "";
+      acceptBtn.disabled = false;
+      if (declineBtn) declineBtn.disabled = false;
+      acceptBtn.textContent = "✅ Agreed · Confirm Order";
+      if (statusEl) statusEl.textContent = friendlyError(err, "Could not confirm order.");
+    }
+  }
+
+  async function declineQuote(acceptBtn, declineBtn, statusEl) {
+    if (!state.thread || state.busy) return;
+    state.busy = "decline";
+    if (acceptBtn) acceptBtn.disabled = true;
+    declineBtn.disabled = true;
+    declineBtn.textContent = "Declining…";
+    if (statusEl) statusEl.textContent = "";
+    try {
+      const updated = await S.api(`/api/threads/${state.thread.id}/decline`, { method: "POST" });
+      state.thread = updated;
+      state.sig = threadSig(updated);
+      state.busy = "";
+      stopPolling();
+      renderAll();
+      say("Quote declined.");
+    } catch (err) {
+      state.busy = "";
+      if (acceptBtn) acceptBtn.disabled = false;
+      declineBtn.disabled = false;
+      declineBtn.textContent = "✕ Decline";
+      if (statusEl) statusEl.textContent = friendlyError(err, "Could not decline quote.");
+    }
   }
 
   function renderResponse() {
@@ -385,32 +459,68 @@
     const name = (t.artisan && t.artisan.name) || (state.artisan && state.artisan.name) || "The artisan";
     const q = t.quote;
     const norm = t.normalised;
+    const revChip = q && Number(q.revision || 1) > 1
+      ? el("span", { class: "story-live-tag small rev-tag", text: `Updated · Rev ${q.revision}` })
+      : null;
     body.appendChild(el("div", { class: "resp-head" },
       el("div", { class: "avatar", "aria-hidden": "true", text: name.charAt(0) }),
       el("div", null,
         el("h3", { class: "profile-name", text: `${name}'s reply` }),
         el("span", { class: "story-sample-tag small", text: "SAMPLE ARTISAN" }), " ",
-        el("span", { class: "story-live-tag small", text: "LIVE · confirmed by the artisan" }))));
+        el("span", { class: "story-live-tag small", text: "LIVE · confirmed by the artisan" }),
+        revChip ? " " : null,
+        revChip)));
 
     if (t.status === "declined") {
-      body.appendChild(el("p", { class: "notice notice-info", text: `This request was declined.` }));
+      body.appendChild(el("p", { class: "notice notice-info", text: `This quote was declined. Start over to send a new request.` }));
     } else if (q && norm) {
       const sym = norm.symbol || "₹";
+      const deadlineLabel = q.entities && q.entities.deadline_label;
+      const leadStat = norm.lead_days !== null
+        ? stat("Lead time", S.plural(norm.lead_days, "day", "days"))
+        : (deadlineLabel ? stat("Delivery by", deadlineLabel) : stat("Lead time", "Not stated"));
       body.appendChild(el("div", { class: "resp-grid" },
         stat("Price per piece", norm.per_piece !== null ? S.money(sym, norm.per_piece) : "—"),
         stat(`Total${norm.quantity ? ` for ${norm.quantity} pieces` : ""}`, norm.total !== null ? S.money(sym, norm.total) : "—"),
-        stat("Lead time", norm.lead_days !== null ? S.plural(norm.lead_days, "day", "days") : "not stated")));
+        leadStat));
       const line = S.deliveryLine(norm);
-      body.appendChild(el("p", { class: `delivery-chip ${line.kind}`, text: `${line.kind === "fits" ? "✓ " : line.kind === "late" ? "✗ " : ""}${line.text}` }));
+      if (line.kind !== "unknown") {
+        body.appendChild(el("p", { class: `delivery-chip ${line.kind}`, text: `${line.kind === "fits" ? "✓ " : "✗ "}${line.text}` }));
+      }
       const v = q.verification;
       body.appendChild(el("p", { class: `verify-badge ${v && v.verified === false ? "bad" : "ok"}`,
         text: v ? (v.verified === false ? "✗ The terms did not verify" : `✓ Terms verified (${v.matched_count}/${v.total_checks}): what was said, the English quote and the read-back agree`) : "Not verified" }));
       if (q.english_draft) {
-        body.appendChild(el("details", { class: "english-quote" }, el("summary", { text: "Read the English quote" }), el("pre", { class: "draft-box", text: q.english_draft })));
+        body.appendChild(el("div", { class: "english-quote-card" },
+          el("div", { class: "english-quote-title", text: `Confirmed English Quote${Number(q.revision || 1) > 1 ? ` (Rev ${q.revision})` : ""}` }),
+          el("pre", { class: "draft-box", text: q.english_draft })));
       }
       body.appendChild(el("p", { class: "fine", text: `Receipt ref ${q.receipt_ref}. The artisan heard the numbers read back and confirmed them before this was sent. ${name} is a fictional sample artisan: the reply was given by whoever played ${name} in the artisan view.` }));
+
       if (t.status === "accepted" && q.order && q.order.order_url) {
-        body.appendChild(el("a", { class: "btn btn-secondary", href: q.order.order_url, target: "_blank", rel: "noopener", text: `View order and receipt (${q.order.receipt_ref})` }));
+        const o = q.order;
+        const summaryParts = [o.product, o.quantity, o.formatted_total, o.lead_time || o.delivery_by].filter(Boolean);
+        const backTarget = DEMO_PANE ? "/static/two-sided-demo.html" : "/static/buyer.html";
+        const orderHref = `${o.order_url}?back=${encodeURIComponent(backTarget)}`;
+        const orderLinks = [
+          el("a", { class: "btn btn-confirm", href: orderHref, target: "_blank", rel: "noopener", text: `📄 View Proforma Order (${o.receipt_ref})` }),
+        ];
+        if (o.whatsapp_url) {
+          orderLinks.push(el("a", { class: "btn btn-whatsapp", href: o.whatsapp_url, target: "_blank", rel: "noopener", text: "💬 Share order on WhatsApp" }));
+        }
+        body.appendChild(el("div", { class: "notice notice-ok order-confirmed-box" },
+          el("strong", { text: "✅ Order confirmed!" }),
+          el("p", { text: summaryParts.length ? `${summaryParts.join(" • ")} · Receipt ${o.receipt_ref}` : `Final terms locked with receipt ref ${o.receipt_ref}.` }),
+          el("div", { class: "actions" }, ...orderLinks)));
+      } else if (t.status === "quoted") {
+        const orderStatus = el("p", { class: "fine", role: "status", "aria-live": "polite" });
+        const acceptBtn = el("button", { type: "button", class: "btn btn-confirm", text: "✅ Agreed · Confirm Order" });
+        const declineBtn = el("button", { type: "button", class: "btn btn-secondary", text: "✕ Decline" });
+        acceptBtn.addEventListener("click", () => acceptQuote(acceptBtn, declineBtn, orderStatus, "Agreed! We accept these terms and confirm the order. Please share payment details and address."));
+        declineBtn.addEventListener("click", () => declineQuote(acceptBtn, declineBtn, orderStatus));
+        body.appendChild(el("div", { class: "quote-decision-bar" },
+          el("div", { class: "actions" }, acceptBtn, declineBtn),
+          orderStatus));
       }
     } else {
       const last = (t.messages || []).filter((m) => m.kind === "reply_note").pop();
@@ -420,11 +530,11 @@
     const convo = conversationBlock(t, name);
     if (convo) body.appendChild(convo);
     if (t.status === "quoted" && q && norm) {
-      body.appendChild(counterForm(name, "Counter-offer or question", "For example: Could you do ₹1,200 per piece and deliver in 12 days?"));
+      body.appendChild(counterForm(name, "Counter-offer, delivery request, or say Agreed", "Type e.g. 'Can you deliver in 10 days?' or 'Agreed, please share payment & address details'"));
     }
 
     const actions = el("div", { class: "actions" });
-    const again = el("button", { type: "button", class: "btn btn-secondary", text: "Start over" });
+    const again = el("button", { type: "button", class: "btn btn-secondary", text: "🔄 New Deal / Start over" });
     again.addEventListener("click", startOver);
     actions.append(again);
     body.appendChild(actions);
@@ -433,20 +543,57 @@
   function artisanQuestions(t) { return ((t && t.messages) || []).filter((m) => m.kind === "artisan_question"); }
   function buyerMessages(t) { return ((t && t.messages) || []).filter((m) => m.role === "buyer" && m.kind === "question"); }
 
-  /** What the artisan asked the buyer, and what the buyer has said back. null when nothing was said. */
+  /** Chronological negotiation conversation log (Buyer <-> Artisan). */
   function conversationBlock(t, name) {
-    const asked = artisanQuestions(t);
-    const said = buyerMessages(t);
-    if (!asked.length && !said.length) return null;
+    const msgs = ((t && t.messages) || []).filter((m) => m.kind === "artisan_question" || (m.role === "buyer" && m.kind === "question"));
+    const hasQuote = Boolean(t && t.quote);
+    if (!msgs.length && !state.requestText && !hasQuote) return null;
+    const toMs = (iso, fallback) => {
+      const parsed = iso ? Date.parse(iso) : NaN;
+      return Number.isFinite(parsed) ? parsed : fallback;
+    };
+    const items = [];
+    if (state.requestText) {
+      items.push({ ts: toMs(state.sentAt, 0), order: 0, isArtisan: false, role: "You (Buyer)", text: state.requestText, isAsk: false });
+    }
+    msgs.forEach((m, i) => {
+      const isArtisan = m.kind === "artisan_question";
+      items.push({
+        ts: toMs(m.at, 1 + i),
+        order: 1 + i,
+        isArtisan,
+        role: isArtisan ? `${name} asks you` : "You (Buyer)",
+        text: m.text,
+        isAsk: isArtisan,
+      });
+    });
+    if (hasQuote) {
+      const q = t.quote;
+      const n = t.normalised;
+      const priceNote = n && n.per_piece !== null
+        ? ` · ${n.symbol || "₹"}${n.per_piece}/pc${n.total !== null ? ` (Total ${S.money(n.symbol || "₹", n.total)})` : ""}`
+        : "";
+      const quoteTs = toMs(q.confirmed_at_utc || t.updated_at, 9e15);
+      items.push({
+        ts: quoteTs,
+        order: 9000,
+        isArtisan: true,
+        role: `${name} · Confirmed English Quote${Number(q.revision || 1) > 1 ? ` · Rev ${q.revision}` : ""}${priceNote}`,
+        text: q.english_draft || "Confirmed quote",
+        isAsk: false,
+        isQuote: true,
+      });
+    }
+    items.sort((a, b) => (a.ts - b.ts) || (a.order - b.order));
     const box = el("div", { class: "counter-history" });
-    if (asked.length) {
-      box.appendChild(el("strong", { text: `${name} asks you` }));
-      asked.forEach((m) => box.appendChild(el("p", { class: "artisan-ask", text: m.text })));
-    }
-    if (said.length) {
-      box.appendChild(el("strong", { text: "Your messages to the artisan" }));
-      said.forEach((m) => box.appendChild(el("p", { text: m.text })));
-    }
+    box.appendChild(el("strong", { class: "convo-heading", text: "Negotiation Conversation (Saved)" }));
+    const list = el("div", { class: "convo-bubbles" });
+    items.forEach((item) => {
+      list.appendChild(el("div", { class: `convo-bubble ${item.isArtisan ? "is-artisan" : "is-buyer"}${item.isQuote ? " is-quote" : ""}` },
+        el("span", { class: "convo-role", text: item.role }),
+        el("span", { class: item.isAsk ? "artisan-ask" : "", text: item.text })));
+    });
+    box.appendChild(list);
     return box;
   }
 
@@ -457,7 +604,19 @@
     const sendButton = el("button", { type: "submit", class: "btn btn-secondary", disabled: state.counterBusy,
       text: state.counterBusy ? "Sending…" : `Send to ${name}` });
     const status = el("span", { class: "fine counter-status", role: "status", "aria-live": "polite" });
-    form.append(el("label", { class: "field-label", for: "counterOfferText", text: label }), input,
+    const chips = state.thread && state.thread.status === "quoted"
+      ? el("div", { class: "chip-row" },
+          ...[
+            { label: "⏱️ 10 days delivery?", text: "Can you deliver in 10 days?" },
+            { label: "💬 Counter ₹1,200", text: "Could you do ₹1,200 per piece?" },
+            { label: "📍 Share address & pay", text: "Agreed! Please share payment details and confirm delivery address." },
+          ].map((p) => {
+            const c = el("button", { type: "button", class: "chip", text: p.label });
+            c.addEventListener("click", () => { input.value = p.text; input.focus(); });
+            return c;
+          }))
+      : null;
+    form.append(el("label", { class: "field-label", for: "counterOfferText", text: label }), ...(chips ? [chips] : []), input,
       el("div", { class: "counter-actions" }, sendButton, status));
     form.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -471,15 +630,20 @@
     if (!text || !state.thread || state.counterBusy) return;
     state.counterBusy = true;
     button.disabled = true;
-    status.textContent = "Sending to the artisan inbox…";
+    const isAgree = state.thread.status === "quoted" && looksLikeBuyerAccept(text);
+    status.textContent = isAgree ? "Confirming order & locking proforma…" : "Sending to the artisan inbox…";
     try {
-      const updated = await S.api(`/api/threads/${state.thread.id}/question`, {
+      let updated = await S.api(`/api/threads/${state.thread.id}/question`, {
         method: "POST", body: JSON.stringify({ text }),
       });
+      if (isAgree) {
+        updated = await S.api(`/api/threads/${state.thread.id}/accept`, { method: "POST" });
+        stopPolling();
+      }
       state.thread = updated;
-      state.sig = `${updated.status}|${updated.updated_at}|${S.isOpened(updated.id)}`;
+      state.sig = threadSig(updated);
       state.counterBusy = false;
-      say(`Your message is in ${state.artisan.name}'s sample inbox.`);
+      say(isAgree ? "Order confirmed! Your proforma order & WhatsApp summary are ready." : `Sent to ${state.artisan.name}'s inbox — waiting for her updated quote.`);
       renderAll();
     } catch (err) {
       state.counterBusy = false;
@@ -496,7 +660,7 @@
     const writing = state.stage === "write";
     const sent = state.stage === "sent";
     const replied = state.stage === "replied";
-    $("chooseSection").classList.toggle("hidden", sent || replied);
+    $("chooseSection").classList.toggle("hidden", writing || sent || replied);
     // Once the request is sent, the sent panel quotes it: the writing panel steps out of the way.
     $("requestSection").classList.toggle("hidden", !writing);
     $("sentSection").classList.toggle("hidden", !sent);
@@ -505,6 +669,16 @@
       renderSent();
     }
     renderResponse();
+  }
+
+  function backToChoose() {
+    if (state.stage === "sent" || state.stage === "replied" || state.busy) return;
+    state.stage = "choose";
+    hideReview();
+    showRequestError("");
+    renderAll();
+    S.reveal($("chooseSection"), "chooseTitle");
+    say("");
   }
 
   function startOver() {
@@ -562,6 +736,7 @@
     }
     renderPresets();
     $("reviewBtn").addEventListener("click", review);
+    $("changeArtisanBtn").addEventListener("click", backToChoose);
     $("sendBtn").addEventListener("click", send);
     $("editBtn").addEventListener("click", () => { hideReview(); $("requestText").focus(); say("Edit your request, then review it again."); });
     $("choiceUnit").addEventListener("click", () => answerChoice("unit"));
@@ -573,10 +748,12 @@
     // The inbox tab tells us (through localStorage) that the request was opened or answered, even while this tab is hidden.
     window.addEventListener("storage", (e) => {
       if (e.key === S.KEYS.opened || e.key === S.KEYS.reply) {
-        if (state.stage === "sent") refreshThread();
+        if (state.stage === "sent" || state.stage === "replied") refreshThread();
       }
     });
-    document.addEventListener("visibilitychange", () => { if (!document.hidden && state.stage === "sent") refreshThread(); });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && (state.stage === "sent" || state.stage === "replied")) refreshThread();
+    });
 
     renderAll();
     resume();

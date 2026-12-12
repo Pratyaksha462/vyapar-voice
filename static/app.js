@@ -9,8 +9,10 @@ const LANGS = {
     readbackTitle: "Audio Read-Back (Hindi Verification):",
     sayConfirm: "Say 'Haan, theek hai' or Tap Confirm",
     noise: "बहुत शोर है, कृपया माइक के पास आकर दोबारा बोलें।",
-    thanks: "धन्यवाद। संदेश व्हाट्सऐप पर भेजने के लिए तैयार है।",
+    thanks: "धन्यवाद। आपका कोटेशन पक्का हो गया है, अब आप इसे कॉपी या शेयर कर सकते हैं।",
+    thanksThread: "धन्यवाद। आपका पक्का कोटेशन खरीदार को भेज दिया गया है।",
     copied: "संदेश कॉपी हो गया है।",
+    noPriceQuote: "कोई कीमत नहीं बताई गई है, इसलिए अभी कोटेशन नहीं भेजा जा सकता। कृपया कीमत बोलें।",
   },
   mr: {
     rec: "mr-IN",
@@ -20,8 +22,10 @@ const LANGS = {
     readbackTitle: "Audio Read-Back (Marathi Verification):",
     sayConfirm: "Say 'हो, बरोबर आहे' or Tap Confirm",
     noise: "खूप गोंगाट आहे, कृपया माइकच्या जवळ येऊन पुन्हा बोला.",
-    thanks: "धन्यवाद. संदेश व्हॉट्सॲपवर पाठवण्यासाठी तयार आहे.",
+    thanks: "धन्यवाद. तुमचे कोटेशन पक्के झाले आहे, आता तुम्ही ते कॉपी किंवा शेअर करू शकता.",
+    thanksThread: "धन्यवाद. तुमचे पक्के कोटेशन खरेदीदाराला पाठवले आहे.",
     copied: "संदेश कॉपी झाला आहे.",
+    noPriceQuote: "किंमत सांगितलेली नाही, त्यामुळे अजून कोटेशन पाठवता येणार नाही. कृपया किंमत सांगा.",
   },
   hr: {
     rec: "hi-IN",
@@ -31,8 +35,10 @@ const LANGS = {
     readbackTitle: "Audio Read-Back (Haryanvi-aware Hindi Verification):",
     sayConfirm: "Say 'हाँ, ठीक सै' or Tap Confirm",
     noise: "घणा शोर हो रह्या सै, माइक के धोरै आकै दोबारा बोलो।",
-    thanks: "धन्यवाद। संदेश व्हाट्सऐप पै भेजण खातर तैयार सै।",
+    thanks: "धन्यवाद। थारा कोटेशन पक्का हो गया सै, ईब थम इसनै कॉपी या शेयर कर सको सो।",
+    thanksThread: "धन्यवाद। थारा पक्का कोटेशन खरीदार नै भेज दिया गया सै।",
     copied: "संदेश कॉपी हो गया सै।",
+    noPriceQuote: "कोए भाव नहीं बताया गया सै, इस खातर अजे कोटेशन नहीं भेज सकते। कृपया भाव बोलो।",
   },
   gu: {
     rec: "gu-IN",
@@ -42,8 +48,10 @@ const LANGS = {
     readbackTitle: "Audio Read-Back (Gujarati Verification):",
     sayConfirm: "Say 'હા, બરાબર છે' or Tap Confirm",
     noise: "ઘણો ઘોંઘાટ છે, કૃપા કરીને માઇકની નજીક આવીને ફરીથી બોલો.",
-    thanks: "આભાર. સંદેશ વોટ્સએપ પર મોકલવા માટે તૈયાર છે.",
+    thanks: "આભાર. તમારું ક્વોટેશન પાક્કું થઈ ગયું છે, હવે તમે તેને કૉપિ કે શેર કરી શકો છો.",
+    thanksThread: "આભાર. તમારું પાક્કું ક્વોટેશન ખરીદનારને મોકલી દેવામાં આવ્યું છે.",
     copied: "સંદેશ કૉપિ થઈ ગયો છે.",
+    noPriceQuote: "કોઈ ભાવ જણાવ્યો નથી, એટલે હજી ક્વોટેશન મોકલી શકાશે નહીં. કૃપા કરીને ભાવ બોલો.",
   },
   ta: {
     rec: "ta-IN",
@@ -53,8 +61,10 @@ const LANGS = {
     readbackTitle: "Audio Read-Back (Tamil Verification):",
     sayConfirm: "Say 'சரி' or Tap Confirm",
     noise: "சத்தம் அதிகமாக உள்ளது, மைக் அருகே வந்து மீண்டும் பேசுங்கள்.",
-    thanks: "நன்றி. செய்தி வாட்ஸ்அப்பில் அனுப்ப தயாராக உள்ளது.",
+    thanks: "நன்றி. உங்கள் மேற்கோள் உறுதி செய்யப்பட்டது, இப்போது நகலெடுக்கலாம் அல்லது பகிரலாம்.",
+    thanksThread: "நன்றி. உங்கள் உறுதியான மேற்கோள் வாங்குபவருக்கு அனுப்பப்பட்டது.",
     copied: "செய்தி நகலெடுக்கப்பட்டது.",
+    noPriceQuote: "விலை குறிப்பிடப்படவில்லை, எனவே இப்போது மேற்கோள் அனுப்ப முடியாது. தயவுசெய்து விலையைச் சொல்லுங்கள்.",
   },
   te: {
     rec: "te-IN",
@@ -64,8 +74,10 @@ const LANGS = {
     readbackTitle: "Audio Read-Back (Telugu Verification):",
     sayConfirm: "Say 'సరే' or Tap Confirm",
     noise: "చాలా శబ్దం ఉంది, మైక్ దగ్గరకు వచ్చి మళ్లీ మాట్లాడండి.",
-    thanks: "ధన్యవాదాలు. సందేశం వాట్సాప్‌లో పంపడానికి సిద్ధంగా ఉంది.",
+    thanks: "ధన్యవాదాలు. మీ కొటేషన్ ఖరారు అయింది, ఇప్పుడు మీరు దానిని కాపీ లేదా షేర్ చేయవచ్చు.",
+    thanksThread: "ధన్యవాదాలు. మీ ఖరారు కొటేషన్ కొనుగోలుదారుకు పంపబడింది.",
     copied: "సందేశం కాపీ చేయబడింది.",
+    noPriceQuote: "ధర చెప్పలేదు, కాబట్టి ఇంకా కొటేషన్ పంపలేము. దయచేసి ధర చెప్పండి.",
   },
   bn: {
     rec: "bn-IN",
@@ -75,8 +87,10 @@ const LANGS = {
     readbackTitle: "Audio Read-Back (Bengali Verification):",
     sayConfirm: "Say 'হ্যাঁ ঠিক আছে' or Tap Confirm",
     noise: "চারপাশে খুব শব্দ হচ্ছে, মাইকের কাছে এসে আবার বলুন।",
-    thanks: "ধন্যবাদ। বার্তাটি হোয়াটসঅ্যাপে পাঠানোর জন্য প্রস্তুত।",
+    thanks: "ধন্যবাদ। আপনার কোটেশন চূড়ান্ত হয়েছে, এখন আপনি এটি কপি বা শেয়ার করতে পারেন।",
+    thanksThread: "ধন্যবাদ। আপনার চূড়ান্ত কোটেশন ক্রেতার কাছে পাঠানো হয়েছে।",
     copied: "বার্তা কপি করা হয়েছে।",
+    noPriceQuote: "কোনো দাম বলা হয়নি, তাই এখন কোটেশন পাঠানো যাবে না। অনুগ্রহ করে দাম বলুন।",
   },
   kn: {
     rec: "kn-IN",
@@ -86,8 +100,10 @@ const LANGS = {
     readbackTitle: "Audio Read-Back (Kannada Verification):",
     sayConfirm: "Say 'ಹೌದು ಸರಿ' or Tap Confirm",
     noise: "ಹೆಚ್ಚು ಶಬ್ದವಿದೆ, ಮೈಕ್ ಹತ್ತಿರ ಬಂದು ಮತ್ತೆ ಮಾತನಾಡಿ.",
-    thanks: "ಧನ್ಯವಾದಗಳು. ಸಂದೇಶ ವಾಟ್ಸ್‌ಆ್ಯಪ್‌ನಲ್ಲಿ ಕಳುಹಿಸಲು ಸಿದ್ಧವಾಗಿದೆ.",
+    thanks: "ಧನ್ಯವಾದಗಳು. ನಿಮ್ಮ ಕೊಟೇಶನ್ ಖಚಿತವಾಗಿದೆ, ಈಗ ನೀವು ಅದನ್ನು ಕಾಪಿ ಅಥವಾ ಶೇರ್ ಮಾಡಬಹುದು.",
+    thanksThread: "ಧನ್ಯವಾದಗಳು. ನಿಮ್ಮ ಖಚಿತ ಕೊಟೇಶನ್ ಅನ್ನು ಖರೀದಿದಾರರಿಗೆ ಕಳುಹಿಸಲಾಗಿದೆ.",
     copied: "ಸಂದೇಶ ಕಾಪಿ ಆಗಿದೆ.",
+    noPriceQuote: "ಬೆಲೆ ತಿಳಿಸಿಲ್ಲ, ಆದ್ದರಿಂದ ಈಗ ಕೊಟೇಶನ್ ಕಳುಹಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ. ದಯವಿಟ್ಟು ಬೆಲೆ ಹೇಳಿ.",
   },
   ml: {
     rec: "ml-IN",
@@ -97,8 +113,10 @@ const LANGS = {
     readbackTitle: "Audio Read-Back (Malayalam Verification):",
     sayConfirm: "Say 'ശരി' or Tap Confirm",
     noise: "ശബ്ദം കൂടുതലാണ്, മൈക്കിനടുത്ത് വന്ന് വീണ്ടും പറയുക.",
-    thanks: "നന്ദി. സന്ദേശം വാട്ട്‌സ്ആപ്പിൽ അയക്കാൻ തയ്യാറാണ്.",
+    thanks: "നന്ദി. നിങ്ങളുടെ കൊട്ടേഷൻ ഉറപ്പാക്കി, ഇപ്പോൾ കോപ്പി ചെയ്യുകയോ ഷെയർ ചെയ്യുകയോ ചെയ്യാം.",
+    thanksThread: "നന്ദി. നിങ്ങളുടെ ഉറപ്പായ കൊട്ടേഷൻ വാങ്ങുന്നയാൾക്ക് അയച്ചിട്ടുണ്ട്.",
     copied: "സന്ദേശം പകർത്തി.",
+    noPriceQuote: "വില പറഞ്ഞിട്ടില്ല, അതിനാൽ ഇപ്പോൾ കൊട്ടേഷൻ അയയ്ക്കാൻ കഴിയില്ല. ദയവായി വില പറയൂ.",
   },
 };
 
@@ -225,6 +243,7 @@ const state = {
   historyItems: [],
   dealsList: [],
   activeBuyerContext: null,
+  threadQuote: null,
   conversationThread: [],
   shopProfile: { shop_name: "", owner_name: "", city: "", upi_id: "", gstin: "", gst_percent: 0 },
   isSpeaking: false,
@@ -1575,6 +1594,22 @@ function handleVoiceConfirmation(spoken) {
   }
 }
 
+function _isBareAgreement(text) {
+  const words = String(text || "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length || words.length > 5 || SPOKEN_DIGIT_RE.test(text || "")) return false;
+  return words.some((w) => CONFIRM_WORDS.includes(w));
+}
+
+function _mergedThreadBuyerContext() {
+  const ctx = state.activeBuyerContext ? { ...state.activeBuyerContext } : {};
+  const qEnt = state.threadQuote && state.threadQuote.entities;
+  if (!qEnt) return state.activeBuyerContext;
+  for (const k of ["product", "quantity", "price", "currency_symbol", "currency_spoken", "price_scope", "price_basis_cue", "price_basis_confirmed", "timeline", "timeline_hindi"]) {
+    if (!ctx[k] && qEnt[k]) ctx[k] = qEnt[k];
+  }
+  return ctx;
+}
+
 // 6. Send Transcript to FastAPI Backend
 async function processTranscript(transcript) {
   els.transcriptCard.classList.remove("hidden");
@@ -1582,13 +1617,37 @@ async function processTranscript(transcript) {
   setPhase("PROCESSING", "Translating and structuring B2B English draft...");
 
   try {
-    const endpoint = state.editMode && state.currentEntities ? "/api/edit" : "/api/draft";
+    const canEditExistingThreadQuote = Boolean(
+      THREAD_ID !== null &&
+      !state.editMode &&
+      state.threadQuote &&
+      state.threadQuote.entities &&
+      !_isBareAgreement(transcript)
+    );
+    const useEdit = (state.editMode && state.currentEntities) || canEditExistingThreadQuote;
+    const prevEntities = (state.editMode && state.currentEntities)
+      ? state.currentEntities
+      : (canEditExistingThreadQuote
+          ? {
+              ...state.threadQuote.entities,
+              ...(state.activeBuyerContext && state.activeBuyerContext.buyer_need
+                ? { buyer_need: state.activeBuyerContext.buyer_need }
+                : {}),
+            }
+          : null);
+    const prevDraft = (state.editMode && state.currentEntities)
+      ? getEnglishText()
+      : (state.threadQuote && state.threadQuote.english_draft) || "";
+    const buyerCtx = THREAD_ID !== null && state.threadQuote && state.threadQuote.entities && _isBareAgreement(transcript)
+      ? _mergedThreadBuyerContext()
+      : state.activeBuyerContext;
+    const endpoint = useEdit ? "/api/edit" : "/api/draft";
     const payload =
       endpoint === "/api/edit"
         ? {
             instruction: transcript,
-            previous_draft: getEnglishText(),
-            previous_entities: state.currentEntities,
+            previous_draft: prevDraft,
+            previous_entities: prevEntities,
             lang: state.lang,
             reply_lang: state.replyLang,
             deal_id: state.currentDealId,
@@ -1598,7 +1657,7 @@ async function processTranscript(transcript) {
             transcript,
             lang: state.lang,
             reply_lang: state.replyLang,
-            buyer_context: state.activeBuyerContext,
+            buyer_context: buyerCtx,
             deal_id: state.currentDealId,
             careful_mode: state.carefulMode,
           };
@@ -1678,6 +1737,14 @@ async function processTranscript(transcript) {
       const warnSpeech = data.verification.spoken_warning || readback;
       setPhase("IDLE", `✗ ${data.verification.summary || "Terms do not match — say it again."}`);
       speakLocal(warnSpeech);
+    } else if (THREAD_ID !== null && !(data.entities && data.entities.price)) {
+      const msg = (LANGS[state.lang] && LANGS[state.lang].noPriceQuote) || "No price detected — quote cannot be sent yet. Please say the price.";
+      if (els.warningBanner) {
+        els.warningBanner.textContent = "⚠️ No price/quotation given yet — quote cannot be sent. Speak or type the price.";
+        els.warningBanner.classList.remove("hidden");
+      }
+      setPhase("IDLE", "⚠️ No price detected — say or type the price before sending.");
+      speakLocal(msg);
     } else if (state.confirmChoices.length > 0) {
       const first = state.confirmChoices[0];
       const q = first.spoken_question;
@@ -1840,7 +1907,8 @@ function updateSendGateState() {
     !state.priceSanityConfirmed
   );
   const choicePending = Boolean(state.confirmChoices && state.confirmChoices.length > 0);
-  els.confirmBtn.disabled = termsBad || priceBlocked || choicePending;
+  const noThreadQuotePrice = Boolean(THREAD_ID !== null && !(state.currentEntities && state.currentEntities.price));
+  els.confirmBtn.disabled = termsBad || priceBlocked || choicePending || noThreadQuotePrice;
 }
 
 function renderConfirmChoiceCard(choices) {
@@ -2042,6 +2110,13 @@ function renderDeliveryCheck(check) {
 }
 
 function renderDraft(data) {
+  document.body.classList.remove("thread-quote-sent");
+  if (THREAD_ID !== null && document.body.classList.contains("thread-mode")) {
+    const bannerBox = document.getElementById("threadBanner");
+    if (bannerBox && bannerBox.classList.contains("is-ok")) {
+      threadBanner("Review the updated quote below, then tap ✅ Haan, Theek Hai (Confirm & Send).");
+    }
+  }
   els.draftCard.classList.remove("hidden");
   els.verifyGate.classList.remove("hidden");
   els.sendActions.classList.add("hidden");
@@ -2090,6 +2165,12 @@ function renderDraft(data) {
       els.orderTotalPill.classList.add("hidden");
     }
   }
+
+  if (document.body.classList.contains("embedded")) {
+    requestAnimationFrame(() => {
+      try { els.draftCard.scrollIntoView({ behavior: "smooth", block: "start" }); } catch {}
+    });
+  }
 }
 
 function _currentConfirmEngineLabel() {
@@ -2101,6 +2182,12 @@ function _currentConfirmEngineLabel() {
 }
 
 async function confirmDraft(spokenConfirmation = "") {
+  if (THREAD_ID !== null && !(state.currentEntities && state.currentEntities.price)) {
+    const msg = (LANGS[state.lang] && LANGS[state.lang].noPriceQuote) || "No price detected — quote cannot be sent yet.";
+    setPhase("IDLE", "⚠️ No price/quotation detected — cannot send yet. Speak or type the price.");
+    speakLocal(msg);
+    return;
+  }
   if (state.confirmChoices && state.confirmChoices.length > 0) {
     const c = state.confirmChoices[0];
     setPhase("VERIFYING", `${c.kind === "price_basis" ? "💰 Answer first" : c.kind === "floor_guard" ? "⚠️ Answer first" : "🔢 Confirm number first"}: ${c.question_en || c.spoken_question}`);
@@ -2165,9 +2252,16 @@ async function confirmDraft(spokenConfirmation = "") {
       );
     } catch {}
   }
-  setPhase("CONFIRMED", "Verified! Message is ready to copy, WhatsApp, or export as PDF Quote Sheet.");
-  speakLocal(LANGS[state.lang].thanks);
-  await submitThreadQuote(); // sourcing: the confirmed quote goes back to the buyer (no-op outside ?thread=ID)
+  if (THREAD_ID !== null) {
+    const sent = await submitThreadQuote();
+    if (sent) {
+      setPhase("CONFIRMED", "✅ Confirmed & sent to the buyer.");
+      speakLocal(LANGS[state.lang].thanksThread || LANGS[state.lang].thanks);
+    }
+  } else {
+    setPhase("CONFIRMED", "Verified! Message is ready to copy, WhatsApp, or export as PDF Quote Sheet.");
+    speakLocal(LANGS[state.lang].thanks);
+  }
   showTip();
   loadHistory();
   loadDeals();
@@ -2414,7 +2508,12 @@ async function translateBuyerMessage(rawMessage, { speak = true, isRerender = fa
         "Content-Type": "application/json",
         "X-Device-Id": state.deviceId,
       },
-      body: JSON.stringify({ message, lang: state.lang, deal_id: state.currentDealId }),
+      body: JSON.stringify({
+        message,
+        lang: state.lang,
+        deal_id: state.currentDealId,
+        ...(THREAD_ID !== null && !SHARE_TOKEN ? { thread_id: THREAD_ID } : {}),
+      }),
     });
     if (res.status === 429) {
       els.statusText.textContent = "Too many requests in a short time. Please wait a few seconds and try again.";
@@ -3028,12 +3127,18 @@ window.addEventListener("message", (event) => {
   if (payload.type === "buyer_message" && typeof payload.text === "string" && payload.text.trim()) {
     const incoming = payload.text.trim();
     if (els.buyerMsgInput) els.buyerMsgInput.value = incoming;
+    if (THREAD_ID !== null) {
+      document.body.classList.remove("thread-quote-sent");
+      threadBanner("📩 Buyer sent a follow-up — speak or type your update to revise the quote.");
+    }
     switchTab("negotiate");
     if (state.activeCall && state.activeCall.running) {
       translateBuyerMessage(incoming, { speak: false }).then(() => {
         const sum = els.buyerTranslatedText ? els.buyerTranslatedText.textContent.trim() : incoming;
         state.callBuyerQueue.push(sum);
       });
+    } else if (THREAD_ID !== null && document.body.classList.contains("embedded")) {
+      translateBuyerMessage(incoming, { speak: false });
     } else {
       translateBuyerMessage(incoming);
     }
@@ -3090,11 +3195,14 @@ if (THREAD_ID !== null) {
   if (hint) hint.classList.remove("hidden");
   const dictateHint = document.getElementById("dictateHint");
   const dictateSub = document.getElementById("dictateSub");
-  if (dictateHint) dictateHint.textContent = "Type the artisan’s offer below, or dictate with Wispr Flow.";
+  if (dictateHint) dictateHint.textContent = "Or type / dictate your quote:";
   if (dictateSub) dictateSub.textContent = "Microphone is ready above. You can type your offer here instead.";
-  if (els.wisprDictateInput) els.wisprDictateInput.placeholder = "Type the artisan’s offer, or dictate with Wispr Flow. Example: 12 pieces, ₹1,800 each, ready in 3 weeks.";
+  if (els.wisprDictateInput) {
+    els.wisprDictateInput.rows = 1;
+    els.wisprDictateInput.placeholder = "e.g. 12 pieces, ₹1,800 each, 3 weeks";
+  }
   if (els.wisprSubmitBtn) els.wisprSubmitBtn.textContent = "Create quote from text";
-  if (els.confirmBtn) els.confirmBtn.textContent = "Confirm & send quote to buyer";
+  if (els.confirmBtn) els.confirmBtn.textContent = "✅ Haan, Theek Hai (Confirm & Send)";
 }
 
 // A SHARE LINK (/?thread=ID&share=TOKEN) opened on any device. The token only lets this device read this one request
@@ -3147,6 +3255,7 @@ async function initThreadMode() {
     }
     const data = await res.json();
     state.thread = { id: THREAD_ID, briefId: data.brief_id, status: data.status, mode: data.mode, shared: Boolean(SHARE_TOKEN) };
+    state.threadQuote = data.quote || null;
     document.getElementById("threadBannerTitle").textContent = `Sourcing request · ${data.artisan.name} (SAMPLE) · ${data.label}`;
     const bud = data.brief.budget_summary;
     const money = (v) => `${bud.symbol}${Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -3181,7 +3290,7 @@ async function initThreadMode() {
 }
 
 async function submitThreadQuote() {
-  if (!state.thread || !state.currentDraftId) return;
+  if (!state.thread || !state.currentDraftId) return false;
   try {
     const quoteUrl = state.thread.shared ? `/api/shared/threads/${state.thread.id}/quote` : `/api/threads/${state.thread.id}/quote`;
     const res = await fetch(quoteUrl, {
@@ -3192,13 +3301,19 @@ async function submitThreadQuote() {
     const body = await res.json().catch(() => ({}));
     if (!res.ok) {
       threadBanner(`Quote not sent: ${body.detail || `HTTP ${res.status}`}`, "bad");
-      return;
+      return false;
     }
+    if (body && body.quote) state.threadQuote = body.quote;
     document.body.classList.add("thread-quote-sent");
     threadBanner("✅ Quote sent to the buyer.", "ok");
+    if (document.body.classList.contains("embedded")) {
+      try { document.getElementById("threadBanner")?.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch {}
+    }
     notifyThreadParent(state.thread.id, state.currentDraftId);
+    return true;
   } catch {
     threadBanner("Quote not sent: could not reach the server.", "bad");
+    return false;
   }
 }
 

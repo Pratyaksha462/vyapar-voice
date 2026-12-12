@@ -88,6 +88,7 @@
       langRestart: "The reply box restarts in the new language.",
       selectHint: "Open the request to read it, listen to it and reply.",
       askTitle: "Ask the buyer", askHint: "The buyer reads English. This question is ready to send: change it if you like.", askSend: "Send to buyer", askCopy: "Copy", askCopied: "Copied.", askSent: "Question sent to the buyer. Their answer will appear here.", askError: "Could not send. Please try again.", askedLabel: "You asked the buyer",
+      buyerAcceptedTitle: "Order confirmed by the buyer!", buyerAcceptedBody: "The buyer accepted your quote and generated the final proforma order.", buyerDeclinedTitle: "Quote declined", buyerDeclinedBody: "The buyer declined this quote.", viewOrder: "📄 View Final Proforma",
     },
     hi: {
       pageTitle: "कारीगर इनबॉक्स (नमूना)", viewChip: "कारीगर का दृश्य", sampleArtisan: "नमूना कारीगर",
@@ -116,6 +117,7 @@
       langRestart: "जवाब का डिब्बा नई भाषा में फिर से शुरू हो रहा है।",
       selectHint: "अनुरोध खोलकर उसे पढ़ें, सुनें और जवाब दें।",
       askTitle: "खरीदार से पूछें", askHint: "खरीदार अंग्रेज़ी पढ़ता है। यह सवाल भेजने के लिए तैयार है; चाहें तो बदल लें।", askSend: "खरीदार को भेजें", askCopy: "कॉपी करें", askCopied: "कॉपी हो गया।", askSent: "सवाल खरीदार को भेज दिया। उनका जवाब यहाँ दिखेगा।", askError: "भेज नहीं सका। कृपया फिर कोशिश करें।", askedLabel: "आपने खरीदार से पूछा",
+      buyerAcceptedTitle: "खरीदार ने ऑर्डर पक्का कर दिया!", buyerAcceptedBody: "खरीदार ने आपका भाव मंज़ूर कर लिया है और अंतिम प्रोफॉर्मा रसीद बन गई है।", buyerDeclinedTitle: "भाव अस्वीकार किया गया", buyerDeclinedBody: "खरीदार ने इस भाव को मना कर दिया।", viewOrder: "📄 अंतिम प्रोफॉर्मा देखें",
     },
     mr: {
       pageTitle: "कारागीर इनबॉक्स (नमुना)", viewChip: "कारागीर दृश्य", sampleArtisan: "नमुना कारागीर",
@@ -144,6 +146,7 @@
       langRestart: "उत्तराची पेटी नवीन भाषेत पुन्हा सुरू होत आहे.",
       selectHint: "विनंती उघडून ती वाचा, ऐका आणि उत्तर द्या.",
       askTitle: "खरेदीदाराला विचारा", askHint: "खरेदीदार इंग्रजी वाचतो. हा प्रश्न पाठवण्यास तयार आहे; हवे तर बदला.", askSend: "खरेदीदाराला पाठवा", askCopy: "कॉपी करा", askCopied: "कॉपी झाले.", askSent: "प्रश्न खरेदीदाराला पाठवला. त्यांचे उत्तर येथे दिसेल.", askError: "पाठवता आले नाही. कृपया पुन्हा प्रयत्न करा.", askedLabel: "तुम्ही खरेदीदाराला विचारले",
+      buyerAcceptedTitle: "खरेदीदाराने ऑर्डर पक्की केली!", buyerAcceptedBody: "खरेदीदाराने तुमचा भाव मान्य केला आहे आणि अंतिम प्रोफॉर्मा पावती तयार झाली आहे.", buyerDeclinedTitle: "भाव नाकारला", buyerDeclinedBody: "खरेदीदाराने हा भाव नाकारला आहे.", viewOrder: "📄 अंतिम प्रोफॉर्मा पहा",
     },
     hr: {
       pageTitle: "कारीगर इनबॉक्स (नमूना)", viewChip: "कारीगर का नजारा", sampleArtisan: "नमूना कारीगर",
@@ -172,6 +175,7 @@
       langRestart: "जवाब का डब्बा नई बोली म्ह फेर शुरू हो रह्या सै।",
       selectHint: "अर्जी खोल कै उसनै पढ़ो, सुणो अर जवाब द्यो।",
       askTitle: "खरीदार तै पूछो", askHint: "खरीदार अंग्रेजी पढ़ै सै। यो सवाल भेजण खातर तैयार सै; चाहो तो बदल ल्यो।", askSend: "खरीदार नै भेजो", askCopy: "कॉपी करो", askCopied: "कॉपी हो गया।", askSent: "सवाल खरीदार नै भेज दिया। उसका जवाब यहां दिखैगा।", askError: "भेज नहीं पाया। फेर कोशिश करो।", askedLabel: "थमनै खरीदार तै पूछ्या",
+      buyerAcceptedTitle: "खरीदार नै ऑर्डर पक्का कर दिया!", buyerAcceptedBody: "खरीदार नै थारा भाव मंजूर कर लिया सै अर अंतिम प्रोफॉर्मा रसीद बण गई सै।", buyerDeclinedTitle: "भाव ना कर दिया", buyerDeclinedBody: "खरीदार नै यो भाव मना कर दिया।", viewOrder: "📄 अंतिम प्रोफॉर्मा देखो",
     },
     gu: {
       pageTitle: "કારીગર ઇનબોક્સ (નમૂનો)", viewChip: "કારીગર દૃશ્ય", sampleArtisan: "નમૂના કારીગર",
@@ -200,6 +204,7 @@
       langRestart: "જવાબનું ખાનું નવી ભાષામાં ફરી શરૂ થાય છે.",
       selectHint: "વિનંતી ખોલીને તેને વાંચો, સાંભળો અને જવાબ આપો.",
       askTitle: "ખરીદનારને પૂછો", askHint: "ખરીદનાર અંગ્રેજી વાંચે છે. આ પ્રશ્ન મોકલવા તૈયાર છે; જોઈએ તો બદલો.", askSend: "ખરીદનારને મોકલો", askCopy: "કૉપી કરો", askCopied: "કૉપી થયું.", askSent: "પ્રશ્ન ખરીદનારને મોકલ્યો. તેનો જવાબ અહીં દેખાશે.", askError: "મોકલી શક્યા નહીં. કૃપા કરીને ફરી પ્રયાસ કરો.", askedLabel: "તમે ખરીદનારને પૂછ્યું",
+      buyerAcceptedTitle: "ખરીદનારે ઓર્ડર પાકો કર્યો!", buyerAcceptedBody: "ખરીદનારે તમારો ભાવ મંજૂર કર્યો છે અને અંતિમ પ્રોફોર્મા રસીદ બની ગઈ છે.", buyerDeclinedTitle: "ભાવ નામંજૂર થયો", buyerDeclinedBody: "ખરીદનારે આ ભાવ નામંજૂર કર્યો છે.", viewOrder: "📄 અંતિમ પ્રોફોર્મા જુઓ",
     },
   };
   const INBOX_LANGS = [

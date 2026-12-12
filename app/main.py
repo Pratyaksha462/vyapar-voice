@@ -366,6 +366,7 @@ class TranslateBuyerRequest(BaseModel):
     message: str = Field(..., min_length=2, max_length=2000)
     lang: str = "hi"
     deal_id: Optional[int] = None
+    thread_id: Optional[int] = None
 
 
 class ConfirmRequest(BaseModel):
@@ -1350,6 +1351,26 @@ def _last_confirmed_quote(device_id: str, deal_id: Optional[int]) -> Optional[Di
     return parsed if isinstance(parsed, dict) else None
 
 
+def _last_thread_quote(device_id: str, thread_id: Optional[int]) -> Optional[Dict[str, Any]]:
+    """The entities of the last confirmed quote on a sourcing thread (this device only), or None."""
+    if not device_id or not thread_id:
+        return None
+    with sqlite3.connect(DB_PATH) as conn:
+        row = conn.execute(
+            "SELECT t.quote_json FROM threads t JOIN briefs b ON b.id = t.brief_id "
+            "WHERE t.id = ? AND b.device_id = ? AND t.quote_json IS NOT NULL",
+            (thread_id, device_id),
+        ).fetchone()
+    if not row or not row[0]:
+        return None
+    try:
+        quote = json.loads(row[0])
+    except (TypeError, ValueError):
+        return None
+    entities = quote.get("entities") if isinstance(quote, dict) else None
+    return entities if isinstance(entities, dict) else None
+
+
 @app.post("/api/translate-buyer")
 async def translate_buyer(
     req: TranslateBuyerRequest,
@@ -1362,7 +1383,8 @@ async def translate_buyer(
         raise HTTPException(status_code=400, detail="Empty buyer message")
 
     device_id = _clean_device_id(x_device_id)
-    res = await translate_buyer_message(message, req.lang, last_quote=_last_confirmed_quote(device_id, req.deal_id))
+    last_quote = _last_confirmed_quote(device_id, req.deal_id) or _last_thread_quote(device_id, req.thread_id)
+    res = await translate_buyer_message(message, req.lang, last_quote=last_quote)
     if device_id:
         with sqlite3.connect(DB_PATH) as conn:
             deal_id = _ensure_deal(
@@ -1899,8 +1921,15 @@ def verify_order_receipt(order_id: str, request: Request) -> Dict[str, Any]:
     return verify_order_fingerprint(dict(row))
 
 
+def _safe_back_path(raw: Optional[str]) -> str:
+    val = (raw or "").strip()
+    if val.startswith("/") and not val.startswith("//") and "\\" not in val and "\r" not in val and "\n" not in val:
+        return val
+    return "/demo"
+
+
 @app.get("/order/{order_id}", response_class=HTMLResponse)
-def get_order_confirmation_page(order_id: str, request: Request) -> HTMLResponse:
+def get_order_confirmation_page(order_id: str, request: Request, back: Optional[str] = None) -> HTMLResponse:
     """Server-rendered, print-friendly one-page proforma order confirmation."""
     _enforce_rate_limit(request, "general")
     with sqlite3.connect(DB_PATH) as conn:
@@ -1959,6 +1988,9 @@ def get_order_confirmation_page(order_id: str, request: Request) -> HTMLResponse
         f"{full_url}"
     )
     wa_href = f"https://wa.me/?text={quote(wa_summary)}"
+
+    back_href = _safe_back_path(back)
+    back_label = "← Back to Live Demo" if back_href == "/demo" else "← Back to Demo"
 
     esc = html.escape
     body = f"""<!DOCTYPE html>
@@ -2103,7 +2135,7 @@ def get_order_confirmation_page(order_id: str, request: Request) -> HTMLResponse
 
     <div class="actions no-print">
       <a class="btn btn-wa" href="{esc(wa_href)}" target="_blank" rel="noopener">💬 Share order on WhatsApp</a>
-      <a class="btn btn-home" href="/demo">← Back to Live Demo</a>
+      <a class="btn btn-home" href="{esc(back_href)}">{esc(back_label)}</a>
     </div>
   </main>
 </body>
@@ -2812,6 +2844,8 @@ def accept_thread(
         "order_id": order["order_id"], "order_url": order["order_url"], "receipt_ref": order["receipt_ref"],
         "terms_fingerprint": order["terms_fingerprint"], "formatted_total": order["formatted_total"],
         "engine_used": order["engine_used"], "simulated": th["mode"] == "simulated",
+        "whatsapp_url": order["whatsapp_url"], "product": order["product"],
+        "quantity": order["quantity"], "lead_time": order["lead_time"], "delivery_by": order["delivery_by"],
     }
     _save_thread(thread_id, status="accepted", quote=quote)
     return {**_thread_dto(_load_thread(device_id, thread_id)), "order": order}

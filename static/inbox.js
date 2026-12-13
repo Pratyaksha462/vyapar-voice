@@ -42,6 +42,10 @@
     askSeed: "",         // the clarifying question last typed into the box (so an edit is never overwritten)
     askDoneFor: "",      // the question already sent (the editor stays hidden until a NEW question appears)
     askManualOpen: false,
+    askRec: null,
+    askBusyUntil: 0,
+    askStartTimer: null,
+    askAudioTimer: null,
     poller: null,
   };
 
@@ -463,11 +467,32 @@
     }
   }
 
+  function stopAskMic() {
+    if (state.askStartTimer) { clearTimeout(state.askStartTimer); state.askStartTimer = null; }
+    if (state.askAudioTimer) { clearTimeout(state.askAudioTimer); state.askAudioTimer = null; }
+    if (state.askRec) {
+      try { state.askRec.abort(); } catch (e) { /* ignore */ }
+      state.askRec = null;
+    }
+    const btn = $("askMicBtn");
+    if (btn) { btn.disabled = false; setLabel(btn, "askMic", false); }
+  }
+
+  function stopDeskAudio() {
+    try {
+      if (state.frame && state.frame.contentWindow) {
+        state.frame.contentWindow.postMessage({ type: "stop_desk_mic" }, window.location.origin);
+      }
+    } catch (e) { /* ignore */ }
+  }
+
   async function listen({ isAuto = false, overrideText = "" } = {}) {
     if (state.listenState === "playing") { stopSpeaking(); return; }
     const rawText = overrideText || (state.summary && state.summary.text);
     const text = !overrideText && rawText && state.summary && state.summary.clarify ? `${rawText} ${tr("askVoiceTip")}` : rawText;
     if (!text || state.listenState === "busy") return;
+    stopAskMic();
+    stopDeskAudio();
     $("voiceNote").classList.add("hidden");
     state.speakToken += 1;
     const token = state.speakToken;
@@ -522,7 +547,12 @@
     if (event.origin !== window.location.origin) return;
     if (!state.frame || event.source !== state.frame.contentWindow) return;
     const d = event.data;
-    if (d && typeof d === "object" && d.type === "stop_speech") { stopSpeaking(); return; }     // the artisan tapped the mic in the reply desk
+    if (d && typeof d === "object" && d.type === "stop_speech") {
+      stopSpeaking();
+      stopAskMic();
+      state.askBusyUntil = Date.now() + 500;
+      return;
+    }     // the artisan tapped the mic in the reply desk
     if (d && typeof d === "object" && d.type === "prefill_question") {
       if (!state.thread || Number(d.thread_id) !== Number(state.thread.id)) return;
       state.askManualOpen = true;
@@ -602,6 +632,7 @@
   // ---------------------------------------------------------------------------------------------
   function resetView() {
     stopSpeaking();
+    stopAskMic();
     stopPolling();
     Object.assign(state, { open: false, summary: null, summaryError: false, summaryLoading: false, frame: null, replied: false, thread: null, askSeed: "", askDoneFor: "" });
     clear($("frameHost"));
@@ -636,6 +667,8 @@
   }
 
   function speakAskQuestion() {
+    if (state.askRec) { stopAskMic(); return; }
+    if (Date.now() < state.askBusyUntil) return;
     const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Rec) {
       $("askText").focus();
@@ -643,17 +676,20 @@
       return;
     }
     stopSpeaking();
+    stopDeskAudio();
     const btn = $("askMicBtn");
     setLabel(btn, "askMicBusy", false);
-    btn.disabled = true;
+    state.askBusyUntil = Date.now() + 600;
     const rec = new Rec();
     rec.lang = TTS_LOCALES[state.lang] || "hi-IN";
     rec.interimResults = false;
     rec.maxAlternatives = 1;
+    state.askRec = rec;
     let done = false;
     const finish = () => {
       if (done) return;
       done = true;
+      if (state.askRec === rec) state.askRec = null;
       btn.disabled = false;
       setLabel(btn, "askMic", false);
     };
@@ -672,14 +708,22 @@
         $("askStatus").textContent = tr("askHint");
         renderAsk();
         const readback = res.local_readback || res.hindi_readback || "";
-        if (readback) listen({ overrideText: readback });
+        // Pause briefly so the hardware mic releases before speaker read-back starts
+        if (readback) {
+          state.askAudioTimer = setTimeout(() => { state.askAudioTimer = null; listen({ overrideText: readback }); }, 350);
+        }
       } catch (e) {
         $("askText").value = spoken.trim();
       }
     };
     rec.onerror = finish;
     rec.onend = finish;
-    try { rec.start(); } catch (e) { finish(); }
+    // Brief delay gives any active desk mic/speaker time to release cleanly before opening this mic
+    state.askStartTimer = setTimeout(() => {
+      state.askStartTimer = null;
+      if (state.askRec !== rec) return;
+      try { rec.start(); } catch (e) { finish(); }
+    }, 250);
   }
 
   function init() {

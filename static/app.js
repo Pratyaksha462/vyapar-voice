@@ -2871,6 +2871,7 @@ async function translateBuyerMessage(rawMessage, { speak = true, isRerender = fa
 
 // 7. Event Listeners
 els.micBtn.addEventListener("click", () => {
+  if (Date.now() < (state.micCooldownUntil || 0)) return;
   stopParentSpeech();
   if (state.phase === "LISTENING" && state.stopListeningFn) {
     state.stopListeningFn();
@@ -3434,6 +3435,14 @@ window.addEventListener("message", (event) => {
       translateBuyerMessage(incoming, { speak: false });
     } else {
       translateBuyerMessage(incoming);
+    }
+  } else if (payload.type === "stop_desk_mic") {
+    state.micCooldownUntil = Date.now() + 500;
+    stopSpeaking();
+    if (state.phase === "LISTENING") {
+      if (state.abortListeningFn) state.abortListeningFn();
+      else if (state.recognition) { try { state.recognition.abort(); } catch {} }
+      setPhase("IDLE", LANGS[state.lang]?.ready || "Ready.");
     }
   } else if (payload.type === "reset_demo") {
     endHandsFreeCall();

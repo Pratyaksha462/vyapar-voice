@@ -2,9 +2,9 @@
 
 ## Phase-by-Phase Summary
 
-### Localized Buyer Choose-Artisan Flow & Artisan Persona Inbox (`v58`)
+### Localized Buyer Choose-Artisan Flow & Artisan Persona Inbox (`v59`)
 - **Buyer / Choose-an-Artisan view (`static/buyer.html`, `static/buyer.js`, `static/story_common.js`):** Added `#buyerLangSwitch` (`en / hi / mr / hr / gu / kn`, initialized from `vyaparBuyerLang` or `vyaparLang` picked on `/landing`). Localized all buyer headings, sample artisan profile cards (crafts, locations, lead times, descriptions, choose/sent buttons), review/sent labels, proforma/decision controls, and counter-offer box.
-- **Artisan Persona view (`static/inbox.js`, `static/story_common.js`, `static/app.js`, `static/two-sided-demo.js`):** Added `INBOX_I18N.kn` + `INBOX_EXTRA_LANGS` (`ಕನ್ನಡ (KN)`, `English (EN)`) alongside `hi / mr / hr / gu` so both buyer and artisan panes follow the chosen language or switch independently side-by-side (`vyaparBuyerLang` vs `vyaparLang`); added Kannada `W1_UI` and outer demo chrome translations. Cache `v58`.
+- **Artisan Persona view (`static/inbox.js`, `static/story_common.js`, `static/app.js`, `static/two-sided-demo.js`):** Added `INBOX_I18N.kn` + `INBOX_EXTRA_LANGS` (`ಕನ್ನಡ (KN)`, `English (EN)`) alongside `hi / mr / hr / gu` so both buyer and artisan panes follow the chosen language or switch independently side-by-side (`vyaparBuyerLang` vs `vyaparLang`); added Kannada `W1_UI` and outer demo chrome translations. Landing welcome language modal now persists via `sessionStorage` (`vyaparLandingPicked`) so it always stays visible until explicitly clicked. Cache `v59`.
 
 ### Start-Page Language Selector & Kannada ↔ Hindi Cross-Language Trade (`v57`)
 - **First-screen language prompt on `/landing` (`static/landing.html`):** Added `#langWelcomeBar` above the hero headline asking users which language they are comfortable in first (one-tap pills across 10 languages: `hi`, `mr`, `hr`, `gu`, `kn`, `ta`, `te`, `bn`, `ml`, `en`), saving `localStorage.vyaparLang`, immediately translating the hero headline/copy/CTAs, and offering a direct **Open Artisan Desk** link alongside **Use the product**.

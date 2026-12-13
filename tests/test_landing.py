@@ -162,6 +162,7 @@ class TestTheLandingPage(unittest.TestCase):
         for code in ("hi", "mr", "hr", "gu", "kn", "ta", "te", "bn", "ml", "en"):
             self.assertIn(f'data-lang-pick="{code}"', hero)
         self.assertIn('localStorage.setItem("vyaparLang", code)', LANDING)
+        self.assertIn('sessionStorage.setItem("vyaparLandingPicked", "1")', LANDING)
 
     def test_in_page_anchors_all_exist(self):
         ids = set(re.findall(r'\bid="([^"]+)"', LANDING))

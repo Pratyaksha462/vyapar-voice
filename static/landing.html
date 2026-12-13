@@ -425,7 +425,7 @@
   </div>
 </footer>
 
-<script src="/static/qr.js?v=58"></script>
+<script src="/static/qr.js?v=59"></script>
 <script>
 (function(){
   var PRODUCT_URL = "/app"; // the artisan's trade desk (also what an installed app opens): single place to change it
@@ -526,20 +526,26 @@
   langPicks.forEach(function(btn){
     btn.addEventListener("click", function(){
       var code = btn.getAttribute("data-lang-pick");
-      try { localStorage.setItem("vyaparLang", code); localStorage.setItem("vyaparBuyerLang", code); } catch (e) {}
+      try {
+        localStorage.setItem("vyaparLang", code);
+        localStorage.setItem("vyaparBuyerLang", code);
+        sessionStorage.setItem("vyaparLandingPicked", "1");
+      } catch (e) {}
       applyLandingLang(code, true);
       if (langGate) langGate.hidden = true;
     });
   });
   if (reopenLangBtn && langGate) {
-    reopenLangBtn.addEventListener("click", function(){ langGate.hidden = false; });
+    reopenLangBtn.addEventListener("click", function(){
+      try { sessionStorage.removeItem("vyaparLandingPicked"); } catch (e) {}
+      langGate.hidden = false;
+    });
   }
   try {
     var savedLang = localStorage.getItem("vyaparLang");
-    if (savedLang && HERO_LANGS[savedLang]) {
-      applyLandingLang(savedLang, false);
-      if (langGate) langGate.hidden = true;
-    }
+    var pickedInSession = sessionStorage.getItem("vyaparLandingPicked") === "1";
+    if (savedLang && HERO_LANGS[savedLang]) applyLandingLang(savedLang, false);
+    if (pickedInSession && langGate) langGate.hidden = true;
   } catch (e) {}
 
   // The real product, live, inside the phone. Created only when the visitor taps (so the app's autofocus, microphone

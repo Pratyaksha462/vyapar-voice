@@ -16,6 +16,7 @@ services:
       # ... the two LLM features, both off unless set to 1 (see docs/LLM_ASSIST.md) ...
       - LLM_ASSIST=${LLM_ASSIST:-0}
       - LLM_REWORD=${LLM_REWORD:-0}
+      - LLM_ASSIST_EXAMPLES=${LLM_ASSIST_EXAMPLES:-1}
       # ... and the speech endpoint, which has its OWN key and URL and never uses the ones above.
       - ASR_API_KEY=${ASR_API_KEY:-}
       - ASR_BASE_URL=${ASR_BASE_URL:-}

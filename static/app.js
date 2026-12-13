@@ -1892,8 +1892,8 @@ const BUYER_LANG_LABELS = {
   en: "English", "hi-deva": "हिंदी", "hi-latn": "Hinglish", mr: "मराठी", gu: "ગુજરાતી",
   ta: "தமிழ்", te: "తెలుగు", bn: "বাংলা", kn: "ಕನ್ನಡ", ml: "മലയാളം", other: "an unreadable script",
 };
-const REPLY_LANG_NAMES = { en: "English", hi: "Hindi", mr: "Marathi", gu: "Gujarati" };
-const REPLY_CODES = ["en", "hi", "mr", "gu"];
+const REPLY_LANG_NAMES = { en: "English", hi: "Hindi", mr: "Marathi", gu: "Gujarati", kn: "Kannada" };
+const REPLY_CODES = ["en", "hi", "mr", "gu", "kn"];
 
 function initReplyLang() {
   let saved = "buyer";

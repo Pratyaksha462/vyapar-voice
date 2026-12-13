@@ -257,6 +257,11 @@ class TestComposeReply(Pinned):
         self.assertIn("અંદાજિત ઉત્પાદન સમય: 2 અઠવાડિયા", gu)
         for t in (mr, gu):
             self.assertFalse(_LATIN.search(t), t)
+        kn = compose_reply(self.entities("12 sarees 1500 rupees each 2 weeks"), "kn")["text"]
+        self.assertIn("ಪ್ರಮಾಣ: 12 ಸೀರೆಗಳು", kn)
+        self.assertIn("ಪ್ರತಿ ಪೀಸ್ ಬೆಲೆ: 1500 ರೂಪಾಯಿ", kn)
+        self.assertIn("ಅಂದಾಜು ತಯಾರಿಕೆ ಸಮಯ: 2 ವಾರಗಳು", kn)
+        self.assertFalse(_LATIN.search(kn), kn)
 
     def test_a_total_quote_says_total(self):
         t = compose_reply(self.entities("3 sarees total price 40000"), "hi")["text"]
@@ -381,6 +386,21 @@ class TestApiReply(Pinned):
         self.assertEqual(r["reply_lang"], "gu")
         self.assertIn("પ્રતિ પીસ ભાવ: 1500 રૂપિયા", r["reply_draft"])
         self.assertTrue(r["verification_reply"]["verified"])
+
+    def test_kannada_buyer_to_hindi_artisan_and_back_to_kannada(self):
+        b = self.post(
+            "/api/translate-buyer",
+            message="ನಮಸ್ಕಾರ, ನಮಗೆ 50 ಬನಾರಸಿ ಸೀರೆಗಳು ಬೇಕು, ಪ್ರತಿ ಪೀಸ್ 800 ರೂಪಾಯಿ, 2 ವಾರದಲ್ಲಿ. 700ಕ್ಕೆ ಕೊಡ್ತೀರಾ?",
+            lang="hi",
+        )
+        self.assertEqual(b["buyer_lang"], "kn")
+        self.assertEqual(b["buyer_intent_primary"], "haggling")
+        self.assertIn("बनारसी साड़ी", b["translated_text"])
+        d = self.post("/api/draft", transcript="750 rupaye prati piece, 2 hafte", lang="hi", buyer_context=b["buyer_entities"], deal_id=b["deal_id"])
+        self.assertEqual(d["reply_lang"], "kn")
+        self.assertIn("ಪ್ರತಿ ಪೀಸ್ ಬೆಲೆ: 750 ರೂಪಾಯಿ", d["reply_draft"])
+        self.assertIn("Unit Price: ₹750 per piece", d["english_draft"])
+        self.assertTrue(d["verification"]["verified"])
 
     def test_history_reloads_the_reply_in_the_buyers_language(self):
         b = self.hindi_buyer()

@@ -156,6 +156,13 @@ class TestTheLandingPage(unittest.TestCase):
             self.assertIn("alt=", img)
         self.assertEqual(LANDING.count('id="main"'), 1)
 
+    def test_first_screen_asks_comfortable_language_and_saves_preference(self):
+        hero = LANDING.split('<section class="hero">')[1].split("</section>")[0]
+        self.assertIn('id="langWelcomeBar"', hero)
+        for code in ("hi", "mr", "hr", "gu", "kn", "ta", "te", "bn", "ml", "en"):
+            self.assertIn(f'data-lang-pick="{code}"', hero)
+        self.assertIn('localStorage.setItem("vyaparLang", code)', LANDING)
+
     def test_in_page_anchors_all_exist(self):
         ids = set(re.findall(r'\bid="([^"]+)"', LANDING))
         for target in set(re.findall(r'href="#([^"]+)"', LANDING)):

@@ -59,6 +59,13 @@
     .cta-note{max-width:56ch;margin:-4px 0 16px}
     .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
     .chip{font-size:.8rem;padding:6px 12px;border-radius:999px;border:1px solid var(--border);color:var(--muted);background:rgba(30,41,59,.6)}
+    .lang-gate{background:rgba(30,41,59,.8);border:1px solid rgba(234,179,8,.42);border-radius:16px;padding:14px 16px;margin:0 0 18px}
+    .lang-gate-title{font-size:.92rem;font-weight:700;color:var(--yellow-soft);margin:0 0 10px}
+    .lang-gate-grid{display:flex;flex-wrap:wrap;gap:8px}
+    .lang-pick{min-height:38px;padding:5px 13px;border-radius:999px;border:1px solid var(--border);background:var(--bg2);color:var(--text);font-weight:700;font-size:.88rem;cursor:pointer;font-family:inherit}
+    .lang-pick:hover{border-color:var(--yellow)}
+    .lang-pick[aria-pressed="true"]{background:var(--yellow);color:#1a1405;border-color:var(--yellow)}
+    .lang-gate-note{margin:10px 0 0;font-size:.86rem;font-weight:600;color:#86efac}
     /* phone mock */
     .phone{width:min(330px,100%);margin:0 auto;background:#0b1222;border:2px solid #2b3a55;border-radius:34px;padding:12px;box-shadow:0 30px 70px rgba(0,0,0,.45)}
     .screen{background:var(--bg);border-radius:24px;padding:16px 14px 14px;min-height:470px}
@@ -170,11 +177,28 @@
 <section class="hero">
   <div class="wrap grid">
     <div>
+      <div class="lang-gate" id="langWelcomeBar" role="region" aria-label="Choose your language">
+        <p class="lang-gate-title" id="langGateTitle">किस भाषा में बात करना चाहेंगे? · ಕನ್ನಡ · मराठी · ગુજરાતી · Choose your language first</p>
+        <div class="lang-gate-grid">
+          <button type="button" class="lang-pick" data-lang-pick="hi" aria-pressed="false">हिंदी</button>
+          <button type="button" class="lang-pick" data-lang-pick="mr" aria-pressed="false">मराठी</button>
+          <button type="button" class="lang-pick" data-lang-pick="hr" aria-pressed="false">हरियाणवी</button>
+          <button type="button" class="lang-pick" data-lang-pick="gu" aria-pressed="false">ગુજરાતી</button>
+          <button type="button" class="lang-pick" data-lang-pick="kn" aria-pressed="false">ಕನ್ನಡ</button>
+          <button type="button" class="lang-pick" data-lang-pick="ta" aria-pressed="false">தமிழ்</button>
+          <button type="button" class="lang-pick" data-lang-pick="te" aria-pressed="false">తెలుగు</button>
+          <button type="button" class="lang-pick" data-lang-pick="bn" aria-pressed="false">বাংলা</button>
+          <button type="button" class="lang-pick" data-lang-pick="ml" aria-pressed="false">മലയാളം</button>
+          <button type="button" class="lang-pick" data-lang-pick="en" aria-pressed="false">English</button>
+        </div>
+        <p class="lang-gate-note" id="langPickedNote" aria-live="polite" hidden></p>
+      </div>
       <p class="eyebrow">Scaler · India Runs on Voice</p>
-      <h1>Say the deal. We check it says <em>what you meant</em>.</h1>
-      <p class="lead">Vyapar-Voice is a voice-first negotiation assistant for India's artisans. Speak in your own language to any buyer. Before anything is sent, it reads the price, quantity and date back to you — and asks when two numbers sound alike.</p>
+      <h1 id="heroTitle">Say the deal. We check it says <em>what you meant</em>.</h1>
+      <p class="lead" id="heroLead">Vyapar-Voice is a voice-first negotiation assistant for India's artisans. Speak in your own language to any buyer. Before anything is sent, it reads the price, quantity and date back to you — and asks when two numbers sound alike.</p>
       <div class="cta-row">
-        <a class="btn btn-primary" data-buyer href="/static/two-sided-demo.html?new=1">Use the product →</a>
+        <a id="heroUseBtn" class="btn btn-primary" data-buyer href="/static/two-sided-demo.html?new=1">Use the product →</a>
+        <a class="btn btn-ghost" id="heroDeskBtn" data-product href="/app">🎙 Open Artisan Desk →</a>
         <a class="btn btn-ghost" href="https://youtu.be/vwILFdDneSI" target="_blank" rel="noopener">▶ Watch the demo</a>
         <a class="btn btn-ghost" href="#install">📲 Install on your phone</a>
       </div>
@@ -394,13 +418,114 @@
   </div>
 </footer>
 
-<script src="/static/qr.js?v=56"></script>
+<script src="/static/qr.js?v=57"></script>
 <script>
 (function(){
   var PRODUCT_URL = "/app"; // the artisan's trade desk (also what an installed app opens): single place to change it
   var BUYER_URL = "/static/two-sided-demo.html?new=1"; // "Use the product": both sides of the sample trade in one screen
   document.querySelectorAll("[data-product]").forEach(function(a){ a.setAttribute("href", PRODUCT_URL); });
   document.querySelectorAll("[data-buyer]").forEach(function(a){ a.setAttribute("href", BUYER_URL); });
+
+  var HERO_LANGS = {
+    en: {
+      title: "Say the deal. We check it says what you meant.",
+      lead: "Vyapar-Voice is a voice-first negotiation assistant for India's artisans. Speak in your own language to any buyer. Before anything is sent, it reads the price, quantity and date back to you — and asks when two numbers sound alike.",
+      useBtn: "Use the product →",
+      deskBtn: "🎙 Open Artisan Desk →",
+      picked: "English selected — you can switch languages anytime inside the app."
+    },
+    hi: {
+      title: "अपना सौदा बोलें। भेजने से पहले हम हर नंबर सुनवाकर जांचते हैं।",
+      lead: "व्यापार-वॉइस भारत के कारीगरों के लिए बोलकर चलने वाला व्यापार सहायक है। किसी भी खरीदार से अपनी भाषा में बात करें — भेजने से पहले कीमत, मात्रा और तारीख पढ़कर सुनाई जाती है।",
+      useBtn: "उत्पाद चलाएँ (खरीदार + कारीगर) →",
+      deskBtn: "🎙 कारीगर डेस्क खोलें →",
+      picked: "हिंदी चुनी गई — अब ऐप और डेस्क आपकी भाषा में खुलेंगे।"
+    },
+    mr: {
+      title: "तुमचा व्यवहार बोला. पाठवण्यापूर्वी प्रत्येक आकडा ऐकवून तपासला जातो.",
+      lead: "व्यापार-व्हॉइस भारतातील कारागिरांसाठी आवाजावर चालणारा व्यापार सहाय्यक आहे. कोणत्याही खरेदीदाराशी तुमच्या भाषेत बोला — पाठवण्यापूर्वी किंमत, संख्या आणि तारीख वाचून दाखवली जाते.",
+      useBtn: "डेमो पहा (खरेदीदार + कारागीर) →",
+      deskBtn: "🎙 कारागीर डेस्क उघडा →",
+      picked: "मराठी निवडली आहे — आता ॲप तुमच्या भाषेत उघडेल."
+    },
+    hr: {
+      title: "अपणा सौदा बोलो। भेजण तै पहलां हर नंबर सुणाकै जांचांगे।",
+      lead: "व्यापार-वॉइस कारीगरां खातर बोलकै चालण आला मददगार सै। किसी भी गाहक तै अपणी भाषा में बात करो — कीमत, गिनती और तारीख बोलकै सुणाई जागी।",
+      useBtn: "प्रोडक्ट चलाओ →",
+      deskBtn: "🎙 कारीगर डेस्क खोलो →",
+      picked: "हरियाणवी चुणी गई — अब ऐप थारी भाषा में खुलेगा।"
+    },
+    gu: {
+      title: "તમારો સોદો બોલો. મોકલતા પહેલાં દરેક આંકડો સાંભળીને તપાસીએ છીએ.",
+      lead: "વ્યાપાર-વોઇસ ભારતના કારીગરો માટે બોલીને ચાલતો વેપાર સહાયક છે. કોઈ પણ ખરીદદાર સાથે તમારી ભાષામાં વાત કરો — મોકલતા પહેલાં ભાવ, જથ્થો અને તારીખ વાંચી સંભળાવાય છે.",
+      useBtn: "પ્રોડક્ટ વાપરો (ખરીદદાર + કારીગર) →",
+      deskBtn: "🎙 કારીગર ડેસ્ક ખોલો →",
+      picked: "ગુજરાતી પસંદ થઈ — હવે એપ તમારી ભાષામાં ખુલશે."
+    },
+    kn: {
+      title: "ನಿಮ್ಮ ವ್ಯವಹಾರವನ್ನು ಮಾತನಾಡಿ. ಕಳುಹಿಸುವ ಮೊದಲು ಪ್ರತಿ ಸಂಖ್ಯೆಯನ್ನು ಕೇಳಿ ಖಚಿತಪಡಿಸುತ್ತೇವೆ.",
+      lead: "ವ್ಯಾಪಾರ-ವಾಯ್ಸ್ ಭಾರತದ ಕುಶಲಕರ್ಮಿಗಳಿಗಾಗಿ ಧ್ವನಿ ಆಧಾರಿತ ವ್ಯಾಪಾರ ಸಹಾಯಕ. ಯಾವುದೇ ಖರೀದಿದಾರರೊಂದಿಗೆ ನಿಮ್ಮ ಭಾಷೆಯಲ್ಲಿ ಮಾತನಾಡಿ — ಕಳುಹಿಸುವ ಮೊದಲು ಬೆಲೆ, ಪ್ರಮಾಣ ಮತ್ತು ದಿನಾಂಕವನ್ನು ಓದಿ ಕೇಳಿಸಲಾಗುತ್ತದೆ.",
+      useBtn: "ಉತ್ಪನ್ನ ಬಳಸಿ (ಖರೀದಿದಾರ + ಕುಶಲಕರ್ಮಿ) →",
+      deskBtn: "🎙 ಕುಶಲಕರ್ಮಿ ಡೆಸ್ಕ್ ತೆರೆಯಿರಿ →",
+      picked: "ಕನ್ನಡ ಆಯ್ಕೆಯಾಗಿದೆ — ಈಗ ಆಪ್ ನಿಮ್ಮ ಭಾಷೆಯಲ್ಲಿ ತೆರೆಯುತ್ತದೆ."
+    },
+    ta: {
+      title: "உங்கள் ஒப்பந்தத்தைப் பேசுங்கள். அனுப்புவதற்கு முன் ஒவ்வொரு எண்ணையும் கேட்டுச் சரிபார்ப்போம்.",
+      lead: "வியாபார்-வாய்ஸ் இந்தியக் கைவினைஞர்களுக்கான குரல் வழி வணிக உதவியாளர். எந்த வாங்குபவரிடமும் உங்கள் மொழியில் பேசுங்கள்.",
+      useBtn: "தயாரிப்பைப் பயன்படுத்துங்கள் →",
+      deskBtn: "🎙 கைவினைஞர் மேசை திற →",
+      picked: "தமிழ் தேர்ந்தெடுக்கப்பட்டது — இப்போது உங்கள் மொழியில் தொடரலாம்."
+    },
+    te: {
+      title: "మీ డీల్ మాట్లాడండి. పంపే ముందు ప్రతి సంఖ్యను వినిపిస్తూ సరిచూస్తాము.",
+      lead: "వ్యాపార్-వాయిస్ భారతీయ కళాకారుల కోసం వాయిస్ ఆధారిత వ్యాపార సహాయకుడు. ఏ కొనుగోలుదారుతోనైనా మీ భాషలో మాట్లాడండి.",
+      useBtn: "ప్రోడక్ట్ ఉపయోగించండి →",
+      deskBtn: "🎙 కళాకారుని డెస్క్ తెరవండి →",
+      picked: "తెలుగు ఎంచుకోబడింది — ఇప్పుడు మీ భాషలో కొనసాగవచ్చు."
+    },
+    bn: {
+      title: "আপনার ডিল বলুন। পাঠানোর আগে প্রতিটি সংখ্যা শুনে যাচাই করা হয়।",
+      lead: "ব্যাপার-ভয়েস ভারতের কারিগরদের জন্য ভয়েস-ভিত্তিক বাণিজ্য সহায়ক। যেকোনো ক্রেতার সাথে নিজের ভাষায় কথা বলুন।",
+      useBtn: "প্রোডাক্ট ব্যবহার করুন →",
+      deskBtn: "🎙 কারিগর ডেস্ক খুলুন →",
+      picked: "বাংলা নির্বাচিত হয়েছে — এখন আপনার ভাষায় চালিয়ে যেতে পারেন।"
+    },
+    ml: {
+      title: "നിങ്ങളുടെ കച്ചവടം സംസാരിക്കൂ. അയയ്ക്കുന്നതിന് മുൻപ് ഓരോ സംഖ്യയും കേട്ട് ഉറപ്പാക്കാം.",
+      lead: "വ്യാപാർ-വോയ്സ് ഇന്ത്യയിലെ കരകൗശല തൊഴിലാളികൾക്കായുള്ള ശബ്ദാധിഷ്ഠിത സഹായിയാണ്. ഏത് വാങ്ങുന്നയാളോടും നിങ്ങളുടെ ഭാഷയിൽ സംസാരിക്കൂ.",
+      useBtn: "പ്രോഡക്റ്റ് ഉപയോഗിക്കൂ →",
+      deskBtn: "🎙 ആർട്ടിസാൻ ഡെസ്ക് തുറക്കൂ →",
+      picked: "മലയാളം തിരഞ്ഞെടുത്തു — ഇനി നിങ്ങളുടെ ഭാഷയിൽ തുടരാം."
+    }
+  };
+  var langPicks = document.querySelectorAll("[data-lang-pick]");
+  var heroTitle = document.getElementById("heroTitle"), heroLead = document.getElementById("heroLead"),
+      heroUseBtn = document.getElementById("heroUseBtn"), heroDeskBtn = document.getElementById("heroDeskBtn"),
+      langPickedNote = document.getElementById("langPickedNote");
+  function applyLandingLang(code, showNote) {
+    var pack = HERO_LANGS[code];
+    if (!pack) return;
+    langPicks.forEach(function(b){ b.setAttribute("aria-pressed", String(b.getAttribute("data-lang-pick") === code)); });
+    if (heroTitle) heroTitle.textContent = pack.title;
+    if (heroLead) heroLead.textContent = pack.lead;
+    if (heroUseBtn) heroUseBtn.textContent = pack.useBtn;
+    if (heroDeskBtn) heroDeskBtn.textContent = pack.deskBtn;
+    if (langPickedNote && showNote) {
+      langPickedNote.textContent = pack.picked;
+      langPickedNote.hidden = false;
+    }
+  }
+  langPicks.forEach(function(btn){
+    btn.addEventListener("click", function(){
+      var code = btn.getAttribute("data-lang-pick");
+      try { localStorage.setItem("vyaparLang", code); } catch (e) {}
+      applyLandingLang(code, true);
+    });
+  });
+  try {
+    var savedLang = localStorage.getItem("vyaparLang");
+    if (savedLang && HERO_LANGS[savedLang] && savedLang !== "en") applyLandingLang(savedLang, false);
+  } catch (e) {}
 
   // The real product, live, inside the phone. Created only when the visitor taps (so the app's autofocus, microphone
   // prompt and loading cost never happen unasked), and only offered on wide screens (CSS hides the buttons below 900px).

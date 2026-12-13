@@ -2,6 +2,10 @@
 
 ## Phase-by-Phase Summary
 
+### Start-Page Language Selector & Kannada ↔ Hindi Cross-Language Trade (`v57`)
+- **First-screen language prompt on `/landing` (`static/landing.html`):** Added `#langWelcomeBar` above the hero headline asking users which language they are comfortable in first (one-tap pills across 10 languages: `hi`, `mr`, `hr`, `gu`, `kn`, `ta`, `te`, `bn`, `ml`, `en`), saving `localStorage.vyaparLang`, immediately translating the hero headline/copy/CTAs, and offering a direct **Open Artisan Desk** link alongside **Use the product**.
+- **Kannada buyer ↔ Hindi artisan end-to-end (`app/reply.py`, `app/buyer_intents.py`, `app/engine.py`, `app/verify.py`, `static/app.js`, `static/index.html`):** Added `REPLY_PACKS["kn"]` and `#replyLangSelect` Kannada option so `"Same as buyer"` replies to Kannada buyers in verified Kannada alongside the English copy; extended Kannada timeline suffixes (`ವಾರದಲ್ಲಿ`, `ದಿನದಲ್ಲಿ`) and haggle/accept cues (`700ಕ್ಕೆ ಕೊಡ್ತೀರಾ`, `ಆರ್ಡರ್ ಕನ್ಫರ್ಮ್ ಮಾಡಿ`). Cache `v57`.
+
 ### Artisan-First UX in My Work (`/artisan`) and Desk (`/app`)
 - **Localized buyer requests & 1-tap audio on `/artisan`:** `GET /api/artisan/overview` now returns `last_text_local` alongside `last_text`; buyer cards and buyer detail conversation bubbles show the buyer's request in the artisan's selected language (with the original English line softly below) and add a `🔊` listen button using `/api/tts` with `speechSynthesis` fallback.
 - **No dead-end empty state on `/artisan` Today tab:** when `needs_reply` is 0, **My Work** offers 1-tap **Read new buyer message** (`/app?paste=1`, which unfolds the buyer paste box without autofocusing) and **See all buyers** (switching directly to the Buyers tab when existing/sample buyers are present).

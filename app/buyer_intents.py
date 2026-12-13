@@ -64,7 +64,7 @@ _HAGGLE = (
     r"kam\s*(?:kar|karo|kijiye|kijiey|kar\s+sakte|kar\s+do)|kami\s*(?:kara|karu\s+shakta)|ochh?u\s*karo|"
     r"(?<=\d)\s*(?:mein|me|madhye|ma)\s*(?:ho\s*jayega|ho\s*jaega|milega|de\s*do|dedo|chalega|jamel|dya|milel|chalel|thase|apso|malse)|"
     # Tamil / Telugu / Bengali / Kannada / Malayalam
-    r"குறைக்க|குறைவாக|குறைத்து|తగ్గించ|తక్కువ|কমান|কম\s*করুন|কমে|ಕಡಿಮೆ\s*ಮಾಡಿ|ಕಡಿಮೆ|കുറയ്ക്ക|കുറവ്|"
+    r"குறைக்க|குறைவாக|குறைத்து|తగ్గించ|తక్కువ|কমান|কম\s*করুন|কমে|ಕಡಿಮೆ\s*ಮಾಡಿ|ಕಡಿಮೆ|(?<=\d)\s*ಕ್ಕೆ\s*(?:ಕೊಡ್ತೀರಾ|ಆಗುತ್ತಾ|ನಡೆಯುತ್ತಾ)|കുറയ്ക്ക|കുറവ്|"
     # English (kept here so one place answers "is this haggling?")
     r"can\s+you\s+do|could\s+you\s+(?:do|reduce|lower)|how\s+about|reduce\s+to|lower\s+to|last\s+price|best\s+price|if\s+we\s+order"
 )
@@ -76,7 +76,7 @@ _AGREE_STRONG = (
     r"मंज़ूर|मंजूर|पक्का|कन्फर्म|कंफर्म|सौदा\s+पक्का|ले\s+लेंगे|हम\s+लेंगे|मान्य|होकार|घेऊ|"
     r"ઓર્ડર\s+કન્ફર્મ|કન્ફર્મ|પાક્કું|મંજૂર|લઈશું|"
     r"manzoor|manzur|pakka|confirm|done\s+deal|le\s+lenge|gheu|"
-    r"ஒப்புக்கொள்|சரி\s+ஆர்டர்|అంగీకరిస్తున్నాము|অনুমোদন|ಒಪ್ಪಿದ್ದೇವೆ|സമ്മതിക്കുന്നു"
+    r"ஒப்புக்கொள்|சரி\s+ஆர்டர்|అంగీకరిస్తున్నాము|অনুমোদন|ಒಪ್ಪಿದ್ದೇವೆ|ಒಪ್ಪಿದ್ದೇನೆ|ಆರ್ಡರ್\s+ಕನ್ಫರ್ಮ್|ಕನ್ಫರ್ಮ್\s+ಮಾಡಿ|സമ്മതിക്കുന്നു"
 )
 _AGREE_WEAK = (
     r"ठीक\s+है|ठीक\s+रहेगा|ठीक\s+आहे|बरोबर\s+आहे|ઠીક\s+છે|સારું|ચાલશે|theek\s+hai|thik\s+hai|chalega|aahe\s+theek"
@@ -224,8 +224,8 @@ _PRICE_MENTIONS = [
         r"(?<![\d.])(?P<n>\d+(?:\.\d+)?)\s*(?P<inr>rupees?|rupaye|rs\.?|inr|रुपय\S*|रूपय\S*|रुपए|रु\b|રૂપિ\S*|રૂ\b|ரூபாய்|రూపాయ\S*|টাকা|ರೂಪಾಯಿ|രൂപ)",
         re.I,
     ),
-    # "700 में हो जाएगा" / "700 madhye jamel" / "700 માં થશે": a bare price before a haggling postposition
-    re.compile(r"(?<![\d.])(?P<n>\d+(?:\.\d+)?)\s*(?:में|मे|मध्ये|માં|mein|madhye)(?![A-Za-z\u0900-\u0DFF])", re.I),
+    # "700 में हो जाएगा" / "700 madhye jamel" / "700 માં થશે" / "700ಕ್ಕೆ ಕೊಡ್ತೀರಾ": a bare price before a haggling postposition
+    re.compile(r"(?<![\d.])(?P<n>\d+(?:\.\d+)?)\s*(?:में|मे|मध्ये|માં|mein|madhye|ಕ್ಕೆ)(?![A-Za-z\u0900-\u0DFF])", re.I),
 ]
 
 

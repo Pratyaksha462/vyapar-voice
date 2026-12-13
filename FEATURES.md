@@ -144,7 +144,7 @@ flowchart LR
     UI -->|"/api/confirm /orders"| REC
 ```
 
-The back end is **one FastAPI module** (`app/main.py`, routes, SQLite access, rate limits) over small, pure-function modules (engine, verify, floor, deadlines, brief, …). The front end is **static files** served from `/static` (service worker `static/sw.js`, network-first, cache name `vyapar-voice-shell-v56`). All state is in one SQLite file, scoped by the `X-Device-Id` header (a random id the browser generates and keeps in `localStorage`).
+The back end is **one FastAPI module** (`app/main.py`, routes, SQLite access, rate limits) over small, pure-function modules (engine, verify, floor, deadlines, brief, …). The front end is **static files** served from `/static` (service worker `static/sw.js`, network-first, cache name `vyapar-voice-shell-v57`). All state is in one SQLite file, scoped by the `X-Device-Id` header (a random id the browser generates and keeps in `localStorage`).
 
 ### 2.2 Journey A: the artisan quotes a buyer
 
@@ -298,7 +298,7 @@ Each entry: **What** the user sees · **How** it works · **Code** · **Tests** 
 
 - **What:** panel 1 shows the buyer's message, a **"Buyer wrote: हिंदी/मराठी/ગુજરાતી/English"** chip and a spoken summary in the artisan's language that says what the buyer *means*: a haggle at ₹700 is "an offer of ₹700", never agreement to ₹800; *"ठीक है, पर दाम कम करो"* is haggling, not a yes.
 - **How:** language detection (en / hi-Deva / hi-Latn / mr / gu / other), a multilingual intent lexicon (inquiry, haggling, acceptance, sample request, question, price question) with priority rules, `buyer_entities` as reply context (`_apply_buyer_context`): product, MOQ, price, deadline carry into the reply (a stance of *accept* carries price/timeline/quantity from context). **Reply language** (`reply_lang`: *Same as buyer* / English / हिंदी / मराठी / ગુજરાતી) controls what the buyer receives: the quote appears in the buyer's language with the **English copy** beneath, both highlighted and both verified; Roman-script Hinglish buyers get English; languages without a template get English with a note.
-- **Tests:** `tests/test_buyer_language.py` (36), `tests/test_buyer_deadline.py`, `tests/test_acceptance.py`.
+- **Tests:** `tests/test_buyer_language.py` (37), `tests/test_buyer_deadline.py`, `tests/test_acceptance.py`.
 
 **Terse numbers (task M4, `app/buyer_numbers.py`).** The reader no longer turns a bare number into "N pieces" (a silent guess: `150 for 3` used to become 150 pieces and `reduce by 50` 50 pieces). Each number's role comes from the words around it: a currency, `per piece`, `each` or `at` makes it a price (`at` means each, `for` means the whole lot); `need`, `nos` or a unit word make it a quantity; `reduce by`, `off` or `%` make it a discount; `under`, `max` or `up to` make it a ceiling; samples, order numbers, phone numbers and a Hindi number word inside an English sentence (`do you make…`) are ignored; dozens become counts. Anything still ambiguous (`150`, `150 for 3`, `3 x 150`, `50 pieces, 800`) is **flagged, not guessed**: the artisan hears (in their language, numbers only, no Latin text for the voice) that it is unclear and to ask the buyer, the response carries `clarify_question_en` (English, for the buyer: *Just to confirm what you meant by "150 for 3": which number is the price and which is the quantity, and is the price per piece or the total?*), the existing warning line shows it as *Ask the buyer: …*, and the intents include `unclear_numbers`. Misspellings such as `ruppes`, `rupes`, `rupiya`, `dolars` and the price mark `150/-` are understood, and the artisan's reply box now reads `3 pieces at 150` (it used to drop the price). New additive response fields on `/api/translate-buyer`: `buyer_numbers`, `clarify_question_en`, `number_note`. Tests: `tests/test_buyer_numbers.py`. Limits: English and Hinglish are covered most; Hindi, Marathi and Gujarati get the common cues; the artisan's own reply box still reads a bare `150 for 3` as a quantity of 150.
 
@@ -341,7 +341,7 @@ See [section 2.6](#26-journey-e-schemes-and-my-ids). The page builds from `GET /
 ### F18. Offline-tolerant PWA
 
 - **What:** installable (manifest + `beforeinstallprompt`), mobile-first (`390×844` keyboard UX), three tabs, primary reviewed languages (hi, mr, hr, gu) plus a collapsible *More languages (beta)*, an online/offline badge fed by `/api/health`.
-- **How:** `static/sw.js` is network-first for pages and caches the shell only; **its cache name must be bumped whenever any static file changes** (currently `vyapar-voice-shell-v56`; asset URLs carry `?v=56`). Everything that reads or writes data needs the server.
+- **How:** `static/sw.js` is network-first for pages and caches the shell only; **its cache name must be bumped whenever any static file changes** (currently `vyapar-voice-shell-v57`; asset URLs carry `?v=57`). Everything that reads or writes data needs the server.
 - **Tests:** `tests/test_pages.py`, `tests/test_release_docs.py` (no stale version quoted).
 
 ### F21. Buyer → artisan story (tasks M7 and M8): the **Use the product** experience
@@ -386,7 +386,7 @@ See [section 2.6](#26-journey-e-schemes-and-my-ids). The page builds from `GET /
 
 ### F19. Demo and judge tooling
 
-- **`/landing`** (task M5): a story page for a first-time visitor, with a drawing of the "fifty or fifteen?" moment (labelled *Illustration of the real flow*) and, on screens 900 px or wider, a **Try it live** button that loads the real product (`/app`) in a phone-sized frame only after a tap (so no microphone prompt or autofocus happens unasked). Statistics carry source links; the market funnel's last bar and the pilot targets are labelled *our estimate* and *targets, not results*. `/` opens it everywhere by default (task M6: a plain local run, `make demo`, Docker and Render; set `LANDING_AT_ROOT=false` to make `/` the product). Its main **Use the product** buttons open the **one-screen buyer + artisan demo** (F21, tasks M7 and M8; the link carries `?new=1` so a visitor from the story page starts a fresh demo), and the artisan app stays one click away (**Open the artisan app**, and the installed app still opens `/app`); the stage demo should use `/static/two-sided-demo.html`, `/demo` or `/app`. `tests/test_landing.py` (20).
+- **`/landing`** (task M5): a story page for a first-time visitor, with a drawing of the "fifty or fifteen?" moment (labelled *Illustration of the real flow*) and, on screens 900 px or wider, a **Try it live** button that loads the real product (`/app`) in a phone-sized frame only after a tap (so no microphone prompt or autofocus happens unasked). Statistics carry source links; the market funnel's last bar and the pilot targets are labelled *our estimate* and *targets, not results*. `/` opens it everywhere by default (task M6: a plain local run, `make demo`, Docker and Render; set `LANDING_AT_ROOT=false` to make `/` the product). Its main **Use the product** buttons open the **one-screen buyer + artisan demo** (F21, tasks M7 and M8; the link carries `?new=1` so a visitor from the story page starts a fresh demo), and the artisan app stays one click away (**Open the artisan app**, and the installed app still opens `/app`); the stage demo should use `/static/two-sided-demo.html`, `/demo` or `/app`. `tests/test_landing.py` (21).
 - **`/demo`**: two-sided split screen: an English buyer's WhatsApp-style chat ↔ the artisan's desk, linked by `postMessage` (origin and frame checked).
 - **`/noise-test`**: 20 prompts × (A) Browser mic, (B) typed or pasted text (also where any other speech service is scored) across quiet/medium/loud, with CSV export (`static/noise_prompts.json`, `docs/NOISE_TEST.md`).
 - **`DEMO_MODE=true`**: raises per-IP rate limits for back-to-back judge testing without disabling any gate.
@@ -631,7 +631,7 @@ Buyer-side understanding: English, Hinglish (Roman Hindi), Hindi, Marathi, Gujar
 | `static/inbox.html` + `inbox.js` | the artisan inbox (F21): New request, summary and Listen in hi / mr / hr / gu with English captions, the existing desk embedded for the reply |
 | `static/story_common.js` | shared by both: profile and request content, inbox strings, pure helpers (Node-tested), demo state, API helper |
 | `static/story.css` | layout for both story pages; reuses the product's theme, buttons and language pills |
-| `static/manifest.json`, `static/sw.js` | PWA install (`start_url` is `/app`) and offline shell (cache `vyapar-voice-shell-v56`) |
+| `static/manifest.json`, `static/sw.js` | PWA install (`start_url` is `/app`) and offline shell (cache `vyapar-voice-shell-v57`) |
 
 No framework, no bundler, no build step. Pure logic is kept in small files that run in both the browser and Node so it can be unit-tested.
 
@@ -688,7 +688,7 @@ make import-chat FILE=chat.txt # review every Buyer line of a pasted conversatio
 
 ### 11.2 What is automated
 
-**857 automated tests** across 37 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
+**859 automated tests** across 37 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
 
 | Area | Test files |
 |---|---|

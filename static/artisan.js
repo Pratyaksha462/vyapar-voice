@@ -27,6 +27,7 @@
       deliveryBy: "Delivery by", leadTime: "Lead time", receipt: "Receipt", receiptOk: "Receipt checked ✓", receiptBad: "Receipt does not match",
       each: "each", total: "total",
       sampleNote: "Orders marked SIMULATED or SAMPLE come from the sample demo, not from a real trade.",
+      listen: "🔊 Listen", listening: "🔊 Speaking...", readNewBuyer: "📥 Read new buyer message", seeBuyers: "See all buyers ({n})",
     },
     hi: {
       title: "मेरा काम", idMissing: "अपना नाम और जगह जोड़ें", deskLink: "🎙 डेस्क", shopLink: "🏪 मेरी दुकान",
@@ -45,6 +46,7 @@
       deliveryBy: "डिलीवरी की तारीख", leadTime: "समय", receipt: "रसीद", receiptOk: "रसीद ठीक है ✓", receiptBad: "रसीद मेल नहीं खाती",
       each: "प्रति पीस", total: "कुल",
       sampleNote: "SIMULATED या SAMPLE वाले ऑर्डर सैंपल डेमो के हैं, असली सौदे के नहीं।",
+      listen: "🔊 सुनें", listening: "🔊 बोल रहा है...", readNewBuyer: "📥 नया खरीदार संदेश पढ़ें", seeBuyers: "सभी खरीदार देखें ({n})",
     },
     mr: {
       title: "माझे काम", idMissing: "तुमचे नाव आणि ठिकाण जोडा", deskLink: "🎙 डेस्क", shopLink: "🏪 माझी दुकान",
@@ -63,6 +65,7 @@
       deliveryBy: "डिलिव्हरी तारीख", leadTime: "वेळ", receipt: "पावती", receiptOk: "पावती बरोबर ✓", receiptBad: "पावती जुळत नाही",
       each: "प्रति नग", total: "एकूण",
       sampleNote: "SIMULATED किंवा SAMPLE असलेल्या ऑर्डर नमुना डेमोच्या आहेत, खऱ्या व्यवहाराच्या नाहीत.",
+      listen: "🔊 ऐका", listening: "🔊 बोलत आहे...", readNewBuyer: "📥 नवीन खरेदीदार संदेश वाचा", seeBuyers: "सर्व खरेदीदार पहा ({n})",
     },
     hr: {
       title: "मेरा काम", idMissing: "अपणा नाम अर जगह जोड़ ले", deskLink: "🎙 डेस्क", shopLink: "🏪 म्हारी दुकान",
@@ -81,6 +84,7 @@
       deliveryBy: "डिलीवरी की तारीख", leadTime: "टेम", receipt: "रसीद", receiptOk: "रसीद ठीक सै ✓", receiptBad: "रसीद मेल कोनी खांदी",
       each: "प्रति पीस", total: "कुल",
       sampleNote: "SIMULATED या SAMPLE आळे ऑर्डर सैंपल डेमो के सै, असली सौदे के कोनी।",
+      listen: "🔊 सुणो", listening: "🔊 बोल रह्या सै...", readNewBuyer: "📥 नया खरीदार संदेस पढ़ो", seeBuyers: "सारे खरीदार देखो ({n})",
     },
     gu: {
       title: "મારું કામ", idMissing: "તમારું નામ અને જગ્યા ઉમેરો", deskLink: "🎙 ડેસ્ક", shopLink: "🏪 મારી દુકાન",
@@ -99,6 +103,7 @@
       deliveryBy: "ડિલિવરીની તારીખ", leadTime: "સમય", receipt: "રસીદ", receiptOk: "રસીદ બરાબર ✓", receiptBad: "રસીદ મળતી નથી",
       each: "પ્રતિ પીસ", total: "કુલ",
       sampleNote: "SIMULATED અથવા SAMPLE વાળા ઓર્ડર નમૂનાના ડેમોના છે, સાચા વેપારના નથી.",
+      listen: "🔊 સાંભળો", listening: "🔊 બોલી રહ્યું છે...", readNewBuyer: "📥 નવો ખરીદદાર સંદેશ વાંચો", seeBuyers: "બધા ખરીદદારો જુઓ ({n})",
     },
   };
   const LOCALE = { hi: "hi-IN", mr: "mr-IN", hr: "hi-IN", gu: "gu-IN", en: "en-IN" };
@@ -181,20 +186,74 @@
   }
   function replyHref(dealId) { return `/app?deal=${encodeURIComponent(dealId)}`; }
 
+  let activeAudio = null;
+  let speakingBtn = null;
+  function stopAudio() {
+    if (activeAudio) { try { activeAudio.pause(); activeAudio.src = ""; } catch (e) { /* ignore */ } activeAudio = null; }
+    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) { /* ignore */ }
+    if (speakingBtn) { speakingBtn.textContent = tr("listen"); speakingBtn = null; }
+  }
+  function speakWithBrowser(text, onEnd) {
+    try {
+      if (!window.speechSynthesis) { onEnd(); return; }
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = LOCALE[state.lang] || "hi-IN";
+      u.onend = onEnd;
+      u.onerror = onEnd;
+      window.speechSynthesis.speak(u);
+    } catch (e) { onEnd(); }
+  }
+  async function speakSummary(text, btn) {
+    if (!text) return;
+    if (speakingBtn === btn) { stopAudio(); return; }
+    stopAudio();
+    speakingBtn = btn;
+    btn.textContent = tr("listening");
+    const done = () => { if (speakingBtn === btn) { btn.textContent = tr("listen"); speakingBtn = null; } };
+    try {
+      const res = await fetch("/api/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Device-Id": deviceId() },
+        body: JSON.stringify({ text: String(text).slice(0, 1200), lang: state.lang === "hr" ? "hi" : state.lang }),
+      });
+      if (!res.ok) throw new Error("tts");
+      const url = URL.createObjectURL(await res.blob());
+      const audio = new Audio(url);
+      activeAudio = audio;
+      const cleanup = () => { URL.revokeObjectURL(url); if (activeAudio === audio) activeAudio = null; done(); };
+      audio.onended = cleanup;
+      audio.onerror = () => { cleanup(); speakWithBrowser(text, done); };
+      await audio.play();
+    } catch (e) {
+      speakWithBrowser(text, done);
+    }
+  }
+  function listenButton(text) {
+    const btn = el("button", { type: "button", class: "btn btn-small btn-secondary", text: tr("listen") });
+    btn.addEventListener("click", () => speakSummary(text, btn));
+    return btn;
+  }
+
   function buyerCard(b) {
     const where = [b.buyer_place, dateOf(b.updated_at)].filter(Boolean).join(" · ");
     const open = el("button", { type: "button", class: "btn btn-small btn-secondary", text: tr("open") });
-    open.addEventListener("click", () => openBuyer(b.deal_id));
+    open.addEventListener("click", () => { stopAudio(); openBuyer(b.deal_id); });
     const meta = [tr("messages", { n: b.message_count })];
     if (b.orders) meta.push(b.orders_total_inr > 0 ? tr("ordersLine", { n: b.orders, total: inr(b.orders_total_inr) }) : tr("ordersCount", { n: b.orders }));
+    const preview = (state.lang !== "en" && b.last_text_local) ? b.last_text_local : b.last_text;
+    const orig = (state.lang !== "en" && b.last_text_local && b.last_text && b.last_text_local !== b.last_text) ? b.last_text : "";
+    const speakText = preview || askedLine(b.asked) || b.last_text;
+    const reply = el("a", { class: "btn btn-small btn-confirm", href: replyHref(b.deal_id), text: tr("reply") });
+    reply.addEventListener("click", stopAudio);
     return el("article", { class: `ar-card ar-buyer${b.needs_reply ? " is-waiting" : ""}`, "data-deal": String(b.deal_id) },
       el("div", { class: "ar-card-head" }, el("strong", { text: b.label }), statusChip(b)),
       where ? el("p", { class: "ar-sub", text: where }) : null,
-      b.last_text ? el("p", { class: "ar-last", text: b.last_text }) : null,
+      preview ? el("p", { class: "ar-last", text: preview }) : null,
+      orig ? el("p", { class: "ar-last-orig", text: orig }) : null,
       askedLine(b.asked) ? el("p", { class: "ar-asked", text: askedLine(b.asked) }) : null,
       el("p", { class: "ar-meta", text: meta.join(" · ") }),
       el("div", { class: "ar-actions" },
-        el("a", { class: "btn btn-small btn-confirm", href: replyHref(b.deal_id), text: tr("reply") }), open));
+        reply, speakText ? listenButton(speakText) : null, open));
   }
 
   function orderCard(o) {
@@ -239,7 +298,7 @@
     clear($("arLangs"));
     LANGS.forEach((l) => {
       const pill = el("button", { type: "button", class: `lang-pill${l.code === state.lang ? " active" : ""}`, role: "radio", "aria-checked": String(l.code === state.lang), "data-lang": l.code, text: l.label });
-      pill.addEventListener("click", () => { state.lang = l.code; saveLang(l.code); renderAll(); });
+      pill.addEventListener("click", () => { stopAudio(); state.lang = l.code; saveLang(l.code); renderAll(); });
       $("arLangs").appendChild(pill);
     });
   }
@@ -269,7 +328,19 @@
     const d = state.data;
     pane.appendChild(el("h2", { class: "ar-h", text: tr("needsReply") }));
     const waiting = d.buyers.filter((b) => b.needs_reply).slice(0, 5);
-    if (!waiting.length) pane.appendChild(el("p", { class: "ar-empty", text: tr("upToDate") }));
+    if (!waiting.length) {
+      pane.appendChild(el("p", { class: "ar-empty", text: tr("upToDate") }));
+      const readNew = el("a", { class: "btn btn-small btn-primary", href: "/app?paste=1", text: tr("readNewBuyer") });
+      readNew.addEventListener("click", stopAudio);
+      const seeAll = d.buyers.length
+        ? (() => {
+            const btn = el("button", { type: "button", class: "btn btn-small btn-secondary", text: tr("seeBuyers", { n: d.buyers.length }) });
+            btn.addEventListener("click", () => { stopAudio(); state.tab = "buyers"; renderAll(); });
+            return btn;
+          })()
+        : null;
+      pane.appendChild(el("div", { class: "ar-actions ar-empty-actions" }, readNew, seeAll));
+    }
     waiting.forEach((b) => pane.appendChild(buyerCard(b)));
     pane.appendChild(el("h2", { class: "ar-h", text: tr("latestOrders") }));
     if (!d.orders.length) pane.appendChild(el("p", { class: "ar-empty", text: tr("noOrders") }));
@@ -286,12 +357,15 @@
     const b = state.data.buyers.find((x) => x.deal_id === state.openDeal);
     if (!b) { state.openDeal = null; renderBuyers(pane); return; }
     const back = el("button", { type: "button", class: "btn btn-small btn-secondary ar-back", text: tr("back") });
-    back.addEventListener("click", () => { state.openDeal = null; state.detail = null; renderAll(); });
+    back.addEventListener("click", () => { stopAudio(); state.openDeal = null; state.detail = null; renderAll(); });
     pane.appendChild(back);
+    const speakText = (state.lang !== "en" && b.last_text_local) ? b.last_text_local : (askedLine(b.asked) || b.last_text);
+    const reply = el("a", { class: "btn btn-small btn-confirm", href: replyHref(b.deal_id), text: tr("reply") });
+    reply.addEventListener("click", stopAudio);
     pane.appendChild(el("article", { class: `ar-card${b.needs_reply ? " is-waiting" : ""}` },
       el("div", { class: "ar-card-head" }, el("strong", { text: b.label }), statusChip(b)),
       askedLine(b.asked) ? el("p", { class: "ar-asked", text: askedLine(b.asked) }) : null,
-      el("div", { class: "ar-actions" }, el("a", { class: "btn btn-small btn-confirm", href: replyHref(b.deal_id), text: tr("reply") }))));
+      el("div", { class: "ar-actions" }, reply, speakText ? listenButton(speakText) : null)));
 
     // what the artisan knows about this buyer: typed by the artisan, kept on this phone
     const name = el("input", { type: "text", maxLength: 80, value: b.buyer_name || "", id: "arBuyerName", autocomplete: "off" });
@@ -335,8 +409,13 @@
 
   function bubble(t) {
     const fromBuyer = t.role === "buyer";
+    const text = (fromBuyer && state.lang !== "en" && t.secondary_text) ? t.secondary_text : t.primary_text;
+    const orig = (fromBuyer && state.lang !== "en" && t.secondary_text && t.primary_text && t.secondary_text !== t.primary_text)
+      ? el("div", { class: "ar-last-orig", text: String(t.primary_text) })
+      : null;
     return el("li", { class: `ar-bubble ${fromBuyer ? "from-buyer" : "from-you"}` },
-      el("small", { text: `${fromBuyer ? tr("buyerWord") : tr("youWord")} · ${dateOf(t.created_at)}` }), String(t.primary_text || ""));
+      el("small", { text: `${fromBuyer ? tr("buyerWord") : tr("youWord")} · ${dateOf(t.created_at)}` }),
+      String(text || ""), orig);
   }
 
   async function loadDetail(dealId) {
@@ -398,12 +477,14 @@
   function init() {
     state.lang = loadLang();
     document.querySelectorAll("#arTabs .app-tab").forEach((btn) => btn.addEventListener("click", () => {
+      stopAudio();
       state.tab = btn.dataset.tab;
       if (state.tab !== "buyers") { state.openDeal = null; state.detail = null; }
       renderAll();
     }));
     $("arRetry").addEventListener("click", () => load());
-    document.addEventListener("visibilitychange", () => { if (!document.hidden && !state.loading) load({ silent: true }); });
+    document.addEventListener("visibilitychange", () => { if (document.hidden) stopAudio(); else if (!state.loading) load({ silent: true }); });
+    window.addEventListener("pagehide", stopAudio);
     window.addEventListener("pageshow", (e) => { if (e.persisted && !state.loading) load({ silent: true }); });
     renderAll();
     load();

@@ -2451,6 +2451,98 @@ if (els.quoteSheetBtn) els.quoteSheetBtn.addEventListener("click", openQuoteShee
 if (els.closeQuoteModalBtn) els.closeQuoteModalBtn.addEventListener("click", () => els.quoteModal.classList.add("hidden"));
 if (els.printQuoteBtn) els.printQuoteBtn.addEventListener("click", () => window.print());
 
+const DESK_UI = {
+  en: {
+    workLink: "📋 My Work",
+    tabNegotiate: "🎙 Negotiate",
+    tabDeals: "📋 Saved Deals",
+    tabShop: "🏪 My Shop",
+    buyerCardLabel: "📩 Read / Listen to New Buyer Message",
+    listenBuyer: "🔊 Listen in Own Language",
+    listenThread: "🔊 Listen",
+    threadHeading: "💬 Conversation Log",
+    micIdle: "Tap to Speak (Bolein)",
+    confirmBtn: "✓ Haan, Theek Hai (Confirm)",
+    voiceEditBtn: "✎ Speak Changes",
+  },
+  hi: {
+    workLink: "📋 मेरा काम",
+    tabNegotiate: "🎙 मोल-भाव",
+    tabDeals: "📋 सहेजे गए सौदे",
+    tabShop: "🏪 मेरी दुकान",
+    buyerCardLabel: "📩 खरीदार का नया संदेश पढ़ें / सुनें",
+    listenBuyer: "🔊 खरीदार संदेश सुनें",
+    listenThread: "🔊 सुनें",
+    threadHeading: "💬 बातचीत का रिकॉर्ड",
+    micIdle: "बोलने के लिए दबाएँ",
+    confirmBtn: "✓ हाँ, ठीक है (पक्का करें)",
+    voiceEditBtn: "✎ बदलाव बोलें",
+  },
+  mr: {
+    workLink: "📋 माझे काम",
+    tabNegotiate: "🎙 वाटाघाटी",
+    tabDeals: "📋 जतन केलेले व्यवहार",
+    tabShop: "🏪 माझे दुकान",
+    buyerCardLabel: "📩 खरेदीदाराचा नवीन संदेश वाचा / ऐका",
+    listenBuyer: "🔊 खरेदीदार संदेश ऐका",
+    listenThread: "🔊 ऐका",
+    threadHeading: "💬 संभाषणाची नोंद",
+    micIdle: "बोलण्यासाठी दाबा",
+    confirmBtn: "✓ हो, बरोबर आहे (नक्की करा)",
+    voiceEditBtn: "✎ बदल बोला",
+  },
+  hr: {
+    workLink: "📋 मेरा काम",
+    tabNegotiate: "🎙 सौदा / मोल-भाव",
+    tabDeals: "📋 सहेजे सौदे",
+    tabShop: "🏪 मेरी दुकान",
+    buyerCardLabel: "📩 गाहक का नया संदेश पढ़ें / सुणें",
+    listenBuyer: "🔊 गाहक संदेश सुणें",
+    listenThread: "🔊 सुणें",
+    threadHeading: "💬 बातचीत का हिसाब",
+    micIdle: "बोलण खातर दबाओ",
+    confirmBtn: "✓ हाँ, ठीक सै (पक्का करो)",
+    voiceEditBtn: "✎ बदलाव बोलो",
+  },
+  gu: {
+    workLink: "📋 મારું કામ",
+    tabNegotiate: "🎙 સોદાબાજી",
+    tabDeals: "📋 સાચવેલા સોદા",
+    tabShop: "🏪 મારી દુકાન",
+    buyerCardLabel: "📩 ખરીદનારનો નવો સંદેશ વાંચો / સાંભળો",
+    listenBuyer: "🔊 ખરીદનાર સંદેશ સાંભળો",
+    listenThread: "🔊 સાંભળો",
+    threadHeading: "💬 વાતચીતની નોંધ",
+    micIdle: "બોલવા માટે દબાવો",
+    confirmBtn: "✓ હા, બરાબર છે (પાકું કરો)",
+    voiceEditBtn: "✎ ફેરફાર બોલો",
+  },
+};
+
+function applyDeskLanguage(lang = state.lang) {
+  if (document.body.classList.contains("thread-mode") || document.body.classList.contains("embedded")) return;
+  const copy = DESK_UI[lang] || DESK_UI.en;
+  const setText = (selector, text) => {
+    const el = document.querySelector(selector);
+    if (el && text) el.textContent = text;
+  };
+  setText("#workLink", copy.workLink);
+  setText('.app-tab[data-tab="negotiate"]', copy.tabNegotiate);
+  setText('.app-tab[data-tab="deals"]', copy.tabDeals);
+  setText('.app-tab[data-tab="shop"]', copy.tabShop);
+  setText("#tab-negotiate .buyer-card .card-label", copy.buyerCardLabel);
+  setText("#listenThreadBuyerBtn", copy.listenThread);
+  setText("#threadHeading", copy.threadHeading);
+  setText("#confirmBtn", copy.confirmBtn);
+  setText("#voiceEditBtn", copy.voiceEditBtn);
+  if (els.listenBuyerBtn && !els.listenBuyerBtn.disabled) {
+    els.listenBuyerBtn.textContent = copy.listenBuyer;
+  }
+  if (els.micLabel && state.phase === "IDLE") {
+    els.micLabel.textContent = copy.micIdle;
+  }
+}
+
 // 7a. Language switcher
 async function setLang(lang, { rerender = true } = {}) {
   if (!LANGS[lang]) return;
@@ -2460,6 +2552,7 @@ async function setLang(lang, { rerender = true } = {}) {
   applySetupLanguage();
   applyAssistLanguage();
   applyThreadDeskLabels();
+  applyDeskLanguage(lang);
 
   els.langPills.forEach((pill) => {
     const active = pill.dataset.lang === lang;
@@ -2517,6 +2610,9 @@ const cfg = LANGS[lang];
     const speakBuyer = !(draftVisible && !els.verifyGate.classList.contains("hidden"));
     translateBuyerMessage(buyerMsg, { speak: speakBuyer, isRerender: true });
   }
+  if (state.conversationThread.length) {
+    renderThread();
+  }
 }
 
 function setBuyerContext(entities) {
@@ -2547,37 +2643,47 @@ function setBuyerContext(entities) {
 
 function renderThread() {
   if (!els.threadCard || !els.threadList) return;
+  const listenBtn = document.getElementById("listenThreadBuyerBtn");
   if (!state.conversationThread.length) {
     els.threadCard.classList.add("hidden");
     els.threadList.innerHTML = "";
+    if (listenBtn) listenBtn.classList.add("hidden");
     return;
   }
   els.threadCard.classList.remove("hidden");
   els.threadList.innerHTML = "";
+  let latestBuyerAudio = "";
   state.conversationThread.forEach((turn) => {
     const li = document.createElement("li");
     li.className = `thread-turn ${turn.role}`;
 
     const role = document.createElement("span");
     role.className = "thread-role";
+    const localBuyerRole = { hi: "📩 खरीदार", mr: "📩 खरेदीदार", hr: "📩 खरीदार", gu: "📩 ખરીદદાર" }[state.lang] || "📩 Buyer (English)";
     role.textContent =
       turn.role === "buyer"
-        ? "📩 Buyer (English)"
+        ? localBuyerRole
         : turn.confirmed
           ? "✅ Your Reply (Confirmed)"
           : "⏳ Your Reply (Draft)";
 
+    const showLocalFirst = turn.role === "buyer" && state.lang !== "en" && turn.sub && turn.sub !== turn.primary;
     const primary = document.createElement("span");
     primary.className = "thread-primary";
-    primary.textContent = turn.primary;
+    primary.textContent = showLocalFirst ? turn.sub : turn.primary;
 
     const sub = document.createElement("span");
     sub.className = "thread-sub";
-    sub.textContent = turn.sub;
+    sub.textContent = showLocalFirst ? turn.primary : turn.sub;
+    if (turn.role === "buyer") latestBuyerAudio = turn.sub || turn.primary || latestBuyerAudio;
 
     li.append(role, primary, sub);
     els.threadList.appendChild(li);
   });
+  if (listenBtn) {
+    listenBtn.dataset.speakText = latestBuyerAudio;
+    listenBtn.classList.toggle("hidden", !latestBuyerAudio);
+  }
 }
 
 function recordBuyerTurn(englishMessage, translatedText) {
@@ -2837,6 +2943,13 @@ if (els.clearBuyerCtxBtn) {
 
 if (els.clearThreadBtn) {
   els.clearThreadBtn.addEventListener("click", startNewDealSession);
+}
+const listenThreadBuyerBtn = document.getElementById("listenThreadBuyerBtn");
+if (listenThreadBuyerBtn) {
+  listenThreadBuyerBtn.addEventListener("click", () => {
+    const txt = listenThreadBuyerBtn.dataset.speakText || "";
+    if (txt) speakText(txt, state.lang);
+  });
 }
 
 els.noiseTestBtn.addEventListener("click", triggerNoiseWarning);
@@ -3315,6 +3428,9 @@ if (/^\d+$/.test(threadParams.get("deal") || "")) {
   document.body.classList.add("deal-mode");
   const pasteCard = document.querySelector(".buyer-card");
   if (pasteCard) pasteCard.open = false;                   // "paste a new buyer message" stays one tap away, folded
+} else if (threadParams.get("paste") === "1") {
+  const pasteCard = document.querySelector(".buyer-card");
+  if (pasteCard) pasteCard.open = true;
 }
 // X1: the demo tools (Quick Test chips) are not on the product screen; ?tools=1 brings them back for a rehearsal or as a backup.
 if (threadParams.get("tools") === "1") document.body.classList.add("show-demo-tools");

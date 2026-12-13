@@ -18,7 +18,7 @@
   <meta name="apple-mobile-web-app-title" content="VyaparVoice" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 
-  <link rel="stylesheet" href="/static/styles.css?v=55" />
+  <link rel="stylesheet" href="/static/styles.css?v=56" />
 </head>
 <body>
   <main class="container app-shell">
@@ -476,7 +476,10 @@
       <section id="threadCard" class="card thread-card hidden" aria-labelledby="threadHeading">
         <div class="card-header">
           <span id="threadHeading" class="card-label">Negotiation Conversation (Saved)</span>
-          <button id="clearThreadBtn" type="button" class="btn-small">New Deal</button>
+          <div class="audio-row">
+            <button id="listenThreadBuyerBtn" type="button" class="btn-small hidden">🔊 Listen</button>
+            <button id="clearThreadBtn" type="button" class="btn-small">New Deal</button>
+          </div>
         </div>
         <ul id="threadList" class="thread-list"></ul>
       </section>
@@ -602,7 +605,7 @@
     </div>
   </div>
 
-  <script src="/static/call_flow.js?v=55"></script>
-  <script src="/static/app.js?v=55"></script>
+  <script src="/static/call_flow.js?v=56"></script>
+  <script src="/static/app.js?v=56"></script>
 </body>
 </html>

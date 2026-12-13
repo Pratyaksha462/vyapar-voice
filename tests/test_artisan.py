@@ -115,6 +115,8 @@ class TestTheOverview(ApiCase):
         self.assertIn("50 sarees", first["asked"]["quantity"])
         self.assertEqual((first["asked"]["price"], first["asked"]["price_scope"], first["asked"]["deadline"]), ("$15", "unit", "20 January 2027"))
         self.assertEqual(first["last_text"], MSG_SILK)
+        self.assertTrue(first["last_text_local"], "localized buyer summary is returned alongside English")
+        self.assertNotEqual(first["last_text_local"], MSG_SILK)
         self.assertEqual(out["summary"]["needs_reply"], 1)
         self.assertEqual(out["summary"]["buyers"], 2)
 
@@ -348,6 +350,10 @@ class TestThePage(unittest.TestCase):
         self.assertRegex(app_js, r"resumeDeal\(state\.currentDealId, \{ keepTab:")   # ?tab=shop is not undone by a saved deal resuming
         self.assertRegex(app_js, r"if \(!keepTab\) switchTab\(\"negotiate\"\)")
         self.assertIn("/app?deal=", ARTISAN_JS)
+        self.assertIn("/app?paste=1", ARTISAN_JS)
+        self.assertIn("listenButton(", ARTISAN_JS)
+        self.assertIn('id="listenThreadBuyerBtn"', index)
+        self.assertIn('threadParams.get("paste")', app_js)
         self.assertIn("/app?tab=shop", ARTISAN_HTML)
 
     def test_the_way_in_from_the_demo_the_landing_and_the_proforma(self):

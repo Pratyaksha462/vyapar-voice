@@ -1874,7 +1874,7 @@ def artisan_overview(
         if deals:
             marks = ",".join("?" for _ in deals)
             for t in conn.execute(
-                f"SELECT deal_id, role, lang, primary_text, created_at FROM deal_turns "
+                f"SELECT deal_id, role, lang, primary_text, secondary_text, created_at FROM deal_turns "
                 f"WHERE device_id = ? AND deal_id IN ({marks}) ORDER BY id ASC",
                 (device_id, *[d["id"] for d in deals]),
             ).fetchall():
@@ -1992,6 +1992,7 @@ def artisan_overview(
             "updated_at": str(d["updated_at"] or ""),
             "message_count": len(turns),
             "last_text": " ".join(str(last["primary_text"] or "").split())[:160] if last else "",
+            "last_text_local": " ".join(str(last["secondary_text"] or "").split())[:160] if last else "",
             "last_role": str(last["role"]) if last else "",
             "last_lang": str(last["lang"]) if last else "",
             "asked": _asked_from_entities(d["buyer_entities"]),

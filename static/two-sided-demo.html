@@ -7,20 +7,20 @@
   <meta name="referrer" content="no-referrer" />
   <title>Vyapar-Voice — Two-sided demo</title>
   <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png" />
-  <link rel="stylesheet" href="/static/two-sided-demo.css?v=57" />
+  <link rel="stylesheet" href="/static/two-sided-demo.css?v=58" />
 </head>
 <body>
   <main class="demo-shell">
     <header class="demo-header">
       <a href="/landing" class="demo-brand"><img src="/static/icons/icon-192.png" alt="" /> Vyapar-Voice</a>
-      <p>One request, two sides</p>
+      <p id="demoTagline">One request, two sides</p>
       <a class="demo-work" href="/artisan" id="demoWorkLink">📋 The artisan's own end: My Work</a>
       <span class="demo-tag">SAMPLE DEMO</span>
     </header>
 
     <div class="demo-grid">
       <section class="demo-panel buyer-panel" aria-labelledby="buyerTitle">
-        <header class="panel-heading"><span class="role-dot buyer-dot"></span><div><h1 id="buyerTitle">Buyer</h1><p>Send a request and receive the artisan’s confirmed quote.</p></div></header>
+        <header class="panel-heading"><span class="role-dot buyer-dot"></span><div><h1 id="buyerTitle">Buyer</h1><p id="buyerSubtitle">Send a request and receive the artisan’s confirmed quote.</p></div></header>
         <iframe id="buyerFrame" title="Buyer view" src="about:blank"></iframe>
       </section>
 
@@ -31,6 +31,6 @@
     </div>
     <footer><a href="/artisan">My Work</a> · Fictional sample profiles · Illustrative craft images · Quotes are demo data · No real artisan is contacted · Built by Pratyaksha Newalkar</footer>
   </main>
-  <script src="/static/two-sided-demo.js?v=57"></script>
+  <script src="/static/two-sided-demo.js?v=58"></script>
 </body>
 </html>

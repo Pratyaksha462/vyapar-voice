@@ -120,8 +120,8 @@ class TestTheWords(unittest.TestCase):
 
     def test_hi_mr_hr_gu_have_every_string(self):
         t = self.table()
-        self.assertEqual(set(t), {"en", "hi", "mr", "hr", "gu"})
-        for lang in ("hi", "mr", "hr", "gu"):
+        self.assertEqual(set(t), {"en", "hi", "mr", "hr", "gu", "kn"})
+        for lang in ("hi", "mr", "hr", "gu", "kn"):
             self.assertEqual(set(t[lang]), set(t["en"]), lang)
             for key, text in t[lang].items():
                 self.assertTrue(re.search(r"[\u0900-\u0DFF]", text), (lang, key))

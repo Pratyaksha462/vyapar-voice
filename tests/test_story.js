@@ -259,4 +259,9 @@ assert.ok(/Submit &amp; Draft Quote/.test(index) && /id="typeInput"/.test(index)
 const app = read("static", "app.js");
 assert.ok(/Create quote from text/.test(app) && /classList\.add\("thread-mode"\)/.test(app), "the thread-mode relabelling happens only in thread mode");
 
+// ---- buyer & inbox views follow chosen language cleanly (including Kannada) ----------------------------------------------
+assert.ok(html.buyer.includes('id="buyerLangSwitch"'), "buyer view has a language switcher");
+assert.ok(/PROFILE_L10N/.test(js.buyer) && /kn:/.test(js.buyer), "buyer view localizes sample artisan cards into primary languages + Kannada");
+assert.deepStrictEqual(Object.keys(Story.INBOX_I18N.kn).sort(), enKeys, "kn inbox pack has all required keys");
+
 console.log("test_story.js: all buyer view, artisan inbox and shared-module assertions passed");

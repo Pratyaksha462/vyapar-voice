@@ -59,13 +59,16 @@
     .cta-note{max-width:56ch;margin:-4px 0 16px}
     .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
     .chip{font-size:.8rem;padding:6px 12px;border-radius:999px;border:1px solid var(--border);color:var(--muted);background:rgba(30,41,59,.6)}
-    .lang-gate{background:rgba(30,41,59,.8);border:1px solid rgba(234,179,8,.42);border-radius:16px;padding:14px 16px;margin:0 0 18px}
-    .lang-gate-title{font-size:.92rem;font-weight:700;color:var(--yellow-soft);margin:0 0 10px}
-    .lang-gate-grid{display:flex;flex-wrap:wrap;gap:8px}
-    .lang-pick{min-height:38px;padding:5px 13px;border-radius:999px;border:1px solid var(--border);background:var(--bg2);color:var(--text);font-weight:700;font-size:.88rem;cursor:pointer;font-family:inherit}
-    .lang-pick:hover{border-color:var(--yellow)}
+    .lang-gate{position:fixed;inset:0;z-index:200;background:rgba(11,18,34,.84);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:20px}
+    .lang-gate-card{background:var(--card);border:1.5px solid rgba(234,179,8,.65);border-radius:22px;max-width:540px;width:100%;padding:24px 22px;box-shadow:0 28px 80px rgba(0,0,0,.62)}
+    .lang-gate-title{font-size:1.18rem;font-weight:800;color:var(--yellow-soft);margin:0 0 6px}
+    .lang-gate-sub{font-size:.92rem;color:var(--muted);margin:0 0 16px}
+    .lang-gate-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    @media(min-width:520px){.lang-gate-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    .lang-pick{min-height:46px;padding:8px 14px;border-radius:14px;border:1px solid var(--border);background:var(--bg2);color:var(--text);font-weight:700;font-size:.96rem;cursor:pointer;font-family:inherit;text-align:center}
+    .lang-pick:hover{border-color:var(--yellow);background:rgba(234,179,8,.12)}
     .lang-pick[aria-pressed="true"]{background:var(--yellow);color:#1a1405;border-color:var(--yellow)}
-    .lang-gate-note{margin:10px 0 0;font-size:.86rem;font-weight:600;color:#86efac}
+    .lang-gate-note{margin:12px 0 0;font-size:.86rem;font-weight:600;color:#86efac}
     /* phone mock */
     .phone{width:min(330px,100%);margin:0 auto;background:#0b1222;border:2px solid #2b3a55;border-radius:34px;padding:12px;box-shadow:0 30px 70px rgba(0,0,0,.45)}
     .screen{background:var(--bg);border-radius:24px;padding:16px 14px 14px;min-height:470px}
@@ -177,21 +180,24 @@
 <section class="hero">
   <div class="wrap grid">
     <div>
-      <div class="lang-gate" id="langWelcomeBar" role="region" aria-label="Choose your language">
-        <p class="lang-gate-title" id="langGateTitle">किस भाषा में बात करना चाहेंगे? · ಕನ್ನಡ · मराठी · ગુજરાતી · Choose your language first</p>
-        <div class="lang-gate-grid">
-          <button type="button" class="lang-pick" data-lang-pick="hi" aria-pressed="false">हिंदी</button>
-          <button type="button" class="lang-pick" data-lang-pick="mr" aria-pressed="false">मराठी</button>
-          <button type="button" class="lang-pick" data-lang-pick="hr" aria-pressed="false">हरियाणवी</button>
-          <button type="button" class="lang-pick" data-lang-pick="gu" aria-pressed="false">ગુજરાતી</button>
-          <button type="button" class="lang-pick" data-lang-pick="kn" aria-pressed="false">ಕನ್ನಡ</button>
-          <button type="button" class="lang-pick" data-lang-pick="ta" aria-pressed="false">தமிழ்</button>
-          <button type="button" class="lang-pick" data-lang-pick="te" aria-pressed="false">తెలుగు</button>
-          <button type="button" class="lang-pick" data-lang-pick="bn" aria-pressed="false">বাংলা</button>
-          <button type="button" class="lang-pick" data-lang-pick="ml" aria-pressed="false">മലയാളം</button>
-          <button type="button" class="lang-pick" data-lang-pick="en" aria-pressed="false">English</button>
+      <div class="lang-gate" id="langWelcomeBar" role="dialog" aria-modal="true" aria-labelledby="langGateTitle">
+        <div class="lang-gate-card">
+          <p class="lang-gate-title" id="langGateTitle">किस भाषा में बात करना चाहेंगे? · Choose your language</p>
+          <p class="lang-gate-sub">अपनी भाषा चुनें · तुमची भाषा निवडा · ನಿಮ್ಮ ಭಾಷೆ ಆಯ್ಕೆಮಾಡಿ · તમારી ભાષા પસંદ કરો</p>
+          <div class="lang-gate-grid">
+            <button type="button" class="lang-pick" data-lang-pick="hi" aria-pressed="false">हिंदी (Hindi)</button>
+            <button type="button" class="lang-pick" data-lang-pick="kn" aria-pressed="false">ಕನ್ನಡ (Kannada)</button>
+            <button type="button" class="lang-pick" data-lang-pick="mr" aria-pressed="false">मराठी (Marathi)</button>
+            <button type="button" class="lang-pick" data-lang-pick="hr" aria-pressed="false">हरियाणवी (Haryanvi)</button>
+            <button type="button" class="lang-pick" data-lang-pick="gu" aria-pressed="false">ગુજરાતી (Gujarati)</button>
+            <button type="button" class="lang-pick" data-lang-pick="ta" aria-pressed="false">தமிழ் (Tamil)</button>
+            <button type="button" class="lang-pick" data-lang-pick="te" aria-pressed="false">తెలుగు (Telugu)</button>
+            <button type="button" class="lang-pick" data-lang-pick="bn" aria-pressed="false">বাংলা (Bengali)</button>
+            <button type="button" class="lang-pick" data-lang-pick="ml" aria-pressed="false">മലയാളം (Malayalam)</button>
+            <button type="button" class="lang-pick" data-lang-pick="en" aria-pressed="false">English</button>
+          </div>
+          <p class="lang-gate-note" id="langPickedNote" aria-live="polite" hidden></p>
         </div>
-        <p class="lang-gate-note" id="langPickedNote" aria-live="polite" hidden></p>
       </div>
       <p class="eyebrow">Scaler · India Runs on Voice</p>
       <h1 id="heroTitle">Say the deal. We check it says <em>what you meant</em>.</h1>
@@ -199,6 +205,7 @@
       <div class="cta-row">
         <a id="heroUseBtn" class="btn btn-primary" data-buyer href="/static/two-sided-demo.html?new=1">Use the product →</a>
         <a class="btn btn-ghost" id="heroDeskBtn" data-product href="/app">🎙 Open Artisan Desk →</a>
+        <button type="button" class="btn btn-ghost btn-sm" id="reopenLangBtn">🌐 Language</button>
         <a class="btn btn-ghost" href="https://youtu.be/vwILFdDneSI" target="_blank" rel="noopener">▶ Watch the demo</a>
         <a class="btn btn-ghost" href="#install">📲 Install on your phone</a>
       </div>
@@ -418,7 +425,7 @@
   </div>
 </footer>
 
-<script src="/static/qr.js?v=57"></script>
+<script src="/static/qr.js?v=58"></script>
 <script>
 (function(){
   var PRODUCT_URL = "/app"; // the artisan's trade desk (also what an installed app opens): single place to change it
@@ -498,6 +505,7 @@
       picked: "മലയാളം തിരഞ്ഞെടുത്തു — ഇനി നിങ്ങളുടെ ഭാഷയിൽ തുടരാം."
     }
   };
+  var langGate = document.getElementById("langWelcomeBar"), reopenLangBtn = document.getElementById("reopenLangBtn");
   var langPicks = document.querySelectorAll("[data-lang-pick]");
   var heroTitle = document.getElementById("heroTitle"), heroLead = document.getElementById("heroLead"),
       heroUseBtn = document.getElementById("heroUseBtn"), heroDeskBtn = document.getElementById("heroDeskBtn"),
@@ -518,13 +526,20 @@
   langPicks.forEach(function(btn){
     btn.addEventListener("click", function(){
       var code = btn.getAttribute("data-lang-pick");
-      try { localStorage.setItem("vyaparLang", code); } catch (e) {}
+      try { localStorage.setItem("vyaparLang", code); localStorage.setItem("vyaparBuyerLang", code); } catch (e) {}
       applyLandingLang(code, true);
+      if (langGate) langGate.hidden = true;
     });
   });
+  if (reopenLangBtn && langGate) {
+    reopenLangBtn.addEventListener("click", function(){ langGate.hidden = false; });
+  }
   try {
     var savedLang = localStorage.getItem("vyaparLang");
-    if (savedLang && HERO_LANGS[savedLang] && savedLang !== "en") applyLandingLang(savedLang, false);
+    if (savedLang && HERO_LANGS[savedLang]) {
+      applyLandingLang(savedLang, false);
+      if (langGate) langGate.hidden = true;
+    }
   } catch (e) {}
 
   // The real product, live, inside the phone. Created only when the visitor taps (so the app's autofocus, microphone

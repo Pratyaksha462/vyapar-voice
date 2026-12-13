@@ -3476,6 +3476,9 @@ const W1_UI = {
   gu: { request: "ખરીદદારની વિનંતી", listen: "🔊 સાંભળો", qty: "જથ્થો", price: "ભાવ", deadline: "ડિલિવરી", settings: "સેટિંગ્સ / અહીં ટાઇપ કરો",
         check: "તમારું કોટેશન તપાસો", perPiece: "પ્રતિ પીસ ભાવ", lead: "સમય", total: "કુલ", verified: "✓ તપાસ્યું", unverified: "✗ ફરી તપાસો",
         english: "ખરીદદાર માટે અંગ્રેજી જવાબ", confirm: "✅ હા, બરાબર — મોકલો (Confirm & Send)" },
+  kn: { request: "ಖರೀದಿದಾರರ ವಿನಂತಿ", listen: "🔊 ಕೇಳಿ", qty: "ಪ್ರಮಾಣ", price: "ಬೆಲೆ", deadline: "ಡೆಲಿವರಿ", settings: "ಸೆಟ್ಟಿಂಗ್ಸ್ / ಇಲ್ಲಿ ಟೈಪ್ ಮಾಡಿ",
+        check: "ನಿಮ್ಮ ಕೊಟೇಶನ್ ಪರಿಶೀಲಿಸಿ", perPiece: "ಪ್ರತಿ ಪೀಸ್ ಬೆಲೆ", lead: "ಸಮಯ", total: "ಒಟ್ಟು", verified: "✓ ಪರಿಶೀಲಿಸಲಾಗಿದೆ", unverified: "✗ ಮತ್ತೆ ಪರಿಶೀಲಿಸಿ",
+        english: "ಖರೀದಿದಾರರಿಗೆ ಇಂಗ್ಲಿಷ್ ಉತ್ತರ", confirm: "✅ ಹೌದು, ಸರಿ — ಕಳುಹಿಸಿ (Confirm & Send)" },
 };
 function w1Ui() { return W1_UI[state.lang] || W1_UI.en; }
 function w1Heading(native, english) { return native === english ? english : `${native} / ${english}`; }

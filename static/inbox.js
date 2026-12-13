@@ -19,7 +19,7 @@
   const clear = S.clear;
   const $ = (id) => document.getElementById(id);
 
-  const TTS_LOCALES = { hi: "hi-IN", mr: "mr-IN", hr: "hi-IN", gu: "gu-IN" };
+  const TTS_LOCALES = { en: "en-IN", hi: "hi-IN", mr: "mr-IN", hr: "hi-IN", gu: "gu-IN", kn: "kn-IN" };
   const VOICE_FALLBACK = { mr: "hi", hr: "hi" }; // same Devanagari script: a Hindi voice is understandable (as in the product)
 
   const state = {
@@ -86,7 +86,7 @@
   function renderLangPills() {
     const box = $("langSwitch");
     clear(box);
-    S.INBOX_LANGS.forEach((l) => {
+    [...S.INBOX_LANGS, ...(S.INBOX_EXTRA_LANGS || [])].forEach((l) => {
       const active = l.code === state.lang;
       const pill = el("button", { type: "button", class: `lang-pill${active ? " active" : ""}`, role: "radio",
         "aria-checked": active ? "true" : "false", "data-lang": l.code, text: l.label });

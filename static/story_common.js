@@ -24,6 +24,7 @@
     opened: "vyaparStoryOpened",   // {threadId, at}: the inbox tab opened the request (a demo signal, not a delivery receipt)
     reply: "vyaparStoryReply",     // {threadId, at}: the inbox tab sent a confirmed reply (nudges the buyer tab to refresh)
     lang: "vyaparLang",            // the artisan's language: the same key the product uses
+    buyerLang: "vyaparBuyerLang",  // buyer pane language (falls back to vyaparLang)
     device: "vyaparDeviceId",      // the same device id the product and /sourcing use
   };
   const BUYER_URL = "/static/buyer.html";
@@ -254,12 +255,46 @@
       askTitle: "ખરીદનારને પૂછો", askHint: "ખરીદનાર અંગ્રેજી વાંચે છે. આ પ્રશ્ન મોકલવા તૈયાર છે; જોઈએ તો બદલો.", askSend: "ખરીદનારને મોકલો", askCopy: "કૉપી કરો", askCopied: "કૉપી થયું.", askSent: "પ્રશ્ન ખરીદનારને મોકલ્યો. તેનો જવાબ અહીં દેખાશે.", askError: "મોકલી શક્યા નહીં. કૃપા કરીને ફરી પ્રયાસ કરો.", askedLabel: "તમે ખરીદનારને પૂછ્યું",
       buyerAcceptedTitle: "ખરીદનારે ઓર્ડર પાકો કર્યો!", buyerAcceptedBody: "ખરીદનારે તમારો ભાવ મંજૂર કર્યો છે અને અંતિમ પ્રોફોર્મા રસીદ બની ગઈ છે.", buyerDeclinedTitle: "ભાવ નામંજૂર થયો", buyerDeclinedBody: "ખરીદનારે આ ભાવ નામંજૂર કર્યો છે.", viewOrder: "📄 અંતિમ પ્રોફોર્મા જુઓ",
     },
+    kn: {
+      pageTitle: "ಕುಶಲಕರ್ಮಿ ಇನ್‌ಬಾಕ್ಸ್ (ನಮೂನೆ)", viewChip: "ಕುಶಲಕರ್ಮಿ ನೋಟ", sampleArtisan: "ನಮೂನೆ ಕುಶಲಕರ್ಮಿ",
+      banner: "ಈ ಡೆಮೋದಲ್ಲಿ ನೀವು {name} ಆಗಿರುತ್ತೀರಿ, ಇದು ಕಲ್ಪಿತ ನಮೂನೆ ಕುಶಲಕರ್ಮಿ. ಇಲ್ಲಿಂದ ಯಾವುದೇ ಸಂದೇಶ ನಿಜವಾದ ವ್ಯಕ್ತಿಗೆ ತಲುಪುವುದಿಲ್ಲ.",
+      bannerTab: "ಖರೀದಿದಾರರ ನೋಟವು ಇನ್ನೊಂದು ಟ್ಯಾಬ್‌ನಲ್ಲಿ ತೆರೆದಿದೆ.",
+      openWork: "📋 ನನ್ನ ಕೆಲಸ ತೆರೆಯಿರಿ (ಕುಶಲಕರ್ಮಿಯ ಸ್ವಂತ ವಿಭಾಗ)",
+      backBuyer: "← ಖರೀದಿದಾರರ ನೋಟಕ್ಕೆ ಹೋಗಿ", backHint: "ಖರೀದಿದಾರರ ನೋಟವನ್ನು ನೋಡಲು ಮೊದಲ ಬ್ರೌಸರ್ ಟ್ಯಾಬ್‌ಗೆ ಹೋಗಿ.",
+      inbox: "ಇನ್‌ಬಾಕ್ಸ್", newBadge: "ಹೊಸದು", openedBadge: "ತೆರೆಯಲಾಗಿದೆ", repliedBadge: "ಉತ್ತರ ಕಳುಹಿಸಲಾಗಿದೆ", acceptedBadge: "ಒಪ್ಪಲಾಗಿದೆ", declinedBadge: "ನಿರಾಕರಿಸಲಾಗಿದೆ",
+      fromBuyer: "ಖರೀದಿದಾರರು · ನಮೂನೆ ವಿನಂತಿ", openRequest: "ವಿನಂತಿ ತೆರೆಯಿರಿ",
+      emptyTitle: "ಇನ್ನೂ ಯಾವುದೇ ವಿನಂತಿ ಇಲ್ಲ", emptyBody: "ಖರೀದಿದಾರರ ನೋಟದಿಂದ ನಮೂನೆ ವಿನಂತಿಯನ್ನು ಕಳುಹಿಸಿ; ಅದು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತದೆ.", goBuyer: "ಖರೀದಿದಾರರ ನೋಟಕ್ಕೆ ಹೋಗಿ",
+      loading: "ನಿಮ್ಮ ಇನ್‌ಬಾಕ್ಸ್ ತೆರೆಯುತ್ತಿದೆ…",
+      notFound: "ಈ ವಿನಂತಿ ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿಲ್ಲ. ಅದೇ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಖರೀದಿದಾರರ ನೋಟದಿಂದ ಇನ್‌ಬಾಕ್ಸ್ ತೆರೆಯಿರಿ.",
+      loadError: "ಇನ್‌ಬಾಕ್ಸ್ ತೆರೆಯಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಸಂಪರ್ಕ ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.", retry: "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
+      requestTitle: "ಖರೀದಿದಾರರ ವಿನಂತಿ", buyerMessage: "ಖರೀದಿದಾರರ ಸಂದೇಶ",
+      summaryTitle: "ನಿಮ್ಮ ಭಾಷೆಯಲ್ಲಿ ಸಾರಾಂಶ", summaryLoading: "ಸಾರಾಂಶ ಸಿದ್ಧವಾಗುತ್ತಿದೆ…",
+      summaryError: "ಸಾರಾಂಶ ಸಿದ್ಧಪಡಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮೇಲಿನ ಖರೀದಿದಾರರ ಸಂದೇಶವನ್ನು ಓದಿ.",
+      listen: "🔊 ವಿನಂತಿ ಕೇಳಿ", listenBusy: "ಧ್ವನಿ ಸಿದ್ಧವಾಗುತ್ತಿದೆ…", listening: "ಕೇಳಿಸುತ್ತಿದೆ…", stop: "⏹ ನಿಲ್ಲಿಸಿ",
+      noVoice: "ಈ ಸಾಧನದಲ್ಲಿ ಈ ಭಾಷೆಯ ಧ್ವನಿ ಲಭ್ಯವಿಲ್ಲ. ದಯವಿಟ್ಟು ಪರದೆಯ ಮೇಲಿನ ಸಾರಾಂಶವನ್ನು ಓದಿ.",
+      replyTitle: "ನಿಮ್ಮ ಉತ್ತರ",
+      replyStep1: "ನಿಮ್ಮ ಬೆಲೆ, ಪ್ರಮಾಣ ಮತ್ತು ಸಮಯವನ್ನು ಹೇಳಿ", replyStep2: "ಮತ್ತೆ ಓದಿ ಕೇಳಿಸುವುದನ್ನು ಕೇಳಿ ಪ್ರತಿ ಸಂಖ್ಯೆಯನ್ನು ಪರಿಶೀಲಿಸಿ",
+      replyStep3: "ಕಳುಹಿಸಲು ‘ಹೌದು’ ಎಂದು ಹೇಳಿ ಅಥವಾ ದೃಢಪಡಿಸಿ ಒತ್ತಿ",
+      replyTypeHint: "ಮೈಕ್ ಇಲ್ಲವೇ? ಪೆಟ್ಟಿಗೆಯಲ್ಲಿ ಟೈಪ್ ಮಾಡಿ, ಉದಾ. “1300 ರೂಪಾಯಿ ಪ್ರತಿ ಪೀಸ್, 10 ದಿನ”.",
+      replySafe: "ನೀವು ಸಂಖ್ಯೆಗಳನ್ನು ಪರಿಶೀಲಿಸಿ ದೃಢಪಡಿಸುವವರೆಗೆ ಏನನ್ನೂ ಕಳುಹಿಸಲಾಗುವುದಿಲ್ಲ.",
+      fullScreen: "ಉತ್ತರ ಪೆಟ್ಟಿಗೆಯನ್ನು ಪೂರ್ಣ ಪರದೆಯಲ್ಲಿ ತೆರೆಯಿರಿ",
+      replyDoneTitle: "ಉತ್ತರವನ್ನು ಖರೀದಿದಾರರಿಗೆ ಕಳುಹಿಸಲಾಗಿದೆ", replyDoneBody: "ನಿಮ್ಮ ದೃಢಪಡಿಸಿದ ಉತ್ತರ ಈಗ ಖರೀದಿದಾರರ ಪುಟದಲ್ಲಿ ಕಾಣುತ್ತಿದೆ.",
+      langLabel: "ಭಾಷೆ", demoNote: "ಡೆಮೋ ಮಾಹಿತಿ ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಮಾತ್ರ ಇರುತ್ತದೆ.",
+      langRestart: "ಉತ್ತರ ಪೆಟ್ಟಿಗೆ ಹೊಸ ಭಾಷೆಯಲ್ಲಿ ಮತ್ತೆ ಪ್ರಾರಂಭವಾಗುತ್ತಿದೆ.",
+      selectHint: "ಓದಲು, ಕೇಳಲು ಮತ್ತು ಉತ್ತರಿಸಲು ವಿನಂತಿಯನ್ನು ತೆರೆಯಿರಿ.",
+      askTitle: "ಖರೀದಿದಾರರನ್ನು ಕೇಳಿ", askHint: "ಈ ಪ್ರಶ್ನೆ ಕಳುಹಿಸಲು ಸಿದ್ಧವಾಗಿದೆ; ಬೇಕಿದ್ದರೆ ಬದಲಾಯಿಸಿ.", askSend: "ಖರೀದಿದಾರರಿಗೆ ಕಳುಹಿಸಿ", askCopy: "ಕಾಪಿ ಮಾಡಿ", askCopied: "ಕಾಪಿ ಆಯಿತು.", askSent: "ಪ್ರಶ್ನೆಯನ್ನು ಖರೀದಿದಾರರಿಗೆ ಕಳುಹಿಸಲಾಗಿದೆ. ಅವರ ಉತ್ತರ ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತದೆ.", askError: "ಕಳುಹಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.", askedLabel: "ನೀವು ಖರೀದಿದಾರರನ್ನು ಕೇಳಿದಿರಿ",
+      buyerAcceptedTitle: "ಖರೀದಿದಾರರು ಆರ್ಡರ್ ಪಕ್ಕಾ ಮಾಡಿದ್ದಾರೆ!", buyerAcceptedBody: "ಖರೀದಿದಾರರು ನಿಮ್ಮ ಬೆಲೆಯನ್ನು ಒಪ್ಪಿ ಅಂತಿಮ ಪ್ರೊಫಾರ್ಮಾ ರಸೀದಿಯನ್ನು ರಚಿಸಿದ್ದಾರೆ.", buyerDeclinedTitle: "ಬೆಲೆ ತಿರಸ್ಕರಿಸಲಾಗಿದೆ", buyerDeclinedBody: "ಖರೀದಿದಾರರು ಈ ಬೆಲೆಯನ್ನು ತಿರಸ್ಕರಿಸಿದ್ದಾರೆ.", viewOrder: "📄 ಅಂತಿಮ ಪ್ರೊಫಾರ್ಮಾ ನೋಡಿ",
+    },
   };
   const INBOX_LANGS = [
     { code: "hi", label: "हिंदी (HI)" },
     { code: "mr", label: "मराठी (MR)" },
     { code: "hr", label: "हरियाणवी (HR)" },
     { code: "gu", label: "ગુજરાતી (GU)" },
+  ];
+  const INBOX_EXTRA_LANGS = [
+    { code: "kn", label: "ಕನ್ನಡ (KN)" },
+    { code: "en", label: "English (EN)" },
   ];
 
   // ---------------------------------------------------------------------------------------------
@@ -434,9 +469,14 @@
 
   function savedLang() {
     const l = readRaw(KEYS.lang);
-    return INBOX_LANGS.some((x) => x.code === l) ? l : "hi";
+    return (INBOX_LANGS.some((x) => x.code === l) || INBOX_EXTRA_LANGS.some((x) => x.code === l)) ? l : "hi";
   }
   function saveLang(code) { writeRaw(KEYS.lang, code); }
+  function savedBuyerLang() {
+    const l = readRaw(KEYS.buyerLang) || readRaw(KEYS.lang);
+    return (l && (INBOX_I18N[l] || l === "en")) ? l : "en";
+  }
+  function saveBuyerLang(code) { writeRaw(KEYS.buyerLang, code); }
 
   // ---------------------------------------------------------------------------------------------
   // Browser helpers
@@ -492,10 +532,10 @@
   }
 
   return {
-    KEYS, BUYER_URL, INBOX_URL, PROFILES, PRESETS, PRESETS_BY_CRAFT, presetsFor, CRAFT_IMAGES, ILLUSTRATION_NOTE, INBOX_I18N, INBOX_LANGS,
+    KEYS, BUYER_URL, INBOX_URL, PROFILES, PRESETS, PRESETS_BY_CRAFT, presetsFor, CRAFT_IMAGES, ILLUSTRATION_NOTE, INBOX_I18N, INBOX_LANGS, INBOX_EXTRA_LANGS,
     parseId, inboxUrl, deskUrl, briefLang, previewText, money, plural, understoodRows, deliveryLine, inboxStatus,
     stepperState, timelineSteps, fill,
-    loadStory, saveStory, clearStory, markOpened, isOpened, markReplied, getDeviceId, savedLang, saveLang, readJSON,
+    loadStory, saveStory, clearStory, markOpened, isOpened, markReplied, getDeviceId, savedLang, saveLang, savedBuyerLang, saveBuyerLang, readJSON,
     el, clear, api, reveal, reduceMotion,
   };
 });

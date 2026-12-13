@@ -18,7 +18,7 @@
   <meta name="apple-mobile-web-app-title" content="VyaparVoice" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 
-  <link rel="stylesheet" href="/static/styles.css?v=51" />
+  <link rel="stylesheet" href="/static/styles.css?v=52" />
 </head>
 <body>
   <main class="container app-shell">
@@ -315,8 +315,10 @@
         </p>
 
         <!-- One-Tap Judge / Demo Scenarios -->
+        <!-- S1: the test chips are tucked away by default (closed <details>): the product opens on the microphone, not on the demo tools -->
+        <details class="demo-tools" id="demoTools">
+        <summary class="demo-title demo-tools-summary">🧪 Demo tools: Quick Test (No Mic Needed)</summary>
         <div class="demo-bar">
-          <span class="demo-title">Quick Test (No Mic Needed):</span>
           <button class="chip" data-sample="Buyer ko bol do ki silk weave mein two weeks lagega, minimum order 50 pieces hai, aur price 800 rupees each">
             Silk Weave Quote
           </button>
@@ -342,6 +344,7 @@
             Simulate Loud Loom
           </button>
         </div>
+        </details>
       </section>
 
       <!-- Spoken Transcript -->
@@ -596,7 +599,7 @@
     </div>
   </div>
 
-  <script src="/static/call_flow.js?v=51"></script>
-  <script src="/static/app.js?v=51"></script>
+  <script src="/static/call_flow.js?v=52"></script>
+  <script src="/static/app.js?v=52"></script>
 </body>
 </html>

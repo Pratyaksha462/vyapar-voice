@@ -89,6 +89,7 @@ def find_confirm_choices(
     resolved_terms: Optional[List[str]] = None,
     ask_price_basis: bool = False,
     ask_floor_guard: bool = False,
+    ask_sanity: bool = False,
 ) -> List[Dict[str, Any]]:
     """Return at most ONE forced-choice item: a confusable-number twin (careful mode) first, then, when
     `ask_price_basis` is on and the engine could not tell, "per piece or total?", then, when
@@ -96,6 +97,11 @@ def find_confirm_choices(
     if not result or result.get("needs_clarification"):
         return []
     entities = result.get("entities") or {}
+    if ask_sanity and (entities.get("sanity_check") or {}).get("needs_confirm"):
+        from app.sanity import build_choice  # numbers that do not add up come before anything else
+
+        choice = build_choice(entities, lang)
+        return [choice] if choice else []
     twin_choice = _find_twin_choice(result, lang, careful_mode, resolved_terms)
     if twin_choice:
         return twin_choice
@@ -152,6 +158,10 @@ def apply_chosen_term(
     updated = dict(entities or {})
     val_str = str(int(chosen_value or 0))
 
+    if chosen_term == "sanity":
+        from app.sanity import apply_answer
+
+        return apply_answer(updated, chosen_option)
     if chosen_term == "floor_guard":
         # Only an explicit "yes, sell at this price" confirms; "edit" leaves the question open.
         if str(chosen_option or "").lower() == "override":

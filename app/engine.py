@@ -4,7 +4,9 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 import httpx
 
-from app import llm_assist, llm_config
+from decimal import Decimal
+
+from app import llm_assist, llm_config, sanity
 from app.buyer_intents import (
     NO_NUMBERS_TEXT,
     UNREADABLE_MESSAGE,
@@ -769,6 +771,7 @@ def _extract_entities(processed_text: str, trace: Optional[Dict[str, Any]] = Non
         "price_basis_cue": basis_cue,
         "price_basis_confirmed": False,
         "needs_price_basis": needs_price_basis,
+        **sanity.scan_amounts(lower),      # stated unit price + lot total, a minus sign, a "free" word (V1: app/sanity.py)
         **deadline_entities(deadline_info),
     }
 
@@ -798,10 +801,18 @@ def _with_defaults(entities: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         "buyer_need": None,  # what the BUYER requires (date / duration / urgent): never the artisan's own promise
         "floor_check": None,            # set when the unit price is under the artisan's floor (app/floor.py)
         "floor_confirmed_price": None,  # the unit price the artisan explicitly agreed to sell below the floor
+        "stated_unit_price": None,      # V1: the per-piece price, when a lot total was ALSO said (digits as spoken)
+        "stated_total": None,           # V1: the lot total that was said next to a per-piece price
+        "negative_number": False,       # V1: a minus sign or "minus" was said
+        "free_words": False,            # V1: "free" / "muft" was said
+        "sanity_check": None,           # V1: the first thing that does not add up (app/sanity.py), None when all is well
+        "sanity_confirmed": [],         # V1: the kinds the artisan confirmed ("yes, that is right") for the current numbers
     }
     base.update({k: v for k, v in (entities or {}).items() if k in base})
     if not isinstance(base["specs"], list):
         base["specs"] = []
+    if not isinstance(base["sanity_confirmed"], list):
+        base["sanity_confirmed"] = []
     return base
 
 
@@ -809,6 +820,11 @@ def _merge_entities(previous: Dict[str, Any], new: Dict[str, Any]) -> Dict[str, 
     merged = _with_defaults(previous)
     if new["product"] != DEFAULT_PRODUCT:
         merged["product"] = new["product"]
+    if new["quantity"] or new["price"]:
+        # new numbers are checked afresh: what was confirmed for the old ones no longer counts
+        merged["sanity_confirmed"] = []
+        merged["stated_unit_price"], merged["stated_total"] = new.get("stated_unit_price"), new.get("stated_total")
+        merged["negative_number"], merged["free_words"] = bool(new.get("negative_number")), bool(new.get("free_words"))
     if new["quantity"]:
         merged["quantity"] = new["quantity"]
     if new["price"]:
@@ -841,8 +857,10 @@ def _merge_entities(previous: Dict[str, Any], new: Dict[str, Any]) -> Dict[str, 
 # ---------------------------------------------------------------------------
 # Order total calculation (Quantity x Unit Price + optional GST)
 # ---------------------------------------------------------------------------
-def _format_number(val: float, indian: bool = False) -> str:
-    if val.is_integer():
+def _format_number(val: Any, indian: bool = False) -> str:
+    """Thousands-grouped text of a number. A Decimal stays exact (the spoken digits are never rounded through a float)."""
+    whole = val == val.to_integral_value() if isinstance(val, Decimal) else val.is_integer()
+    if whole:
         n = int(val)
         s = str(n)
         if not indian or len(s) <= 3:
@@ -872,7 +890,7 @@ def compute_order_total(
     if not pm:
         return None
     sym = pm.group(1)
-    unit_val = float(pm.group(2))
+    unit_val = Decimal(pm.group(2))                      # Decimal, never float: the digits that were spoken are the digits used
     if price_scope == "total":
         subtotal = unit_val
     else:
@@ -881,19 +899,20 @@ def compute_order_total(
         qm = re.match(r"(\d+(?:\.\d+)?)\s*(.+)", quantity.strip())
         if not qm:
             return None
-        subtotal = float(qm.group(1)) * unit_val
+        subtotal = Decimal(qm.group(1)) * unit_val
     gst_pct = max(0.0, min(28.0, float(gst_percent or 0.0)))
-    gst_amount = round(subtotal * gst_pct / 100.0, 2) if gst_pct > 0 else 0.0
-    grand_total = round(subtotal + gst_amount, 2)
+    gst_dec = Decimal(str(gst_pct))
+    cents = Decimal("0.01")
+    gst_amount = (subtotal * gst_dec / Decimal(100)).quantize(cents, rounding="ROUND_HALF_UP") if gst_pct > 0 else Decimal(0)
+    grand_total = (subtotal + gst_amount).quantize(cents, rounding="ROUND_HALF_UP")
     indian = sym == "₹"
-    plain_total = str(int(grand_total)) if float(grand_total).is_integer() else f"{grand_total:g}"
     return {
         "currency_symbol": sym,
-        "subtotal": subtotal,
+        "subtotal": float(subtotal),                     # the numbers stay floats in the JSON (unchanged shape) ...
         "gst_percent": gst_pct,
-        "gst_amount": gst_amount,
-        "grand_total": grand_total,
-        "plain_total": f"{sym}{plain_total}",
+        "gst_amount": float(gst_amount),
+        "grand_total": float(grand_total),
+        "plain_total": f"{sym}{sanity.plain(grand_total)}",       # ... the TEXT is built from the exact Decimal
         "formatted_subtotal": f"{sym}{_format_number(subtotal, indian=indian)}",
         "formatted_total": f"{sym}{_format_number(grand_total, indian=indian)}",
     }
@@ -1324,6 +1343,9 @@ def _compose_from_entities(
     # Floor price guard: a unit price under the artisan's own minimum must be confirmed, never sent silently.
     floor_info = _evaluate_entity_floor(entities, profile.get("floors"), needs_basis, is_lot_total)
     entities["floor_check"] = floor_info
+
+    # V1 sanity layer: a total that does not add up, a zero, a minus, an absurd size, or "free": asked about, never quoted.
+    entities["sanity_check"] = sanity.evaluate(entities)
 
     if stance == "accept":
         greeting = "Hello,\n\nThank you for confirming. We are pleased to accept these terms and proceed with your order."
@@ -1777,7 +1799,9 @@ def _classify_buyer_intent(
 ) -> Tuple[str, List[str]]:
     """One primary intent (accept | haggling | sample_request | question | inquiry) plus descriptive tags."""
     questions = asks_price or asks_delivery or asks_moq or asks_details
-    if is_agreed:
+    if is_agreed and wants_sample and not haggling:
+        primary = "sample_request"       # "yes, send a sample": the buyer wants to see it first, which is not an order
+    elif is_agreed:
         primary = "accept"
     elif haggling:
         primary = "haggling"

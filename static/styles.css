@@ -219,6 +219,8 @@ h1 { margin: 0; font-size: 1.6rem; }
 }
 
 .demo-title { font-size: 0.8rem; color: var(--muted); width: 100%; }
+.demo-tools-summary { cursor: pointer; padding: 6px 0; list-style-position: inside; }
+.demo-tools:not([open]) > .demo-bar { display: none; }
 
 .chip {
   background: #0f172a;
@@ -1047,7 +1049,7 @@ h1 { margin: 0; font-size: 1.6rem; }
 .thread-banner-questions { margin: 6px 0 0; padding-left: 1.2em; color: #fde68a; font-size: 0.9rem; overflow-wrap: anywhere; }
 .thread-banner-questions:empty { display: none; }
 .thread-banner-status { margin-top: 6px; font-weight: 700; font-size: 0.9rem; }
-body.embedded .header, body.embedded .app-tabs, body.embedded .demo-bar,
+body.embedded .header, body.embedded .app-tabs, body.embedded .demo-bar, body.embedded .demo-tools,
 body.embedded .buyer-card, body.embedded #threadCard, body.embedded .manual-card,
 body.embedded .deal-bar, body.embedded .lang-switch-primary, body.embedded #moreLangsDetails,
 body.embedded #buyerContextPill, body.embedded .tip-card,

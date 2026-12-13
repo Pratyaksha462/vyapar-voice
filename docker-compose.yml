@@ -1,7 +1,24 @@
 services:
+  # One-shot: hands an existing data volume (made by an older image that ran as root) to the app's own user, then exits.
+  # It uses the image that is built anyway (no extra download). A new volume needs nothing: the image already owns /app/data.
+  data-perms:
+    build: .
+    image: vyapar-voice-app
+    user: "0:0"
+    command: ["chown", "-R", "app:app", "/app/data"]
+    volumes:
+      - vyapar_data:/app/data
+    restart: "no"
+    healthcheck:
+      disable: true
+
   vyapar-voice:
     build: .
+    image: vyapar-voice-app
     container_name: vyapar-voice
+    depends_on:
+      data-perms:
+        condition: service_completed_successfully
     ports:
       - "8000:8000"
     environment:

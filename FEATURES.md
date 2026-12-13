@@ -144,7 +144,7 @@ flowchart LR
     UI -->|"/api/confirm /orders"| REC
 ```
 
-The back end is **one FastAPI module** (`app/main.py`, routes, SQLite access, rate limits) over small, pure-function modules (engine, verify, floor, deadlines, brief, …). The front end is **static files** served from `/static` (service worker `static/sw.js`, network-first, cache name `vyapar-voice-shell-v51`). All state is in one SQLite file, scoped by the `X-Device-Id` header (a random id the browser generates and keeps in `localStorage`).
+The back end is **one FastAPI module** (`app/main.py`, routes, SQLite access, rate limits) over small, pure-function modules (engine, verify, floor, deadlines, brief, …). The front end is **static files** served from `/static` (service worker `static/sw.js`, network-first, cache name `vyapar-voice-shell-v52`). All state is in one SQLite file, scoped by the `X-Device-Id` header (a random id the browser generates and keeps in `localStorage`).
 
 ### 2.2 Journey A: the artisan quotes a buyer
 
@@ -341,7 +341,7 @@ See [section 2.6](#26-journey-e-schemes-and-my-ids). The page builds from `GET /
 ### F18. Offline-tolerant PWA
 
 - **What:** installable (manifest + `beforeinstallprompt`), mobile-first (`390×844` keyboard UX), three tabs, primary reviewed languages (hi, mr, hr, gu) plus a collapsible *More languages (beta)*, an online/offline badge fed by `/api/health`.
-- **How:** `static/sw.js` is network-first for pages and caches the shell only; **its cache name must be bumped whenever any static file changes** (currently `vyapar-voice-shell-v51`; asset URLs carry `?v=51`). Everything that reads or writes data needs the server.
+- **How:** `static/sw.js` is network-first for pages and caches the shell only; **its cache name must be bumped whenever any static file changes** (currently `vyapar-voice-shell-v52`; asset URLs carry `?v=51`). Everything that reads or writes data needs the server.
 - **Tests:** `tests/test_pages.py`, `tests/test_release_docs.py` (no stale version quoted).
 
 ### F21. Buyer → artisan story (tasks M7 and M8): the **Use the product** experience
@@ -391,6 +391,13 @@ See [section 2.6](#26-journey-e-schemes-and-my-ids). The page builds from `GET /
 - **`/noise-test`**: 20 prompts × (A) Browser mic, (B) typed or pasted text (also where any other speech service is scored) across quiet/medium/loud, with CSV export (`static/noise_prompts.json`, `docs/NOISE_TEST.md`).
 - **`DEMO_MODE=true`**: raises per-IP rate limits for back-to-back judge testing without disabling any gate.
 - **Docs:** `docs/DEMO_SCRIPT.md` (3-minute stage script plus a 60-second sourcing segment), `docs/BACKUP_PLAN.md` (offline Docker, hotspot, fallback matrix), `docs/PHONE_SETUP.md` (install and use on a phone), `docs/NOISE_TEST.md` (the noise protocol).
+
+### F26. Sanity layer, buyer go-aheads, headers and a non-root container (task V1, `app/sanity.py`)
+
+- **What:** a quote whose numbers do not add up is asked about, never quoted. *"50 pieces, 15 each, 100 total"* gives the forced choice **"₹15 each (₹750 total) or ₹100 total?"** in the artisan's language; the terms are not marked verified and Confirm, order creation and thread quote stay locked (page and server) until it is answered. A **zero**, a **minus**, a quantity over 1,000,000, a per-piece price over ₹1 crore (`SANITY_MAX_QUANTITY`, `SANITY_MAX_UNIT_PRICE`) and **"free" / "muft"** with a quantity each ask "is that right?" instead of quoting. All numbers are exact `Decimal`.
+- **Buyer:** *"haan bhej do"*, *"ok bhej do"*, *"yes send"*, *"हो पाठवा"*, *"હા મોકલો"* are acceptance; *"yes, send a sample"* is a sample request, not an order; a terse *"150 for 3"* is a question.
+- **Around it:** `X-Content-Type-Options`, `Referrer-Policy` and `X-Frame-Options: SAMEORIGIN` on every response; the image runs as the user `app` with a `HEALTHCHECK` on `/api/health` (a one-shot `data-perms` compose service re-owns an old root-owned data volume); the two f-string `ALTER TABLE` statements take their column names from fixed lists; the demo chips are collapsed by default.
+- **Tests:** `tests/test_sanity.py`. **Needs native review:** the hi / mr / hr / gu questions (CHANGES.md item 12).
 
 ### F20. Evaluation harness (tasks A and L2)
 
@@ -566,6 +573,7 @@ Nothing is required. All variables are optional:
 | `LANDING_AT_ROOT` | on (the Dockerfile and `docker-compose.yml` also set `true` explicitly) | `/` opens the story page unless this is `false`, `0`, `no` or `off`, which makes `/` the product; `/app` is always the product and `/landing` always the story |
 | `SHARE_SECRET` | random, persisted | signs share links; change it to revoke every link |
 | `LLM_API_KEY` (older name `OPENAI_API_KEY`) | unset | the text model's key; unset = rules only. Read in one place, `app/llm_config.py` |
+| `SANITY_MAX_QUANTITY`, `SANITY_MAX_UNIT_PRICE` | `1000000`, `10000000` (one crore) | the sanity layer asks "is that right?" for a quantity or a per-piece price above these (V1, `app/sanity.py`); a bad value falls back to the default |
 | `LLM_ASSIST_EXAMPLES` | on (anything but `0` / `false` / `off` / `no`) | with the assist on, a few labelled examples from `data/assist_examples.jsonl` that look like the sentence (and the meaning of its trade words) are added to the model's instructions (U5, `app/assist_context.py`); `0` sends the plain instructions |
 | `LLM_ASSIST`, `LLM_REWORD` | off (`0`) | `1` / `true` / `on` / `yes` turn the two LLM features on (and only with a configured model): **assist** suggests a reading of words the rules cannot place, **reword** may replace the English quote and read-back; both are checked (F23, `docs/LLM_ASSIST.md`) |
 | `LLM_BASE_URL` (older `OPENAI_BASE_URL`), `LLM_MODEL` (older `OPENAI_MODEL`) | `https://api.openai.com/v1`, `gpt-4o-mini` | the text model's endpoint and name (Gemini: `https://generativelanguage.googleapis.com/v1beta/openai`) |
@@ -610,7 +618,7 @@ Buyer-side understanding: English, Hinglish (Roman Hindi), Hindi, Marathi, Gujar
 | `static/inbox.html` + `inbox.js` | the artisan inbox (F21): New request, summary and Listen in hi / mr / hr / gu with English captions, the existing desk embedded for the reply |
 | `static/story_common.js` | shared by both: profile and request content, inbox strings, pure helpers (Node-tested), demo state, API helper |
 | `static/story.css` | layout for both story pages; reuses the product's theme, buttons and language pills |
-| `static/manifest.json`, `static/sw.js` | PWA install (`start_url` is `/app`) and offline shell (cache `vyapar-voice-shell-v51`) |
+| `static/manifest.json`, `static/sw.js` | PWA install (`start_url` is `/app`) and offline shell (cache `vyapar-voice-shell-v52`) |
 
 No framework, no bundler, no build step. Pure logic is kept in small files that run in both the browser and Node so it can be unit-tested.
 
@@ -643,6 +651,7 @@ No framework, no bundler, no build step. Pure logic is kept in small files that 
 | `app/llm_config.py` | the one place the LLM and ASR environment variables are read: `LLM_*` (older `OPENAI_*` still work), `ASR_*` only for speech, the two flags `LLM_ASSIST` and `LLM_REWORD`, and `redact` (U0) |
 | `app/llm_assist.py` | validated LLM assist and reword (U1, F23): the strict slot extractor with timeout, cache and circuit breaker, `validate_slots`, `validate_reword`, the privacy scrub, the spoken yes / no question in hi / mr / hr / gu and the sentence a yes sends |
 | `app/assist_context.py` | what the assist is shown from our own data (U5): the few labelled examples most like the sentence (word and 3-letter overlap, numbers ignored, same phrasing once) from `data/assist_examples.jsonl`, plus the meaning of any trade word in it; in-context learning only, nothing trained or stored; a missing file means none |
+| `app/sanity.py` | the sanity layer (V1, F26): a lot total that is not quantity x price, a zero, a minus, an absurd size or "free" becomes a forced choice in the artisan's language; exact `Decimal` numbers; the strings in en / hi / mr / hr / gu |
 
 Other top-level: `Dockerfile` (Python 3.11; `COPY data ./reference_data`; `ENV LANDING_AT_ROOT=true` so the public URL opens on the story page), `docker-compose.yml` (one service, volume `vyapar_data`), `Makefile`, `.github/workflows/ci.yml` (runs exactly `make test`), `requirements.txt` (fastapi, uvicorn, httpx, pydantic, edge-tts), `dataset/`, `evals/`, `docs/`, `tests/`.
 The dataset tooling lives in `dataset/`: `eval_engine.py` (the artisan-side gate and held-out report), `eval_buyer.py` (the buyer-message cases and the case tool), `buyer_cases.jsonl`, `buyer_cases_pending.jsonl`, `heldout.jsonl`.
@@ -666,7 +675,7 @@ make import-chat FILE=chat.txt # review every Buyer line of a pasted conversatio
 
 ### 11.2 What is automated
 
-**765 automated tests** across 32 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
+**799 automated tests** across 33 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
 
 | Area | Test files |
 |---|---|
@@ -676,7 +685,7 @@ make import-chat FILE=chat.txt # review every Buyer line of a pasted conversatio
 | buyer reader and acceptance | `tests/test_buyer_language.py`, `tests/test_acceptance.py`, `tests/test_buyer_numbers.py` |
 | receipts, price check, who is selling | `tests/test_receipt.py`, `tests/test_pricing.py`, `tests/test_seller.py` |
 | the artisan's own end (buyers, orders, buyer details) | `tests/test_artisan.py` |
-| API, pages, speech, provider keys, LLM assist | `tests/test_api.py`, `tests/test_pages.py`, `tests/test_glossary.py`, `tests/test_llm_config.py`, `tests/test_llm_assist.py`, `tests/test_assist_context.py`, `tests/test_llm_expand.py`, `tests/test_eval_llm.py`, `tests/test_call_flow.js` |
+| API, pages, speech, provider keys, LLM assist | `tests/test_api.py`, `tests/test_pages.py`, `tests/test_glossary.py`, `tests/test_llm_config.py`, `tests/test_llm_assist.py`, `tests/test_assist_context.py`, `tests/test_sanity.py`, `tests/test_llm_expand.py`, `tests/test_eval_llm.py`, `tests/test_call_flow.js` |
 | sourcing | `tests/test_sourcing_data.py`, `tests/test_crafts.py`, `tests/test_brief.py`, `tests/test_threads.py` |
 | share link, QR | `tests/test_share.py`, `tests/test_qr.js` |
 | buyer view, artisan inbox | `tests/test_story.js` |

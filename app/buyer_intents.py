@@ -105,6 +105,20 @@ _AGREE_PURCHASE = re.compile(
     r"\border\s+aapish\b",
     re.I,
 )
+# "yes send" / "ok bhej do" / "haan bhej do" / "हो पाठवा" / "હા મોકલો": a yes followed by a send. This is acceptance (the buyer says go ahead).
+# It is not acceptance when what is to be sent is a sample, a price, a catalogue ... (a sample request or a question), and the same
+# guards apply (a condition, a doubt, a question or a refusal in the message).
+_AGREE_SEND = re.compile(
+    rf"{_NOT_LETTER_BEFORE}(?:yes|yeah|yep|ok(?:ay)?|sure|haan|han|haa|ji\s+haan|ho|hoy|हाँ|हां|हा|हो|होय|हो\s+जी|જી\s+હા|હા){_NOT_LETTER_AFTER}"
+    rf"[\s,.!\-]*(?:please\s+|plz\s+|jaldi\s+|अभी\s+|लगेच\s+|હમણાં\s+)?"
+    rf"(?:send|bhej(?:o|\s*do|\s*dijiye|\s*dena|\s*dijiyega)?|भेज(?:ो|\s*दो|\s*दीजिए|\s*दें|\s*देना)?|"
+    rf"pathva|pathav(?:un\s+dya)?|पाठवा|पाठव(?:ून\s+द्या)?|mokalo|mokli\s+do|મોકલો|મોકલી\s+દો){_NOT_LETTER_AFTER}"
+    # ... but "send me the price / details / a catalogue / a sample" asks for something, it does not agree to anything
+    rf"(?!(?:\W+(?:me|us|the|a|your|some|full|more))*\W+(?:price|rate|quote|quotation|details|catalog|catalogue|photos?|pics?|pictures|samples?|"
+    rf"नमूना|सैंपल|कीमत|रेट|दाम|ભાવ|નમૂનો))",
+    re.I,
+)
+
 # Anything that turns "I will buy it" into a condition, a doubt, a question or a refusal.
 _GUARDS = re.compile(
     r"\b(?:if|unless|provided|only\s+if|but|however|although|though|maybe|perhaps|not\s+sure|think\s+about|get\s+back|"
@@ -177,6 +191,10 @@ def detect_buyer_intents(text: str) -> Dict[str, Any]:
     # "Ok sure, I will buy it" / "ले लूँगा": agreement as a decision to buy; never with a condition, a doubt, a question,
     # a refusal or any haggling in the same message.
     if not agreed and not haggling and not asked and _AGREE_PURCHASE.search(lower) and not _GUARDS.search(lower):
+        agreed = True
+    # "haan bhej do" / "yes send": a go-ahead. Never when it is a sample, a price or details that are to be sent.
+    if (not agreed and not haggling and not asked and _AGREE_SEND.search(lower) and not _GUARDS.search(lower)
+            and not hit["sample"] and not hit["ask_price"] and not hit["ask_details"]):
         agreed = True
     sample_n = _SAMPLE_COUNT.search(lower)
     return {

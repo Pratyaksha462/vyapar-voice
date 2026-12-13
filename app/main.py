@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Streamin
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import assist_context, llm_assist, llm_config
+from app import assist_context, llm_assist, llm_config, sanity
 from app.brief import (
     ID_LABELS,
     SAMPLE_LABEL,
@@ -99,6 +99,28 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Vyapar-Voice", version="2.0.0", lifespan=lifespan)
+
+
+# The only two SQL statements built with an f-string are the ALTER TABLEs in init_db(); their column names (and types) come from
+# these fixed lists, never from a request. tests/test_sanity.py checks this with the AST, and the helper below refuses anything odd.
+DEALS_EXTRA_COLUMNS = ("buyer_name", "buyer_place", "buyer_note")          # typed by the artisan, kept on this device only
+ORDERS_EXTRA_COLUMNS = (
+    ("confirmation_transcript", "TEXT NOT NULL DEFAULT ''"),
+    ("confirmed_at_utc", "TEXT NOT NULL DEFAULT ''"),
+    ("confirmed_at_ist", "TEXT NOT NULL DEFAULT ''"),
+    ("engine_used", "TEXT NOT NULL DEFAULT ''"),
+    ("device_id_hash", "TEXT NOT NULL DEFAULT ''"),
+    ("terms_fingerprint", "TEXT NOT NULL DEFAULT ''"),
+    ("receipt_ref", "TEXT NOT NULL DEFAULT ''"),
+    ("delivery_by", "TEXT NOT NULL DEFAULT ''"),
+    ("seller", "TEXT NOT NULL DEFAULT ''"),   # who is selling (JSON snapshot taken when the order was made); '' on older orders
+)
+_SAFE_IDENTIFIER = re.compile(r"[a-z][a-z0-9_]*")
+
+
+def _assert_safe_identifier(name: str) -> None:
+    if not _SAFE_IDENTIFIER.fullmatch(name):
+        raise RuntimeError(f"refusing to build SQL with the column name {name!r}")
 
 
 def init_db() -> None:
@@ -254,8 +276,9 @@ def init_db() -> None:
         )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_deals_device ON deals(device_id, updated_at DESC)")
         deal_cols = {row[1] for row in conn.execute("PRAGMA table_info(deals)")}
-        for col_name in ("buyer_name", "buyer_place", "buyer_note"):          # typed by the artisan, kept on this device only
+        for col_name in DEALS_EXTRA_COLUMNS:          # typed by the artisan, kept on this device only
             if col_name not in deal_cols:
+                _assert_safe_identifier(col_name)
                 conn.execute(f"ALTER TABLE deals ADD COLUMN {col_name} TEXT NOT NULL DEFAULT ''")
 
         conn.execute(
@@ -304,18 +327,9 @@ def init_db() -> None:
             """
         )
         order_cols = {row[1] for row in conn.execute("PRAGMA table_info(orders)")}
-        for col_name, col_def in (
-            ("confirmation_transcript", "TEXT NOT NULL DEFAULT ''"),
-            ("confirmed_at_utc", "TEXT NOT NULL DEFAULT ''"),
-            ("confirmed_at_ist", "TEXT NOT NULL DEFAULT ''"),
-            ("engine_used", "TEXT NOT NULL DEFAULT ''"),
-            ("device_id_hash", "TEXT NOT NULL DEFAULT ''"),
-            ("terms_fingerprint", "TEXT NOT NULL DEFAULT ''"),
-            ("receipt_ref", "TEXT NOT NULL DEFAULT ''"),
-            ("delivery_by", "TEXT NOT NULL DEFAULT ''"),
-            ("seller", "TEXT NOT NULL DEFAULT ''"),   # who is selling (JSON snapshot taken when the order was made); '' on older orders
-        ):
+        for col_name, col_def in ORDERS_EXTRA_COLUMNS:
             if col_name not in order_cols:
+                _assert_safe_identifier(col_name)
                 conn.execute(f"ALTER TABLE orders ADD COLUMN {col_name} {col_def}")
         conn.commit()
 
@@ -1182,6 +1196,7 @@ async def create_draft(
             carried_terms=carried_for_verification(req.buyer_context, result["entities"]),
             ignore_snippets=verification_ignore_snippets(result["entities"], result["lang"]),
         )
+        _hold_verification(result)
         _, _, unit_price, currency, product_kw, _ = _structured_terms_from_result(result)
         result["price_check"] = evaluate_price_sanity(
             DB_PATH,
@@ -1196,7 +1211,7 @@ async def create_draft(
             result["lang"],
             careful_mode=req.careful_mode,
             ask_price_basis=True,
-            ask_floor_guard=True,
+            ask_floor_guard=True, ask_sanity=True,
         )
         _attach_reply(result, req.reply_lang, profile, transcript, carried_for_verification(req.buyer_context, result["entities"]))
         draft_id, resolved_deal_id = _save_draft_and_deal(
@@ -1267,6 +1282,7 @@ async def edit_draft(
             carried_terms=req.previous_entities,
             ignore_snippets=verification_ignore_snippets(result["entities"], result["lang"]),
         )
+        _hold_verification(result)
         _, _, unit_price, currency, product_kw, _ = _structured_terms_from_result(result)
         result["price_check"] = evaluate_price_sanity(
             DB_PATH,
@@ -1281,7 +1297,7 @@ async def edit_draft(
             result["lang"],
             careful_mode=req.careful_mode,
             ask_price_basis=True,
-            ask_floor_guard=True,
+            ask_floor_guard=True, ask_sanity=True,
         )
         _attach_reply(result, req.reply_lang, profile, instruction, req.previous_entities)
         draft_id, resolved_deal_id = _save_draft_and_deal(
@@ -1291,6 +1307,18 @@ async def edit_draft(
         result["deal_id"] = resolved_deal_id
     result["floor_saved"] = floor_saved
     return result
+
+
+def _hold_verification(result: Dict[str, Any]) -> None:
+    """V1: while a number that does not add up is unanswered, the terms are NOT marked verified (and the answer comes first)."""
+    check = (result.get("entities") or {}).get("sanity_check")
+    verification = result.get("verification")
+    if check and check.get("needs_confirm") and isinstance(verification, dict):
+        choice = sanity.build_choice(result["entities"], result.get("lang") or "hi") or {}
+        verification["verified"] = False
+        verification["sanity_hold"] = check["kind"]
+        verification["summary"] = f"Check the numbers: {choice.get('question_en', '')}".strip()
+        verification["spoken_warning"] = choice.get("spoken_question", "")
 
 
 def _regenerate_response(
@@ -1314,6 +1342,7 @@ def _regenerate_response(
         result["lang"],
         ignore_snippets=verification_ignore_snippets(result["entities"], result["lang"]),
     )
+    _hold_verification(result)
     _, _, unit_price, currency, product_kw, _ = _structured_terms_from_result(result)
     result["price_check"] = evaluate_price_sanity(
         DB_PATH,
@@ -1325,7 +1354,7 @@ def _regenerate_response(
     )
     # Answering a confusable twin must not re-ask other twins, but the price basis and the floor still have to be answered.
     result["confirm_choices"] = find_confirm_choices(
-        result, result["lang"], careful_mode=False, ask_price_basis=True, ask_floor_guard=True
+        result, result["lang"], careful_mode=False, ask_price_basis=True, ask_floor_guard=True, ask_sanity=True
     )
     _attach_reply(result, reply_lang, profile, canon_spoken)
     draft_id, resolved_deal_id = _save_draft_and_deal(
@@ -1524,6 +1553,8 @@ def confirm_draft(
                 status_code=409,
                 detail="This price is below your floor price. Confirm 'sell anyway' or change the price first.",
             )
+        if isinstance(guard_ent, dict) and (guard_ent.get("sanity_check") or {}).get("needs_confirm"):
+            raise HTTPException(status_code=409, detail="A number in this quote does not add up or looks wrong. Answer the question first.")
     ts = utc_and_ist_timestamps()
     conf_transcript = (req.confirmation_transcript or "").strip()
     conf_engine = (req.engine_used or "").strip() or "tap"
@@ -2016,11 +2047,21 @@ def get_history(
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "X-Frame-Options": "SAMEORIGIN",
+}
+
+
 @app.middleware("http")
 async def static_no_cache(request: Request, call_next):
     response = await call_next(request)
     if request.url.path.startswith("/static/"):
         response.headers.setdefault("Cache-Control", "no-cache")
+    # V1: the same three headers on every response. SAMEORIGIN (not DENY) because the two-sided demo embeds /app in same-origin iframes.
+    for name, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
     return response
 
 
@@ -2080,6 +2121,12 @@ def _create_order_from_draft(
             raise HTTPException(
                 status_code=400,
                 detail="This quote is below your floor price and was never confirmed as 'sell anyway'",
+            )
+
+        if (ent.get("sanity_check") or {}).get("needs_confirm"):
+            raise HTTPException(
+                status_code=400,
+                detail="A number in this quote does not add up or looks wrong and was never confirmed",
             )
 
         product = str(ent.get("product") or row["product_keyword"] or "Handcrafted Order").strip()
@@ -2947,6 +2994,8 @@ def _confirmed_draft_for_quote(device_id: str, draft_id: int) -> Tuple[sqlite3.R
         raise HTTPException(status_code=409, detail="Answer 'per piece or total?' before sending this quote")
     if (entities.get("floor_check") or {}).get("needs_confirm"):
         raise HTTPException(status_code=409, detail="This price is below the artisan's floor and was not confirmed")
+    if (entities.get("sanity_check") or {}).get("needs_confirm"):
+        raise HTTPException(status_code=409, detail="A number in this quote does not add up or looks wrong and was not confirmed")
     lang = draft["lang"] if draft["lang"] in SUPPORTED_LANGS else "hi"
     verification = verify_terms(
         canonical_terms_text(entities), draft["english_draft"], draft["hindi_readback"], lang,

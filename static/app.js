@@ -1565,6 +1565,7 @@ function spokenYesNo(spoken) {
 function choicePhaseText(choice) {
   if (choice.kind === "price_basis") return `💰 ${choice.question_en || choice.spoken_question}`;
   if (choice.kind === "floor_guard") return `⚠️ ${choice.question_en || choice.spoken_question}`;
+  if (choice.kind === "sanity") return `🧮 ${choice.question_en || choice.spoken_question}`;
   return `🔢 Confirm number: ${choice.spoken_question}`;
 }
 
@@ -1589,6 +1590,30 @@ function handleVoiceConfirmation(spoken) {
         resolveForcedChoice(choice.term, 0, "override");
       } else if (answer === "no") {
         startFloorPriceEdit();
+      } else {
+        setPhase("VERIFYING", choicePhaseText(choice));
+        speakLocal(choice.spoken_question);
+      }
+      return;
+    }
+    if (choice.kind === "sanity") {
+      const isMismatch = choice.sanity_kind === "total_mismatch";
+      if (!isMismatch && SPOKEN_DIGIT_RE.test(spoken)) {      // a number means a new value: treat it as an edit
+        state.editMode = true;
+        processTranscript(spoken);
+        return;
+      }
+      let picked = null;
+      if (isMismatch) {
+        picked = spokenBasisChoice(spoken);                    // "per piece" -> unit, "total" -> total
+      } else {
+        const yesNo = spokenYesNo(spoken);
+        picked = yesNo === "yes" ? "confirm" : yesNo === "no" ? "edit" : null;
+      }
+      if (picked === "edit") {
+        startFloorPriceEdit();
+      } else if (picked) {
+        resolveForcedChoice(choice.term, 0, picked);
       } else {
         setPhase("VERIFYING", choicePhaseText(choice));
         speakLocal(choice.spoken_question);
@@ -1964,7 +1989,8 @@ function renderConfirmChoiceCard(choices) {
   }
   const c = list[0];
   const isFloor = c.kind === "floor_guard" && Array.isArray(c.options) && c.options.length === 2;
-  const isBasis = (c.kind === "price_basis" || isFloor) && Array.isArray(c.options) && c.options.length === 2; // two labelled answers
+  const isSanity = c.kind === "sanity" && Array.isArray(c.options) && c.options.length === 2;
+  const isBasis = (c.kind === "price_basis" || isFloor || isSanity) && Array.isArray(c.options) && c.options.length === 2; // two labelled answers
   els.confirmChoiceCard.classList.remove("hidden");
   els.confirmChoiceCard.classList.toggle("is-basis", isBasis);
   els.confirmChoiceCard.classList.toggle("is-floor", isFloor);
@@ -1972,6 +1998,7 @@ function renderConfirmChoiceCard(choices) {
   if (title) {
     title.textContent = isFloor
       ? "⚠️ Below your floor price (Tap or Speak)"
+      : isSanity ? "🧮 Check the numbers (Tap or Speak)"
       : isBasis ? "💰 Per piece, or total? (Tap or Speak)" : "🔢 Confirm Number (Tap or Speak)";
   }
   if (els.confirmChoiceQuestion) els.confirmChoiceQuestion.textContent = c.spoken_question || "";
@@ -2012,7 +2039,7 @@ function spokenBasisChoice(spoken) {
 
 async function resolveForcedChoice(term, chosenValue, chosenOption = null) {
   if (!state.currentEntities) return;
-  setPhase("PROCESSING", term === "price_basis" || term === "floor_guard" ? "Saving your answer..." : `Updating ${term} to ${chosenValue}...`);
+  setPhase("PROCESSING", term === "price_basis" || term === "floor_guard" || term === "sanity" ? "Saving your answer..." : `Updating ${term} to ${chosenValue}...`);
   try {
     const res = await fetch("/api/resolve-choice", {
       method: "POST",
@@ -2230,7 +2257,7 @@ async function confirmDraft(spokenConfirmation = "") {
   }
   if (state.confirmChoices && state.confirmChoices.length > 0) {
     const c = state.confirmChoices[0];
-    setPhase("VERIFYING", `${c.kind === "price_basis" ? "💰 Answer first" : c.kind === "floor_guard" ? "⚠️ Answer first" : "🔢 Confirm number first"}: ${c.question_en || c.spoken_question}`);
+    setPhase("VERIFYING", `${c.kind === "price_basis" ? "💰 Answer first" : c.kind === "floor_guard" ? "⚠️ Answer first" : c.kind === "sanity" ? "🧮 Check the numbers first" : "🔢 Confirm number first"}: ${c.question_en || c.spoken_question}`);
     speakLocal(c.spoken_question);
     return;
   }
@@ -2636,7 +2663,7 @@ els.micBtn.addEventListener("click", () => {
 els.confirmBtn.addEventListener("click", () => confirmDraft("Tap Confirm"));
 if (els.priceAckBtn) els.priceAckBtn.addEventListener("click", acknowledgeUnusualPrice);
 function onChoiceButton(btn) {
-  if (btn.dataset.term === "floor_guard" && btn.dataset.option === "edit") {
+  if ((btn.dataset.term === "floor_guard" || btn.dataset.term === "sanity") && btn.dataset.option === "edit") {
     startFloorPriceEdit();
     return;
   }
@@ -2654,7 +2681,7 @@ if (els.carefulModeToggle) {
     try { localStorage.setItem("vyaparCarefulMode", String(state.carefulMode)); } catch {}
     if (!state.carefulMode) {
       // Careful mode only governs the confusable-number twins; "per piece or total?" and the floor guard stay.
-      state.confirmChoices = (state.confirmChoices || []).filter((c) => c.kind === "price_basis" || c.kind === "floor_guard");
+      state.confirmChoices = (state.confirmChoices || []).filter((c) => c.kind === "price_basis" || c.kind === "floor_guard" || c.kind === "sanity");
       renderConfirmChoiceCard(state.confirmChoices);
       updateSendGateState();
     }

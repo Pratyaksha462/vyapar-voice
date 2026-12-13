@@ -210,7 +210,7 @@ node tests/test_call_flow.js && node tests/test_qr.js && node tests/test_story.j
 
 > 🧪 **Grow your own buyer test set.** `dataset/buyer_cases.jsonl` keeps terse buyer messages (`150 for 3`, `150 ruppes per piece`, `reduce by 50` …) together with what a person says they mean, and `make eval-buyer` (part of `make test`) fails if the reader gets any wrong. Add every conversation that surprises you: `make read MSG="150 for 3"` shows how we read it, `make add-case` saves one (we show our reading, you say if it is right), and `make import-chat FILE=chat.txt` takes a pasted conversation (`Buyer (English)` / the message, repeated). Messages the reader gets wrong wait in `dataset/buyer_cases_pending.jsonl` until a fix makes them pass. **It is a regression set written by the team that tuned the reader: it is not an accuracy number.** See `dataset/README.md`.
 
-**739 automated tests** (31 Python files plus 3 Node suites) guard the behaviour above. Every file, what it proves:
+**740 automated tests** (31 Python files plus 3 Node suites) guard the behaviour above. Every file, what it proves:
 
 | File | Tests | What it proves |
 |---|---|---|

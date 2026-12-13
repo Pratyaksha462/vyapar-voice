@@ -180,6 +180,17 @@ class TestWhatTheTranscriptMustBack(EnvCase):
         self.assertTrue(self.check("50 pieces 800 rupees each ready in a week", price=800, lead_days=7)[0])
         self.assertFalse(self.check("50 pieces 800 rupees each ready in a week", price=800, lead_days=10)[0])
 
+    def test_a_lead_time_needs_a_day_week_or_month_word_not_just_a_number(self):
+        ok, why, _ = self.check("40 pieces 500 rupees each 7", quantity=40, price=500, lead_days=7)
+        self.assertFalse(ok)
+        self.assertIn("lead_time_unit_not_said", why)
+        self.assertTrue(self.check("40 pieces 500 rupees each 7 days", quantity=40, price=500, lead_days=7)[0])
+        self.assertTrue(self.check("40 pieces 500 rupees each 7 din", quantity=40, price=500, lead_days=7)[0])
+        for other in ("50 件 1200 14 天", "necesito 50 a 1200 en 14 días", "50 pièces 1200 en 14 jours", "50 Stück 1200 in 14 Tagen"):
+            self.assertTrue(self.check(other, quantity=50, price=1200, lead_days=14, currency=None, price_basis="unknown", unit=None)[0], other)
+        self.assertTrue(self.check("40 pieces 500 rupees each 1 month", quantity=40, price=500, lead_days=30)[0])
+        self.assertTrue(self.check("40 pieces 500 rupees each", quantity=40, price=500, lead_days=None)[0], "no lead time claimed, nothing to back")
+
     def test_a_currency_must_be_named(self):
         said = "50 pieces 1200 rupees each"
         self.assertTrue(self.check(said, lead_days=None)[0])

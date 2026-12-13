@@ -37,6 +37,7 @@ code and fixed instructions. No names field, no shop profile, no device id, no d
 * every number (quantity, price, lead days) is in the transcript, read the way the engine reads it: ASCII digits, native digits in
   seven scripts, number words, scale words (*lakh*, *hazaar*), dozens, and weeks / months turned into days only when those words were said;
 * a currency is accepted only if a symbol or word for it was said (₹, rupees, रुपये, રૂપિયા, $, dollars, ...);
+* a lead time is accepted only if a **day / week / month word** was said (*days, din, दिन, हफ्ते, महीने, 天, días, jours, Tage ...*): a lone "7" is not "7 days", so the unit is never the model's choice;
 * `price_basis` is `unit` or `total` only if *each / per piece / प्रति / દરેક* or *total / कुल / एकूण / કુલ* was actually said; otherwise it must be `unknown`
   (the app then asks *per piece or total?* as usual);
 * a product name is plain text with no digits, links or promises.

@@ -111,7 +111,7 @@ _LOCAL_MONTHS["hr"] = _LOCAL_MONTHS["hi"]
 _YEAR = r"(20\d{2})(?!\d)"
 # A number followed by one of these is a price / quantity, not a day or a year.
 _QTY_OR_CUR_AFTER = (
-    r"(?!\s*(?:rupees?|rupaye|rs\b|inr|usd|dollars?|euros?|pcs?\b|pieces?|sarees?|units?|meters?|metres?|sets?|kg\b|"
+    r"(?!\s*(?:rupees?|rupaye|rs\b|inr|usd|dollars?|euros?|pcs?\b|pieces?|sarees?|stoles?|dupatt(?:as?|e|aa|ey)|shawls?|shaals?|kurt(?:as?|e|is?|ies)|स्टोल|दुपट्ट[ाे]|शॉल|शाल|कुर्त[ाेी]|units?|meters?|metres?|sets?|kg\b|"
     r"per\b|each\b|रुपय|रूपय|रुपए|रूपए|डॉलर|पीस|नग|साड|मीटर|सेट|રૂપિ|ડૉલર|ડોલર|પીસ|સાડી|મીટર|સેટ|"
     r"ரூபாய்|டாலர்|பீஸ்|சேலை|చీర|రూపాయ|డాలర్|పీస్|টাকা|ডলার|পিস|ರೂಪಾಯಿ|ಡಾಲರ್|ಪೀಸ್|രൂപ|ഡോളർ|പീസ്))"
 )

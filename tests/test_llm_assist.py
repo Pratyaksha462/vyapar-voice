@@ -584,31 +584,120 @@ class RouteCase(EnvCase):
             return conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
 
 
+class TestTheBuyerSecondOpinion(RouteCase):
+    """Gemini as a second reader of the BUYER's message. When it differs, the reading is pending on the deal and every reply to
+    that buyer is locked (`buyer_second_opinion` hold, 409 on /api/confirm) until the artisan keeps one reading or the other."""
+    BUYER = "We need 40 lanterns, budget 90000 total, delivery in 3 weeks"     # the buyer reader misses the 40
+    MODEL = slots(quantity=40, unit="piece", price=90000, price_basis="total", lead_days=21, intent="quote")
+    REPLY = "2250 rupaye ek piece ka, 3 hafte"
+
+    def translate(self, message, **extra):
+        r = self.client.post("/api/translate-buyer", headers=self.h, json={"message": message, "lang": "hi", **extra})
+        self.assertEqual(r.status_code, 200, r.text)
+        return r.json()
+
+    def reply(self, buyer):
+        return self.draft(self.REPLY, deal_id=buyer["deal_id"], buyer_context=buyer["buyer_entities"])
+
+    def turns(self):
+        return self.rows("deal_turns") if self._has("deal_turns") else None
+
+    def _has(self, table):
+        with sqlite3.connect(main_mod.DB_PATH) as conn:
+            return conn.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (table,)).fetchone() is not None
+
+    def test_a_differing_reading_locks_the_reply_until_the_artisan_keeps_one(self):
+        self.with_model(FakeLLM(self.MODEL))
+        buyer = self.translate(self.BUYER)
+        self.assertEqual(buyer["buyer_second_opinion"], "differs")
+        self.assertTrue(buyer["assist_suggestion"]["second_opinion"])
+        self.assertIsNone(buyer["buyer_entities"]["quantity"], "the buyer reader's own reading is not changed")
+        pending = buyer["buyer_entities"]["second_opinion"]
+        self.assertEqual(pending["message"], self.BUYER)
+        self.assertIn("40", pending["canonical_text"])
+
+        data = self.reply(buyer)
+        choice = data["confirm_choices"][0]
+        self.assertEqual(choice["sanity_kind"], "buyer_second_opinion")
+        self.assertEqual([o["value"] for o in choice["options"]], ["use_assist", "keep_rules"])
+        self.assertEqual(choice["buyer_message"], self.BUYER)
+        self.assertFalse(data["verification"]["verified"])
+        self.assertEqual(self.client.post("/api/confirm", headers=self.h, json={"draft_id": data["draft_id"]}).status_code, 409)
+        # the lock is the deal's, not the phone's: a reply without the buyer context is locked too
+        bare = self.draft(self.REPLY, deal_id=buyer["deal_id"])
+        self.assertEqual(bare["confirm_choices"][0]["sanity_kind"], "buyer_second_opinion")
+
+        # "keep the app's reading": the buyer's own words are read again with the model not asked; no duplicate turn
+        before = self.turns()
+        kept = self.translate(self.BUYER, assist_confirmed=True, deal_id=buyer["deal_id"])
+        self.assertIsNone(kept["buyer_second_opinion"])
+        self.assertNotIn("second_opinion", kept["buyer_entities"])
+        self.assertEqual(self.turns(), before)
+        again = self.reply(kept)
+        self.assertFalse(any(c.get("sanity_kind") == "buyer_second_opinion" for c in again["confirm_choices"]))
+
+    def test_use_the_second_reading_reads_the_buyer_from_its_sentence(self):
+        self.with_model(FakeLLM(self.MODEL))
+        buyer = self.translate(self.BUYER)
+        canonical = buyer["buyer_entities"]["second_opinion"]["canonical_text"]
+        fake = self.with_model(FakeLLM(exc=AssertionError("the model must not be asked again")))
+        used = self.translate(canonical, assist_confirmed=True, deal_id=buyer["deal_id"])
+        self.assertEqual(fake.calls, [])
+        self.assertTrue(str(used["buyer_entities"]["quantity"]).startswith("40"))
+        self.assertNotIn("second_opinion", used["buyer_entities"])
+        self.assertFalse(any(c.get("sanity_kind") == "buyer_second_opinion" for c in self.reply(used)["confirm_choices"]))
+
+    def test_an_agreeing_reading_locks_nothing(self):
+        self.with_model(FakeLLM(slots(quantity=None, price=90000, price_basis="total", lead_days=21, intent="quote")))
+        buyer = self.translate(self.BUYER)
+        self.assertEqual(buyer["buyer_second_opinion"], "agrees")
+        self.assertIsNone(buyer["assist_suggestion"])
+        self.assertNotIn("second_opinion", buyer["buyer_entities"])
+
+    def test_never_asked_when_the_reader_asks_the_buyer_or_the_flag_is_off(self):
+        fake = self.with_model(FakeLLM(self.MODEL))
+        self.assertIsNone(self.translate("150 for 3")["buyer_second_opinion"])     # "which number is the price" is the BUYER's question
+        self.assertEqual(fake.calls, [])
+        os.environ["LLM_ASSIST"] = "0"
+        self.assertIsNone(self.translate(self.BUYER)["buyer_second_opinion"])
+        self.assertEqual(fake.calls, [])
+
+
 class TestTheDraftRoute(RouteCase):
     MISREAD = "tu 1200 bol aur 50 bhej"            # the rules read 1200 pieces and no price: a number they could not place
     SUGGESTION = slots(quantity=50, unit="piece", price=1200, price_basis="unknown", intent="quote")
 
-    def test_a_valid_suggestion_is_returned_next_to_the_rules_own_reading_and_never_applied(self):
+    def test_a_disagreeing_second_opinion_locks_the_quote_and_is_never_applied(self):
         fake = self.with_model(FakeLLM(self.SUGGESTION))
         data = self.draft(self.MISREAD)
-        suggestion = data["assist_suggestion"]
-        self.assertEqual((suggestion["source"], suggestion["kind"], suggestion["never_applied_until"]), ("llm_assist", "artisan", "confirmed"))
-        self.assertEqual((suggestion["slots"]["quantity"], suggestion["slots"]["price"]), (50, 1200))
-        self.assertRegex(suggestion["spoken_confirmation"], r"[\u0900-\u097F]")
-        self.assertEqual(suggestion["canonical_text"], "50 pieces 1200 rupees")
-        # the draft is exactly what the rules made of it: the suggestion changed nothing
+        # the second opinion is no longer a side card: it is a forced question, and the quote is locked until it is answered
+        self.assertIsNone(data["assist_suggestion"])
+        choice = data["confirm_choices"][0]
+        self.assertEqual((choice["term"], choice["sanity_kind"]), ("sanity", "second_opinion"))
+        self.assertEqual([o["value"] for o in choice["options"]], ["use_assist", "keep_rules"])
+        self.assertEqual(choice["canonical_text"], "50 pieces 1200 rupees")
+        self.assertRegex(choice["spoken_question"], r"[\u0900-\u097F]")
+        self.assertFalse(data["verification"]["verified"])
+        self.assertEqual(data["verification"]["second_opinion"], "differs")
+        # the draft is exactly what the rules made of it: the second opinion changed nothing
         self.assertEqual(data["entities"]["quantity"], "1200 pieces")
         self.assertIsNone(data["entities"]["price"])
         self.assertEqual(self.rows("drafts"), 1)
         with sqlite3.connect(main_mod.DB_PATH) as conn:
             self.assertEqual(conn.execute("SELECT transcript, confirmed FROM drafts").fetchone(), (self.MISREAD, 0))
         self.assertEqual(len(fake.calls), 1)
+        # the server refuses to send it too, until the artisan picks a reading
+        self.assertEqual(self.client.post("/api/confirm", headers=self.h, json={"draft_id": data["draft_id"]}).status_code, 409)
+        kept = self.client.post("/api/resolve-choice", headers=self.h, json={
+            "draft_id": data["draft_id"], "entities": data["entities"], "chosen_term": "sanity", "chosen_option": "keep_rules", "lang": "hi"}).json()
+        self.assertNotEqual((kept["entities"].get("sanity_check") or {}).get("kind"), "second_opinion")
+        self.assertIsNone(kept["entities"].get("second_opinion"))
 
     def test_a_yes_sends_the_confirmed_sentence_through_every_normal_check(self):
         self.with_model(FakeLLM(self.SUGGESTION))
-        suggestion = self.draft(self.MISREAD)["assist_suggestion"]
+        canonical = self.draft(self.MISREAD)["confirm_choices"][0]["canonical_text"]
         fake = self.with_model(FakeLLM(exc=AssertionError("the assist must not be asked again")))
-        data = self.draft(suggestion["canonical_text"], assist_confirmed=True)
+        data = self.draft(canonical, assist_confirmed=True)
         self.assertEqual(fake.calls, [])
         self.assertIsNone(data["assist_suggestion"])
         self.assertEqual((data["entities"]["quantity"], data["entities"]["price"]), ("50 pieces", "₹1200"))
@@ -641,9 +730,16 @@ class TestTheDraftRoute(RouteCase):
         self.assertIsNone(data["assist_suggestion"])
         self.assertEqual(fake.calls, [], "nothing to check a suggestion against, so nothing is sent")
 
-    def test_flags_off_a_confirmation_and_a_clean_reading_never_ask_the_model(self):
+    def test_a_clean_reading_is_still_checked_and_an_agreeing_second_opinion_is_shown(self):
+        fake = self.with_model(FakeLLM(slots(**{**GOOD, "price_basis": "unit"})))
+        data = self.draft("50 pieces 1200 rupees each 2 weeks")
+        self.assertEqual(len(fake.calls), 1, "a second opinion is asked on every quote with a number")
+        self.assertEqual(data["verification"]["second_opinion"], "agrees")
+        self.assertTrue(data["verification"]["verified"])
+        self.assertFalse(any(c.get("sanity_kind") == "second_opinion" for c in data["confirm_choices"]))
+
+    def test_flags_off_and_a_confirmation_never_ask_the_model(self):
         fake = self.with_model(FakeLLM(self.SUGGESTION))
-        self.assertIsNone(self.draft("50 pieces 1200 rupees each 2 weeks")["assist_suggestion"])
         self.assertIsNone(self.draft(self.MISREAD, assist_confirmed=True)["assist_suggestion"])
         os.environ.pop("LLM_ASSIST")
         self.assertIsNone(self.draft(self.MISREAD)["assist_suggestion"])

@@ -1239,3 +1239,32 @@ body.deal-mode #draftCard { order: 5; }
 body.deal-mode .buyer-card { order: 6; }                                    /* "paste a new buyer message", folded */
 body.deal-mode .manual-card { order: 7; }
 body.deal-mode .buyer-samples { display: none; }                            /* the sample inquiries are for starting a demo, not for a real buyer */
+
+/* Mic first on phones: the microphone (with the language and Speak/Type switch) is the first thing on the screen; the quote
+   cards follow it; the first-run setup card and the buyer-message card move below. Presentation only: same elements, same ids.
+   Never inside the two-sided demo, a thread page (body.embedded), or an open My Work negotiation (body.deal-mode). */
+.buyer-demo-tools { margin-top: 10px; }
+.buyer-demo-tools > summary { cursor: pointer; list-style: none; }
+.buyer-demo-tools > summary::-webkit-details-marker { display: none; }
+.buyer-demo-tools .buyer-samples { margin-top: 8px; }
+@media (max-width: 640px) {
+  body:not(.embedded):not(.deal-mode) #tab-negotiate:not(.hidden) { display: flex; flex-direction: column; }
+  body:not(.embedded):not(.deal-mode) #tab-negotiate > #threadBanner { order: -3; }
+  body:not(.embedded):not(.deal-mode) #tab-negotiate > .voice-hub { order: -2; margin-top: 0; }
+  body:not(.embedded):not(.deal-mode) #tab-negotiate > #setupCard,
+  body:not(.embedded):not(.deal-mode) #tab-negotiate > .buyer-card { order: 1; }
+  body:not(.embedded):not(.deal-mode) .voice-hub { display: flex; flex-direction: column; }
+  body:not(.embedded):not(.deal-mode) .voice-hub > #buyerContextPill { order: -6; }
+  body:not(.embedded):not(.deal-mode) .voice-hub > .lang-switch-primary { order: -5; margin-bottom: 10px; }
+  body:not(.embedded):not(.deal-mode) .voice-hub > .input-mode-toggle { order: -4; }
+  body:not(.embedded):not(.deal-mode) .voice-hub > .thread-inputs { order: -3; }
+  body:not(.embedded):not(.deal-mode) .voice-hub > #statusText { order: -2; }
+  body:not(.embedded):not(.deal-mode) .voice-hub > .call-bar { order: -1; }
+  body:not(.embedded):not(.deal-mode) #micBtn { margin-top: 4px; }
+  body:not(.embedded):not(.deal-mode) .speech-engine-row { display: none; }
+  /* fewer chips above the mic: the engine and pipeline badges live on the Deals tab and the landing page */
+  body:not(.embedded):not(.deal-mode) #engineBadge,
+  body:not(.embedded):not(.deal-mode) #pipelineBadge,
+  body:not(.embedded):not(.deal-mode) #assistBadge:not(.is-on) { display: none; }
+  body:not(.embedded):not(.deal-mode) .subtitle { display: none; }
+}

@@ -37,7 +37,7 @@ _NOT = r"(?:nahi|nahin|nahee|नहीं|नही|नइ|mat|मत|nako|न�
 _IN = r"(?:mein|me|में|मैं|मध्ये|माँ|मां)"
 _END = r"(?![A-Za-z])"  # \b is unreliable after Indic combining marks
 _NOT_QTY = (
-    r"(?!\s*(?:pieces?|pcs?|pc|units?|sarees?|saris?|nos?|kgs?|kg|meters?|metres?|yards?|dozens?|"
+    r"(?!\s*(?:pieces?|pcs?|pc|units?|sarees?|stoles?|dupatt(?:as?|e|aa|ey)|shawls?|shaals?|kurt(?:as?|e|is?|ies)|स्टोल|दुपट्ट[ाे]|शॉल|शाल|कुर्त[ाेी]|saris?|nos?|kgs?|kg|meters?|metres?|yards?|dozens?|"
     r"पीस|नग|साड़ी|साडी|साड्या|साडया|મીટર|પીસ|નંગ|સાડી)(?![A-Za-z]))"
 )
 

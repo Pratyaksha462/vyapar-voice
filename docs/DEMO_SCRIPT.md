@@ -1,6 +1,6 @@
 # Vyapar-Voice — 3-Minute Finale Demo Script (`0:00–3:00`)
 
-Target total time: **3:00 minutes** (leaves room for 1 quick Q&A follow-up). Open `http://localhost:8000/demo` (split-screen) in one tab (`/` is the story page everywhere, so for the stage use `/demo` or `/app`, not `/`) and have `/noise-test` + terminal test summary open in another tab.
+**On stage, follow [STAGE_CHECKLIST.md](STAGE_CHECKLIST.md)**: one page with the exact phrases in order. Target total time: **3:00 minutes** (leaves room for 1 quick Q&A follow-up). Open `http://localhost:8000/demo` (split-screen) in one tab (`/` is the story page everywhere, so for the stage use `/demo` or `/app`, not `/`) and have `/noise-test` + terminal test summary open in another tab.
 
 ---
 
@@ -27,7 +27,7 @@ One screen, two roles, one story a judge can follow without knowing the product.
 ## `0:00–0:25` — Problem Hook (Noisy Workshop / Hall)
 - **On screen:** Split-screen `/demo` with Buyer WhatsApp chat on the left and Vyapar-Voice on the right.
 - **Say:**
-  > "An export artisan in Varanasi or Surat doesn't lose B2B deals because of craft quality — they lose deals because one voice-recognition slip turns *50 pieces* into *15*, or *rupees* into *dollars*, on a noisy workshop floor. Vyapar-Voice lets artisans quote in Hindi, Marathi, Haryanvi, or Gujarati by voice, and locks sending until every number matches across what they spoke, the English quote, and the native audio read-back."
+  > "An export artisan in Varanasi or Surat doesn't lose B2B deals because of craft quality — they lose deals because one voice-recognition slip turns *50 pieces* into *15*, or *rupees* into *dollars*, on a noisy workshop floor. Vyapar-Voice lets artisans quote in Hindi, Marathi, Haryanvi, or Gujarati by voice, and locks sending until every number matches across what they spoke, the English quote, and the native audio read-back — and until **every number she said is used in the quote**."
 
 ## `0:25–1:00` — Hindi Quote by Voice
 - **Action:**
@@ -44,7 +44,20 @@ One screen, two roles, one story a judge can follow without knowing the product.
   2. Briefly mention: if a number or currency ever drifts (`50` vs `15`, or `₹` vs `$`), the strict **Send Gate** locks Copy/WhatsApp and speaks a native warning.
   3. Play **🔊 हिंदी में सुनें** (`hi-IN-SwaraNeural` or offline browser fallback).
 
-## `1:30–1:50` — Per-Device Historical Price Sanity Check
+## `1:30–1:50` — The Spoken-Number Lock (the headline safety feature)
+This beat answers the sharpest judge question before it is asked: *"what if your own parser misreads her?"*
+- **Before you go on stage:** have the **⌨️ Type** box ready (it is faster and safer than the mic for this beat). Rehearse these two lines exactly as written.
+- **Action:**
+  1. Type the everyday Hinglish quote **`do hazaar paanch sau rupaye ek saree ka, pachees saree, teen hafte`** and press **Enter**.
+     They see **25 sarees × ₹2,500 = ₹62,500**, **3 weeks**, **✓ 4 of 4 terms match**.
+     Say: *"'Ek saree ka' is how artisans say per-piece. A naive parser hears 'one saree' and sends a quote for ₹2,500 instead of ₹62,500."*
+  2. Now type a quote that leaves a number out: **`ek saree 2500, teen hafte`** and press **Enter**.
+     The amber card **🔢 You said a number the quote does not use** appears: *"आपने 2500 भी कहा। कोटेशन में यह नहीं है। 2500 क्या है?"*, and **✅ Confirm is greyed out**.
+     Point at it: *"Every number she said must land in the quote: quantity, price, lead time, date. This check does not trust our parser: it compares the raw numbers in her words with the numbers in the quote. The server refuses to send too, not just the screen."*
+  3. Tap **₹2500 प्रति पीस दाम है** → the badge turns **✓ verified** and Confirm unlocks. (She can also answer by voice: *"daam hai"*, *"quantity hai"* or *"chhod do"*.)
+- **Only if Gemini is switched on for the venue (`LLM_ASSIST=1`, the badge says *LLM assist: ON*):** type **`tu 1200 bol aur 50 bhej`** → the **🤖 Second check read it differently** card: *"quantity 50 pieces, price 1200 rupees. Is that right?"*. Say: *"Gemini is a second reader, never the decider. When it disagrees, the quote is locked until she picks. When it agrees, the badge says so."* Then, still with Gemini on, show the **buyer** lock: paste the buyer message **`We need 40 lanterns, budget 90000 total, delivery in 3 weeks`**, reply **`2250 rupaye ek piece ka, 3 hafte`**. The reply is locked (*"Second check read the BUYER differently"*) until you tap the 40-piece reading, and the reply becomes **40 × ₹2,250 = ₹90,000**. **If the badge says OFF, skip this and just say the sentence**: the number lock above works with zero keys.
+
+## Optional `+0:20` — Per-Device Historical Price Sanity Check (drop it to keep the show at 3:00)
 - **Action:**
   1. Mention (or quickly trigger against 3 prior `$12` quotes on that device) how typing/dictating `$1.20` (`"50 pieces 1.2 dollars each 2 weeks"`) raises the amber **Unusual Price** card and speaks a confirmation question in Hindi (`"आपका सामान्य भाव लगभग $12 है..."`), blocking WhatsApp unlock until explicitly confirmed.
 
@@ -60,13 +73,26 @@ One screen, two roles, one story a judge can follow without knowing the product.
 
 ## `2:45–3:00` — Honest Close
 - **Say:**
-  > "Everything after the microphone is ours and runs with zero keys: the parser, the three-way check, the read-back and the receipt. Speech recognition today is the browser's, with an optional Whisper backup when a key is set; its accuracy on a real workshop floor is not measured yet, and that is what the noise harness and our held-out set are for. The speech service is one swappable step."
+  > "Everything after the microphone is ours and runs with zero keys: the parser, the three-way check, the spoken-number lock, the read-back and the receipt. Gemini is an optional second reader that can only lock a quote, never change it. Speech recognition today is the browser's, with an optional Whisper backup when a key is set; its accuracy on a real workshop floor is not measured yet, and that is what the noise harness and our held-out set are for. The speech service is one swappable step."
+
+---
+
+# Q&A prep: the number lock
+
+| They ask | You answer |
+|---|---|
+| *"Your 3-way check compares three readings made by the same parser. Isn't that circular?"* | *"Partly, and that's why we added the spoken-number lock. It doesn't use the parser's reading: every raw number in her words must appear in the quote, or sending is locked with one question. Then the artisan hears the read-back in her language, and with Gemini on, a second independent reader must agree too."* |
+| *"Won't it nag her on every quote?"* | *"We ran it on all 1,500 sentences in our gold set: it fired zero times on correct quotes. Measurements like '6 meter' or '120 gsm' and a lone 'ek' are ignored."* |
+| *"What does the LLM actually do?"* | *"It reads the same words and returns numbers. We only accept numbers she actually said; if its reading differs, the quote is locked until she chooses. It never edits or sends anything on its own."* |
+| *"What if she says 'dhai sau' or 'sava sau'?"* | Type **`dhai sau dupatte, sava sau rupaye wala, ek mahina`** → 250 pieces, ₹125, 1 month (then it asks *per piece or total?*). |
+
+**Phrases to avoid on stage** (known limits, see `docs/KNOWN_LIMITATIONS.md`): prices in dollars spoken as *"90 dollars each"* in a Hindi sentence (shown as ₹), and very long mixed sentences with three or more prices.
 
 ---
 
 # Optional add-on: the 60-second sourcing segment (`/sourcing`)
 
-Use it as an extended cut (about 4:00 in total), or drop the `1:30–1:50` price-sanity beat above to keep the show at 3:00. **Say out loud, at least once, that the three artisans are fictional sample data and that two of the three replies are simulated.** The page says it too (the amber **SAMPLE DATA** banner and the purple **SIMULATED** tags); do not talk over it.
+Use it as an extended cut (about 4:00 in total), or skip the optional price-sanity beat above to keep the show at 3:00 (never drop the `1:30–1:50` number-lock beat). **Say out loud, at least once, that the three artisans are fictional sample data and that two of the three replies are simulated.** The page says it too (the amber **SAMPLE DATA** banner and the purple **SIMULATED** tags); do not talk over it.
 
 **Before you go on stage:** open `/sourcing` and tap **Reset demo** (clears this device's briefs and threads); allow the microphone for the page; keep the typing box of the artisan desk ready as the fallback for the live voice reply. The Hindi brief says "15 January" and resolves to the next 15 January, so rehearse before that date has passed.
 

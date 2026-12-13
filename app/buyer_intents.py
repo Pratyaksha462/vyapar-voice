@@ -238,7 +238,7 @@ _AFTER_A_PRICE = (
 )
 _BARE_PROPOSAL = re.compile(
     r"(?:can\s+you\s+do|could\s+you\s+do|how\s+about|reduce\s+(?:it\s+)?to|lower\s+(?:it\s+)?to|do\s+it\s+(?:for|at)|"
-    r"last\s+price|best\s+price)\s*(?:is\s*)?(?:at\s*|for\s*)?(?P<n>\d+(?:\.\d+)?)(?!\d)(?![\d.]*\s*(?:%|pieces?|pcs?|sarees?|units?|days?|weeks?))"
+    r"last\s+price|best\s+price)\s*(?:is\s*)?(?:at\s*|for\s*)?(?P<n>\d+(?:\.\d+)?)(?!\d)(?![\d.]*\s*(?:%|pieces?|pcs?|sarees?|stoles?|dupatt(?:as?|e|aa|ey)|shawls?|shaals?|kurt(?:as?|e|is?|ies)|स्टोल|दुपट्ट[ाे]|शॉल|शाल|कुर्त[ाेी]|units?|days?|weeks?))"
     r"(?!\s+(?!(?:" + _AFTER_A_PRICE + r")\b)[a-z]{3,}\b)",
     re.I,
 )

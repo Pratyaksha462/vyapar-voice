@@ -1206,6 +1206,8 @@ async def create_draft(
             currency=currency,
             lang=result["lang"],
         )
+        _hold_for_buyer_reading(result, _pending_buyer_reading(device_id, req.deal_id, req.buyer_context))
+        result["assist_suggestion"] = await _second_opinion(req, transcript, result)
         result["confirm_choices"] = find_confirm_choices(
             result,
             result["lang"],
@@ -1220,8 +1222,62 @@ async def create_draft(
         result["draft_id"] = draft_id
         result["deal_id"] = resolved_deal_id
     result["floor_saved"] = floor_saved
-    result["assist_suggestion"] = await _assist_for_draft(req, transcript, result)
+    if result["needs_clarification"]:
+        result["assist_suggestion"] = await _assist_for_draft(req, transcript, result)
     return result
+
+
+def _pending_buyer_reading(device_id: str, deal_id: Optional[int], buyer_context: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The buyer's message the second reader read differently, still waiting for the artisan's pick. The deal saved on the server
+    is the truth when there is one; otherwise the buyer context the phone sent."""
+    if device_id and deal_id:
+        with sqlite3.connect(DB_PATH) as conn:
+            row = conn.execute("SELECT buyer_entities FROM deals WHERE id = ? AND device_id = ?", (deal_id, device_id)).fetchone()
+        if row:
+            try:
+                saved = json.loads(row[0]) if row[0] else {}
+            except (TypeError, ValueError):
+                saved = {}
+            pending = saved.get("second_opinion") if isinstance(saved, dict) else None
+            return pending if isinstance(pending, dict) and pending.get("canonical_text") else None
+    pending = (buyer_context or {}).get("second_opinion") if isinstance(buyer_context, dict) else None
+    return pending if isinstance(pending, dict) and pending.get("canonical_text") else None
+
+
+def _hold_for_buyer_reading(result: Dict[str, Any], pending: Optional[Dict[str, Any]]) -> None:
+    """Lock the reply (a `buyer_second_opinion` sanity hold, saved with the draft) while the buyer's reading is in doubt."""
+    if not pending:
+        return
+    entities = result["entities"]
+    entities["buyer_second_opinion"] = pending
+    current = entities.get("sanity_check") or {}
+    if not current.get("needs_confirm") or current.get("kind") == "unused_number":
+        entities["sanity_check"] = sanity.evaluate(entities)     # a real arithmetic problem in the reply is still asked first
+    _hold_verification(result)
+
+
+async def _second_opinion(req: "DraftRequest", transcript: str, result: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Gemini as an independent second reader (LLM_ASSIST on): asked on every quote with a number. When it agrees, the verification
+    says so; when it reads the quantity, price or lead time differently, the quote is LOCKED (a `second_opinion` sanity hold, saved
+    with the draft so the server refuses to send it too) until the artisan picks a reading. Returns no separate suggestion card."""
+    if req.assist_confirmed:
+        return None
+    decision = await llm_assist.assist_for_draft(transcript, req.lang, result, always=True)
+    verification = result.get("verification")
+    if decision.reason == "agrees_with_rules" and isinstance(verification, dict):
+        verification["second_opinion"] = "agrees"
+    if not decision.suggestion:
+        return None
+    sug = decision.suggestion
+    entities = result["entities"]
+    entities["second_opinion"] = {k: sug.get(k) for k in ("summary_en", "summary_local", "canonical_text")}
+    pending = entities.get("sanity_check") or {}
+    if not pending.get("needs_confirm") or pending.get("kind") in ("unused_number", "buyer_second_opinion"):
+        entities["sanity_check"] = sanity.evaluate(entities)    # a real arithmetic problem is still asked first
+    if isinstance(verification, dict):
+        verification["second_opinion"] = "differs"
+    _hold_verification(result)
+    return None
 
 
 async def _assist_for_draft(req: "DraftRequest", transcript: str, result: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -1480,9 +1536,20 @@ async def translate_buyer(
     # the reader's own doubt is "which number is the price": that is a question for the BUYER, and a guess confirmed by the artisan
     # would skip it. Runs inside this route's `llm` rate-limit bucket.
     res["assist_suggestion"] = None
-    if (not req.assist_confirmed and llm_config.assist_enabled() and res.get("buyer_intent_primary") == "unreadable"
-            and llm_assist.worth_asking(message)):
-        res["assist_suggestion"] = await llm_assist.suggest(message, req.lang, kind="buyer")
+    res["buyer_second_opinion"] = None
+    if not req.assist_confirmed and llm_config.assist_enabled() and llm_assist.worth_asking(message):
+        if res.get("buyer_intent_primary") == "unreadable":
+            res["assist_suggestion"] = await llm_assist.suggest(message, req.lang, kind="buyer")
+        elif not res.get("clarify_question_en"):
+            # Second opinion on a readable buyer message (never when the reader is asking the BUYER which number is which).
+            # When it differs, the reading is marked pending on the deal: every reply to this buyer is locked until the artisan picks.
+            verdict, suggestion = await llm_assist.buyer_second_opinion(message, req.lang, res.get("buyer_entities"))
+            if verdict in ("agrees", "differs"):
+                res["buyer_second_opinion"] = verdict
+            if suggestion:
+                res["assist_suggestion"] = {**suggestion, "second_opinion": True}
+                res["buyer_entities"] = {**(res.get("buyer_entities") or {}), "second_opinion": {
+                    **{k: suggestion.get(k) for k in ("summary_en", "summary_local", "canonical_text")}, "message": message}}
     if device_id and req.record:
         with sqlite3.connect(DB_PATH) as conn:
             deal_id = _ensure_deal(
@@ -1515,15 +1582,20 @@ async def translate_buyer(
                 """,
                 (buyer_ent_json, new_title, new_title, _now_iso(), deal_id, device_id),
             )
-            _append_deal_turn(
-                conn,
-                deal_id=deal_id,
-                device_id=device_id,
-                role="buyer",
-                lang=req.lang,
-                primary_text=message,
-                secondary_text=res.get("translated_text") or "",
-            )
+            last_buyer = conn.execute(
+                "SELECT primary_text FROM deal_turns WHERE deal_id = ? AND role = 'buyer' ORDER BY id DESC LIMIT 1", (deal_id,)
+            ).fetchone()
+            # the artisan settling a second opinion re-reads the SAME buyer message: not a new turn in the chat
+            if not (req.assist_confirmed and last_buyer and last_buyer[0] == message):
+                _append_deal_turn(
+                    conn,
+                    deal_id=deal_id,
+                    device_id=device_id,
+                    role="buyer",
+                    lang=req.lang,
+                    primary_text=message,
+                    secondary_text=res.get("translated_text") or "",
+                )
             conn.commit()
             res["deal_id"] = deal_id
     return res

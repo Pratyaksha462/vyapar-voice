@@ -18,6 +18,7 @@ from app.basis import (
     basis_pack,
     price_basis_cue,
     unit_rate_reference_spans,
+    one_ka_spans,
 )
 from app.deadlines import (
     DEADLINE_DEFAULTS,
@@ -91,7 +92,7 @@ WORD_NUMBERS = {
     "bees": "20", "twenty": "20",
     "pachees": "25", "pachis": "25",
     "tees": "30", "thirty": "30",
-    "chalis": "40", "chaalis": "40", "forty": "40",
+    "chalis": "40", "chaalis": "40", "chaalees": "40", "chalees": "40", "forty": "40",
     "pachas": "50", "pachaas": "50", "fifty": "50",
     "saath": "60", "sixty": "60",
     "sattar": "70", "seventy": "70",
@@ -109,7 +110,7 @@ PRODUCT_KEYWORDS = [
     "silk weave", "banarasi silk", "banarasi saree", "silk saree",
     "handloom saree", "cotton kurta", "brass lamp", "brassware",
     "pashmina shawl", "block print fabric", "handloom fabric",
-    "carpet", "rug", "dupatta", "kurta", "saree", "silk", "cotton",
+    "carpet", "rug", "dupatta", "kurta", "kurti", "stole", "saree", "silk", "cotton",
     "fabric", "brass", "shawl", "scarf", "cushion cover",
     "metallic zari thread",
 ]
@@ -244,7 +245,7 @@ _SCALE_TIERS = [
 ]
 
 _DESC_SCALE_QTY_GUARD = (
-    r"(?!\s*(?:pieces?|pcs?|units?|sarees?|meters?|metres?|sets?|kg|yards?|export|fabric|"
+    r"(?!\s*(?:pieces?|pcs?|units?|sarees?|stoles?|dupatt(?:as?|e|aa|ey)|shawls?|shaals?|kurt(?:as?|e|is?|ies)|स्टोल|दुपट्ट[ाे]|शॉल|शाल|कुर्त[ाेी]|meters?|metres?|sets?|kg|yards?|export|fabric|"
     r"weeks?|wks?|days?|months?|hafte|hafta|hafton|din|dinon|mahine|mahinon|"
     r"पीस|नग|साड़|साड|मीटर|सेट|हफ्ते|हफ़्ते|हफ्ता|हप्ते|आठवड|दिन|दिवस|महीने|महीना|"
     r"પીસ|નંગ|સાડી|મીટર|સેટ|અઠવાડિયા|દિવસ|મહિના|"
@@ -307,22 +308,46 @@ def _apply_scale_words(text: str, *, expand_standalone: bool = False) -> str:
     return _fold_descending_scales(text)
 
 
+_ONE_KA_UNIT = r"(?:pieces?|pcs?|pc|sarees?|units?|nag|पीस|नग|साड़ी|साडी|stoles?|dupatt(?:as?|e|aa|ey)|shawls?|shaals?|kurt(?:as?|e|is?|ies)|स्टोल|दुपट्ट[ाे]|शॉल|शाल|कुर्त[ाेी])"
+_ONE_KA_NOT_AFTER = (r"(?!\.\d|\d|\s*(?:pieces?|pcs?|units?|sarees?|stoles?|dupatt(?:as?|e|aa|ey)|shawls?|shaals?|kurt(?:as?|e|is?|ies)|स्टोल|दुपट्ट[ाे]|शॉल|शाल|कुर्त[ाेी]|meters?|sets?|weeks?|days?|months?|hafte|hafta|din|mahine|mahina|"
+                     r"पीस|नग|साड़|हफ्ते|दिन|महीन|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b)")
+_ONE_KA_PRICE_RE = re.compile(
+    rf"(?<![\d.])1\s*(?:{_ONE_KA_UNIT}\s*)?(?:का|की|के|ka|ki|ke)\s*(?:rate|price|daam|dam|bhav|दाम|रेट|भाव|कीमत)?\s*(\d+(?:\.\d+)?){_ONE_KA_NOT_AFTER}"
+    rf"|(?<![\d.])(\d+(?:\.\d+)?)\s+1\s*(?:{_ONE_KA_UNIT}\s*)?(?:का|की|के|ka|ki|ke)(?![A-Za-z\u0900-\u0DFF\d])"
+    rf"|(?<![\d.])1\s*{_ONE_KA_UNIT}\s+(\d+(?:\.\d+)?)\s*(?:rupaye|rupees?|rs|रुपये|रुपए)?\s*(?:का|की|के|ka|ki|ke|wala|wali|वाला|वाली)(?![A-Za-z\u0900-\u0DFF\d])",
+    re.I,
+)
+
+_SAATH_WITH_BEFORE = {"ke", "ki", "ka", "mere", "tere", "uske", "unke", "hamare", "humare", "aapke", "apke", "iske", "sabke", "unhi", "inke"}
+
+_ROMAN_FRACTIONS = [
+    (re.compile(r"\b(?:dhai|dhaai|adhai|adhaai|dhaayi)\b", re.I), "ढाई"),
+    (re.compile(r"\b(?:dedh|dedhh|derh|dhedh)\b", re.I), "डेढ़"),
+    (re.compile(rf"\b(?:sava|savaa|sawa|sawaa|savva)\b(?=\s+(?:\d+\s+|\w+\s+)?{_SPOKEN_SCALE_WORDS})", re.I), "सवा"),
+    (re.compile(r"\b(?:saadhe|sadhe|saade|sade|saarhe)\b(?=\s+\w)", re.I), "साढ़े"),
+    (re.compile(rf"\b(?:paune|paone|pone)\b(?=\s+\w+\s+{_SPOKEN_SCALE_WORDS})", re.I), "पौने"),
+]
+
+
 def _normalize_spoken_numbers(text: str) -> str:
     text = text.translate(_NATIVE_DIGITS)
     text = re.sub(r"(?<=\d),(?=\d)", "", text)
     text = re.sub(r"(?<=\d)/-(?=\s|$|[.,!?;:।])", "", text)
     text = re.sub(
-        r"(?<=\d)-(?=(?:weeks?|wks?|days?|months?|pcs|pieces?|units?|sarees?|meters?|sets?|"
+        r"(?<=\d)-(?=(?:weeks?|wks?|days?|months?|pcs|pieces?|units?|sarees?|stoles?|dupatt(?:as?|e|aa|ey)|shawls?|shaals?|kurt(?:as?|e|is?|ies)|स्टोल|दुपट्ट[ाे]|शॉल|शाल|कुर्त[ाेी]|meters?|sets?|"
         r"hafte|hafta|din|mahine|हफ्ते|हफ़्ते|दिन|पीस|साड़ी)\b)",
         " ",
         text,
         flags=re.I,
     )
     text = re.sub(r"ताना[\s\-]*बाना", "tana bana", text)
+    # Roman Hinglish fractions -> the Devanagari words the rules below already resolve ("dhai sau" = 250, "sava sau" = 125)
+    for pat, word in _ROMAN_FRACTIONS:
+        text = pat.sub(word, text)
     # Regional Hindi/Gujarati-accented "be" (= 2) when used directly before an Indian scale/unit.
     text = re.sub(
         r"\bbe(?=\s+(?:sau|hajaar|hazaar|hajar|hazar|laakh|lakh|crore|karod|arab|million|billion|hafte|hafta|din|mahine|mahina|"
-        r"pieces?|pcs?|sarees?|rupees?|rupaye|सौ|हजार|हज़ार|लाख|करोड़|पीस|हफ्ते|दिन|रुपये|रुपए|रूपये|रूपए)\b)",
+        r"pieces?|pcs?|sarees?|stoles?|dupatt(?:as?|e|aa|ey)|shawls?|shaals?|kurt(?:as?|e|is?|ies)|स्टोल|दुपट्ट[ाे]|शॉल|शाल|कुर्त[ाेी]|rupees?|rupaye|सौ|हजार|हज़ार|लाख|करोड़|पीस|हफ्ते|दिन|रुपये|रुपए|रूपये|रूपए)\b)",
         "2",
         text,
         flags=re.I,
@@ -343,10 +368,12 @@ def _normalize_spoken_numbers(text: str) -> str:
             prev_stripped in _DO_VERB_STEMS
             or (bare == "do" and (prev_stripped in _EN_DO_PREFIXES or bool(re.match(r"^[₹$€£]?\d", tokens[idx + 1] if idx + 1 < len(tokens) else "")) or next_bare in ("it", "this", "that", "for", "at")))
         )
+        # "ke saath" / "mere saath" is "with", not sixty
+        is_with = bare in ("saath", "sath") and prev_stripped.lower() in _SAATH_WITH_BEFORE
         mapped_val = None
         is_tens = False
         is_unit = False
-        if not is_verb_do:
+        if not is_verb_do and not is_with:
             if stripped in NATIVE_TOKENS:
                 mapped_val = NATIVE_TOKENS[stripped]
                 is_tens = mapped_val in _TENS_NUMBERS
@@ -448,6 +475,9 @@ def _preprocess_transcript(transcript: str) -> Tuple[str, List[str]]:
 # ---------------------------------------------------------------------------
 # Entity extraction (expects pre-processed text)
 # ---------------------------------------------------------------------------
+# stoles, dupattas, shawls and kurtas are counted in pieces (the product name keeps the garment)
+_GARMENT_UNIT = r"stoles?|dupatt(?:as?|e|aa|ey)|shawls?|shaals?|kurt(?:as?|e|is?|ies)|स्टोल|दुपट्ट[ाे]|शॉल|शाल|कुर्त[ाेी]"
+
 _CANONICAL_QTY_UNITS = {
     "pc": ("piece", "pieces"), "pcs": ("piece", "pieces"),
     "पीस": ("piece", "pieces"), "पीसेस": ("piece", "pieces"), "नग": ("piece", "pieces"),
@@ -467,6 +497,10 @@ _CANONICAL_QTY_UNITS = {
 }
 
 
+def _is_measure_unit(unit: str) -> bool:
+    return bool(re.match(r"(?:meters?|metres?|yards?|kg|मीटर|મીટર|गज|किलो)", (unit or "").lower()))
+
+
 def _overlaps(span: Tuple[int, int], spans: List[Tuple[int, int]]) -> bool:
     return any(not (span[1] <= s or span[0] >= e) for s, e in spans)
 
@@ -475,7 +509,8 @@ _PRODUCT_STEMS: List[Tuple[str, str]] = [
     ("मधुबनी", "madhubani painting"), ("पट्टचित्र", "pattachitra painting"), ("પટ્ટચિત્ર", "pattachitra painting"), ("સિક્કી", "sikki craft"), ("सिक्की", "sikki craft"), ("મધુબની", "madhubani painting"),
     ("बनारसी", "banarasi saree"), ("सिल्क", "silk"), ("रेशम", "silk"), ("रेशीम", "silk"),
     ("साड्या", "saree"), ("साड़ि", "saree"), ("साड़ी", "saree"), ("साडी", "saree"), ("लुगड़ी", "saree"),
-    ("कुर्त", "kurta"), ("दुपट्ट", "dupatta"), ("शॉल", "pashmina shawl"), ("शाल", "pashmina shawl"),
+    ("कुर्त", "kurta"), ("दुपट्ट", "dupatta"), ("शॉल", "pashmina shawl"), ("शाल", "pashmina shawl"), ("स्टोल", "stole"),
+    ("dupatt", "dupatta"), ("kurte", "kurta"), ("shaal", "shawl"),
     ("कापड", "handloom fabric"), ("कपड़", "handloom fabric"), ("पितळ", "brassware"), ("पीतल", "brassware"),
     ("गालिच", "carpet"), ("कालीन", "carpet"),
     ("பனாரசி", "banarasi saree"), ("பட்டு", "silk"), ("சேலை", "saree"),
@@ -522,7 +557,7 @@ def _extract_entities(processed_text: str, trace: Optional[Dict[str, Any]] = Non
 
     # Lead time / delivery timeline detection across all 9 languages
     time_match = re.search(
-        rf"(\d+(?:\.\d+)?)\s*(weeks?|wks?|days?|months?|hafte|hafta|hafton|din|dinon|mahine|mahinon|"
+        rf"(\d+(?:\.\d+)?)\s*(weeks?|wks?|days?|months?|hafte|hafta|hafton|din|dinon|mahine|mahinon|mahina|mahino|"
         rf"हफ्ते|हफ़्ते|हफ्ता|हफ़्ता|हफ्तों|हफ़्तों|हप्ते|हप्ता|हप्त्यांत|हप्त्यात|हप्त्यामध्ये|हप्त्यांमधे|सप्ताह|सप्ताहों|"
         rf"दिन|दिनों|दिनां|महीने|महीना|महीनों|"
         rf"आठवडा|आठवडे|आठवड्यात|आठवड्यांत|आठवड्यामध्ये|आठवड्यांमधे|दिवस|दिवसांत|दिवसात|दिवसांमध्ये|दिवसांमधे|"
@@ -584,7 +619,7 @@ def _extract_entities(processed_text: str, trace: Optional[Dict[str, Any]] = Non
         rf"{_LETTER_BEFORE}(?:रेट|rate|कीमत|किमत|किंमत|दाम|दर|price|cost|भाव|प्राइस|કિંમત|રેટ)"
         rf"\s*(?:है|सै|आहे|is|of|:|₹|rs\.?)?\s*(\d+(?:\.\d+)?)"
         rf"(?!\.\d|\s*(?:पीस|पीसेस|नग|साड़ी|साड़ियाँ|साड़ियां|साडी|साड्या|मीटर|सेट|हफ्ते|हफ़्ते|हफ्ता|हप्ते|आठवडा|आठवडे|दिन|दिवस|महीने|महीना|"
-        rf"pieces?|pcs?|units?|sarees?|meters?|metres?|sets?|kg|weeks?|days?|months?){_LETTER_AFTER})",
+        rf"pieces?|pcs?|units?|sarees?|stoles?|dupatt(?:as?|e|aa|ey)|shawls?|shaals?|kurt(?:as?|e|is?|ies)|स्टोल|दुपट्ट[ाे]|शॉल|शाल|कुर्त[ाेी]|meters?|metres?|sets?|kg|weeks?|days?|months?){_LETTER_AFTER})",
         lower,
     )
     price_kw_after = re.search(
@@ -638,6 +673,14 @@ def _extract_entities(processed_text: str, trace: Optional[Dict[str, Any]] = Non
         currency_spoken = "rupaye"
         excluded_spans.append(price_at_or_each.span())
         price_span = price_at_or_each.span()
+    else:
+        # "1 saree ka 2500" / "1 ka 2500" / "3500 1 piece ka": the number beside "one ... ka" is the price of ONE piece
+        one_ka = next((m for m in _ONE_KA_PRICE_RE.finditer(lower)
+                       if not _overlaps(m.span(m.lastindex or 1), excluded_spans)), None)
+        if one_ka:
+            price = f"₹{_clean_num_str(next(g for g in one_ka.groups() if g is not None))}"
+            excluded_spans.append(one_ka.span(one_ka.lastindex or 1))
+            price_span = one_ka.span(one_ka.lastindex or 1)
 
     # "एक पीस का दाम 800, आठ साड़ियां" / "ek piece ka rate 500, 2 sarees": the "1 piece" is the unit the
     # RATE refers to, not the quantity. Exclude it so the real quantity (8 / 2) is found.
@@ -650,10 +693,17 @@ def _extract_entities(processed_text: str, trace: Optional[Dict[str, Any]] = Non
         rf"(पीस(?:ेस|ेज|ांच[ाीे]?)?|नग|साड(?:ी|्या|्यांच[ाीे]|्यांना|ियां|ियाँ|ियों)|मीटर|सेट|"
         rf"પીસ|નંગ|સાડીઓ?|મીટર|સેટ|"
         rf"பீஸ்கள்|பீஸ்|சேலைகள்|சேலை|పీసులు|పీస్|చీరలు|చీర|পিস|শাড়ি|ಪೀಸ್|ಸೀರೆಗಳು|ಸೀರೆ|പീസ്|സാരികൾ|സാരി|"
-        rf"pieces?|pcs?|units?|sarees?|meters?|metres?|sets?|kg|export\s+cartons?|yards?|fabric\s+bolts?)"
+        rf"pieces?|pcs?|units?|sarees?|stoles?|dupatt(?:as?|e|aa|ey)|shawls?|shaals?|kurt(?:as?|e|is?|ies)|स्टोल|दुपट्ट[ाे]|शॉल|शाल|कुर्त[ाेी]|meters?|metres?|sets?|kg|export\s+cartons?|yards?|fabric\s+bolts?)"
         rf"{_LETTER_AFTER}",
     )
-    qty_match = next((m for m in qty_re.finditer(lower) if not _overlaps(m.span(1), excluded_spans)), None)
+    # "ek saree ka 2500, pachees saree": the "1 saree" is the rate's unit, so prefer any other quantity; alone it may be the quantity
+    one_ka = one_ka_spans(lower)
+    # "dupatta 2 meter ka hai, 40 dupatte": a size (meter / yard / kg) yields to a count said elsewhere
+    qty_candidates = [m for m in qty_re.finditer(lower) if not _overlaps(m.span(1), excluded_spans)]
+    qty_match = next((m for m in qty_candidates if not _overlaps(m.span(1), one_ka) and not _is_measure_unit(m.group(2))), None) or next(
+        (m for m in qty_candidates if not _overlaps(m.span(1), one_ka)), None) or next(iter(qty_candidates), None)
+    # A reply may carry the buyer's quantity: then "1 stole ka" is only the rate's unit (see _apply_buyer_context)
+    qty_from_rate_unit = bool(qty_match and _overlaps(qty_match.span(1), one_ka))
     quantity = None
     if qty_match and not _overlaps(qty_match.span(1), excluded_spans):
         q_num = qty_match.group(1)
@@ -665,6 +715,8 @@ def _extract_entities(processed_text: str, trace: Optional[Dict[str, Any]] = Non
             q_unit = "piece" if q_num == "1" else "pieces"
         elif q_unit.startswith("साड") or q_unit.startswith("સાડી"):
             q_unit = "saree" if q_num == "1" else "sarees"
+        elif re.fullmatch(_GARMENT_UNIT, q_unit):
+            q_unit = "piece" if q_num == "1" else "pieces"
         elif q_num != "1" and q_unit in ("piece", "unit", "saree", "meter", "metre", "set", "yard"):
             q_unit = f"{q_unit}s"
         quantity = f"{q_num} {q_unit}"
@@ -721,8 +773,8 @@ def _extract_entities(processed_text: str, trace: Optional[Dict[str, Any]] = Non
     polite = any(w in lower for w in ["polite", "formal", "respect", "warm", "namaste", "please"])
     is_moq = bool(
         re.search(
-            r"(?:\bmoq\b|minimum\s+(?:order|qty|quantity|pieces|pcs|units?|sarees?|items?)|"
-            r"min\.?\s*(?:order|qty|quantity)|\bminimum\s+\d+\s*(?:पीस|नग|साड़ी|साडी|પીસ|pieces?|pcs?|units?|sarees?)?|"
+            r"(?:\bmoq\b|minimum\s+(?:order|qty|quantity|pieces|pcs|units?|sarees?|stoles?|dupatt(?:as?|e|aa|ey)|shawls?|shaals?|kurt(?:as?|e|is?|ies)|स्टोल|दुपट्ट[ाे]|शॉल|शाल|कुर्त[ाेी]|items?)|"
+            r"min\.?\s*(?:order|qty|quantity)|\bminimum\s+\d+\s*(?:पीस|नग|साड़ी|साडी|પીસ|pieces?|pcs?|units?|sarees?|stoles?|dupatt(?:as?|e|aa|ey)|shawls?|shaals?|kurt(?:as?|e|is?|ies)|स्टोल|दुपट्ट[ाे]|शॉल|शाल|कुर्त[ाेी])?|"
             r"(?:न्यूनतम|कम[\s\-]*से[\s\-]*कम|कम\s+तै\s+कम|किमान|कमीत[\s\-]*कमी|ન્યૂનતમ|ન્યુનતમ|ઓછામાં\s+ઓછ[ાોીું])\s+"
             r"(?:ऑर्डर|आर्डर|गिनती|मात्रा|संख्या|જથ્થો|ઓર્ડર|\d+\s*(?:पीस|नग|साड़ी|साडी|સાડી|પીસ|pieces?|pcs?|units?|sarees?)))",
             lower,
@@ -755,9 +807,10 @@ def _extract_entities(processed_text: str, trace: Optional[Dict[str, Any]] = Non
     ):
         stance = "accept"
 
-    return {
+    extracted = {
         "product": product,
         "quantity": quantity,
+        "quantity_from_rate_unit": qty_from_rate_unit,
         "price": price,
         "currency_symbol": currency_symbol,
         "currency_spoken": currency_spoken,
@@ -774,6 +827,9 @@ def _extract_entities(processed_text: str, trace: Optional[Dict[str, Any]] = Non
         **sanity.scan_amounts(lower),      # stated unit price + lot total, a minus sign, a "free" word (V1: app/sanity.py)
         **deadline_entities(deadline_info),
     }
+    # Spoken-number lock: numbers said but not used anywhere in the terms (checked against the raw words, not the parse)
+    extracted["unused_numbers"] = sanity.unused_numbers(lower, extracted)
+    return extracted
 
 
 def _with_defaults(entities: Optional[Dict[str, Any]]) -> Dict[str, Any]:
@@ -807,6 +863,9 @@ def _with_defaults(entities: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         "free_words": False,            # V1: "free" / "muft" was said
         "sanity_check": None,           # V1: the first thing that does not add up (app/sanity.py), None when all is well
         "sanity_confirmed": [],         # V1: the kinds the artisan confirmed ("yes, that is right") for the current numbers
+        "unused_numbers": [],           # spoken-number lock: numbers said that the terms do not use (app/sanity.py)
+        "second_opinion": None,         # a disagreeing independent reading (LLM_ASSIST) awaiting the artisan's pick
+        "buyer_second_opinion": None,   # the same for the BUYER's message this reply answers (kept through edits)
     }
     base.update({k: v for k, v in (entities or {}).items() if k in base})
     if not isinstance(base["specs"], list):
@@ -820,6 +879,8 @@ def _merge_entities(previous: Dict[str, Any], new: Dict[str, Any]) -> Dict[str, 
     merged = _with_defaults(previous)
     if new["product"] != DEFAULT_PRODUCT:
         merged["product"] = new["product"]
+    merged["unused_numbers"] = list(new.get("unused_numbers") or [])   # only what THIS edit said and did not use
+    merged["second_opinion"] = None     # a spoken edit replaces the reading the second opinion was about
     if new["quantity"] or new["price"]:
         # new numbers are checked afresh: what was confirmed for the old ones no longer counts
         merged["sanity_confirmed"] = []
@@ -1700,8 +1761,9 @@ def _apply_buyer_context(entities: Dict[str, Any], buyer_context: Optional[Dict[
         merged["product"] = ctx["product"]
     if not merged["specs"] and ctx["specs"]:
         merged["specs"] = list(ctx["specs"])
-    if not merged["quantity"] and ctx["quantity"]:
+    if (not merged["quantity"] or merged.get("quantity_from_rate_unit")) and ctx["quantity"]:
         merged["quantity"] = ctx["quantity"]
+        merged["quantity_from_rate_unit"] = False
     # The buyer's deadline is a REQUIREMENT, not something the artisan promised. Keep it separate so
     # every reply is judged against it (see assess_delivery) without it ever looking like our own date.
     need = ctx.get("buyer_need") or buyer_need_from_entities(ctx)
@@ -1952,7 +2014,7 @@ def _local_translate_buyer_message(message: str, lang: str, last_quote: Optional
 
     has_explicit_qty = bool(
         re.search(
-            r"\b\d+\s*(?:pieces?|pcs?|units?|sarees?|meters?|metres?|sets?|kg|export\s+cartons?|yards?|fabric\s+bolts?)\b",
+            r"\b\d+\s*(?:pieces?|pcs?|units?|sarees?|stoles?|dupatt(?:as?|e|aa|ey)|shawls?|shaals?|kurt(?:as?|e|is?|ies)|स्टोल|दुपट्ट[ाे]|शॉल|शाल|कुर्त[ाेी]|meters?|metres?|sets?|kg|export\s+cartons?|yards?|fabric\s+bolts?)\b",
             processed.lower(),
         )
     )

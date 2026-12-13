@@ -18,7 +18,7 @@
   <meta name="apple-mobile-web-app-title" content="VyaparVoice" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 
-  <link rel="stylesheet" href="/static/styles.css?v=54" />
+  <link rel="stylesheet" href="/static/styles.css?v=55" />
 </head>
 <body>
   <main class="container app-shell">
@@ -90,8 +90,10 @@
               🔊 Listen in My Language
             </button>
           </div>
+          <!-- The sample buyer messages are demo tools: folded away so the product opens on the microphone -->
+          <details class="buyer-demo-tools" id="buyerDemoTools">
+          <summary class="demo-title demo-tools-summary">🧪 Demo: sample buyer messages</summary>
           <div class="buyer-samples">
-            <span class="demo-title">Sample Buyer Inquiries:</span>
             <button
               type="button"
               class="chip buyer-chip"
@@ -149,6 +151,7 @@
               Gujarati Buyer (haggles)
             </button>
           </div>
+          </details>
           <div id="buyerTranslationBox" class="readback-box buyer-result hidden">
             <strong id="buyerTranslationTitle">Buyer Message Summary:</strong>
             <p id="buyerLangChip" class="buyer-lang-chip hidden"></p>
@@ -599,7 +602,7 @@
     </div>
   </div>
 
-  <script src="/static/call_flow.js?v=54"></script>
-  <script src="/static/app.js?v=54"></script>
+  <script src="/static/call_flow.js?v=55"></script>
+  <script src="/static/app.js?v=55"></script>
 </body>
 </html>

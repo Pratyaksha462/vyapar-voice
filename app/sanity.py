@@ -83,7 +83,7 @@ def money(d: Decimal, symbol: str = "₹") -> str:
 # What was said (called by the engine on the lower-cased, ASCII-digit text)
 # ---------------------------------------------------------------------------
 _CUR = r"(?:₹|rs\.?|inr|rupees?|rupaye|rupay|rupiya|रुपये|रुपए|रुपया|रु\.?|રૂપિયા|રૂ\.?|\$|dollars?|usd)?"
-_NOT_A_COUNT = (r"(?!\s*(?:pieces?|pcs?|units?|sarees?|sets?|meters?|metres?|nag|नग|पीस|साड़ी|साडी|સાડી|પીસ|weeks?|days?|months?|din|hafte|"
+_NOT_A_COUNT = (r"(?!\s*(?:pieces?|pcs?|units?|sarees?|stoles?|dupatt(?:as?|e|aa|ey)|shawls?|shaals?|kurt(?:as?|e|is?|ies)|स्टोल|दुपट्ट[ाे]|शॉल|शाल|कुर्त[ाेी]|sets?|meters?|metres?|nag|नग|पीस|साड़ी|साडी|સાડી|પીસ|weeks?|days?|months?|din|hafte|"
                 r"दिन|हफ्ते|महीने|दिवस|આઠવાડિયા|દિવસ))")
 _TOTAL = (r"(?:total|kul|kull|कुल|एकूण|કુલ|टोटल|ટોટલ|sab\s*milakar|सब\s*मिलाकर|in\s*all|altogether|poora|पूरा|पूरे)")
 _UNIT = (r"(?:each|apiece|per\s*(?:piece|pc|pcs|unit|saree|item|meter|metre|set|nag)|prati|pratyek|प्रति|प्रत्येक|प्रत्येकी|"
@@ -118,6 +118,36 @@ def scan_amounts(lower: str) -> Dict[str, Any]:
         "negative_number": bool(_NEGATIVE.search(text)),
         "free_words": bool(_FREE.search(text)),
     }
+
+
+_SPOKEN_NUM = re.compile(r"(?<![\w.])\d+(?:\.\d+)?(?![\w.]*\d)")
+# a measurement ("6 meter", "40 inch", "120 gsm", "5% GST") describes the product, it is not a quote number
+_MEASURE_AFTER = re.compile(
+    r"\s*(?:%|percent|per\s*cent|meters?|metres?|mtrs?|m\b|inch(?:es)?|cm|mm|kgs?|kilo|grams?|gms?|gsm|yards?|feet|foot|ft|ply|count|"
+    r"x\s*\d|मीटर|इंच|किलो|ग्राम|प्रतिशत|टक्के|ટકા|મીટર)", re.I)
+_PLACED_KEYS = ("quantity", "price", "timeline", "deadline_label", "deadline_iso", "stated_unit_price", "stated_total")
+
+
+def unused_numbers(lower: str, entities: Optional[Dict[str, Any]]) -> List[str]:
+    """Spoken-number lock: every number the artisan said that the quote does not use (not the quantity, price, lead time, date,
+    stated total or a spec such as "6 meter"). This does not trust the parser's reading: it compares the raw numbers in the words
+    with the numbers in the terms, so "do hazaar paanch sau ek saree ka, pachees saree" read as 1 saree leaves 25 unused.
+    A lone "1" is ignored ("ek order", "ek saree ka rate"): it is never a missed quantity or price on its own."""
+    e = entities or {}
+    placed = set()
+    texts = [str(e.get(k) or "") for k in _PLACED_KEYS] + [str(x) for x in (e.get("specs") or [])]
+    for text in texts:
+        for m in re.finditer(r"\d+(?:\.\d+)?", text.replace(",", "")):
+            placed.add(dec(m.group(0)))
+    out: List[str] = []
+    for m in _SPOKEN_NUM.finditer(lower or ""):
+        value = dec(m.group(0))
+        if value is None or value == 1 or value in placed or _MEASURE_AFTER.match(lower, m.end()):
+            continue
+        text = plain(value)
+        if text not in out:
+            out.append(text)
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -159,6 +189,23 @@ def evaluate(entities: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     if e.get("free_words") and (price is None or price == 0) and "free_price" not in confirmed and "zero_price" not in confirmed:
         if qty is None or qty > 0:
             return found("free_price", quantity=qty if qty is not None else "")
+    buyer = e.get("buyer_second_opinion")
+    if isinstance(buyer, dict) and buyer.get("canonical_text") and "buyer_second_opinion" not in confirmed:
+        # the second reader read the BUYER's numbers differently: the reply waits until the artisan picks a reading of the buyer
+        return found("buyer_second_opinion", assist=str(buyer.get("summary_local") or buyer.get("summary_en") or ""),
+                     assist_en=str(buyer.get("summary_en") or ""), canonical_text=str(buyer["canonical_text"]),
+                     message=str(buyer.get("message") or ""))
+    second = e.get("second_opinion")
+    if isinstance(second, dict) and second.get("canonical_text") and "second_opinion" not in confirmed:
+        # the independent reader (Gemini, LLM_ASSIST) read the numbers differently: the artisan picks one before anything is sent
+        return found("second_opinion", assist=str(second.get("summary_local") or second.get("summary_en") or ""),
+                     assist_en=str(second.get("summary_en") or ""), canonical_text=str(second["canonical_text"]))
+    unused = [u for u in (e.get("unused_numbers") or []) if dec(u) is not None]
+    if unused and "unused_number" not in confirmed:
+        number = dec(unused[0])
+        # the likelier role for the leftover number: the price when the quote has a quantity but no price, else the quantity
+        role = "price" if (price is None and qty is not None) else "quantity"
+        return found("unused_number", number=number, role=role)
     return None
 
 
@@ -176,6 +223,12 @@ PACKS: Dict[str, Dict[str, str]] = {
         "huge_price": "{unit} per piece is very large. Is that right?",
         "free_price": "You said free. Is the price really zero?",
         "opt_confirm": "Yes, that is right", "opt_edit": "No, I will say it again",
+        "second_opinion": "A second check read it differently: {assist}. Is that right?",
+        "opt_use_assist": "Yes: {assist}", "opt_keep_rules": "No, my quote is right",
+        "buyer_second_opinion": "A second check read the BUYER's message as: {assist}. Is that right?",
+        "opt_keep_buyer": "No, keep the app's reading of the buyer",
+        "unused_number": "You also said {number}. The quote does not use it. What is {number}?",
+        "opt_as_quantity": "{number} is the quantity", "opt_as_price": "₹{number} is the price per piece", "opt_ignore": "Ignore {number}, the quote is right",
     },
     "hi": {
         "total_mismatch": "{unit} प्रति पीस (कुल {computed}) या कुल {stated}? कौन सा सही है?",
@@ -187,6 +240,12 @@ PACKS: Dict[str, Dict[str, str]] = {
         "huge_price": "{unit} प्रति पीस बहुत ज़्यादा है। क्या यह सही है?",
         "free_price": "आपने मुफ़्त कहा। क्या कीमत सच में शून्य है?",
         "opt_confirm": "हाँ, सही है", "opt_edit": "नहीं, मैं दोबारा बोलूँगा",
+        "second_opinion": "दूसरी जाँच ने अलग पढ़ा: {assist}। क्या यही सही है?",
+        "opt_use_assist": "हाँ: {assist}", "opt_keep_rules": "नहीं, मेरा कोटेशन सही है",
+        "buyer_second_opinion": "दूसरी जाँच ने खरीदार का संदेश ऐसे पढ़ा: {assist}। क्या यही सही है?",
+        "opt_keep_buyer": "नहीं, ऐप ने जो पढ़ा वही सही है",
+        "unused_number": "आपने {number} भी कहा। कोटेशन में यह नहीं है। {number} क्या है?",
+        "opt_as_quantity": "{number} मात्रा है", "opt_as_price": "₹{number} प्रति पीस दाम है", "opt_ignore": "{number} छोड़ दो, कोटेशन सही है",
     },
     "mr": {
         "total_mismatch": "{unit} प्रत्येकी (एकूण {computed}) की एकूण {stated}? कोणते बरोबर आहे?",
@@ -198,6 +257,12 @@ PACKS: Dict[str, Dict[str, str]] = {
         "huge_price": "{unit} प्रति नग खूप जास्त आहे. हे बरोबर आहे का?",
         "free_price": "तुम्ही मोफत म्हणालात. किंमत खरंच शून्य आहे का?",
         "opt_confirm": "हो, बरोबर आहे", "opt_edit": "नाही, मी पुन्हा सांगतो",
+        "second_opinion": "दुसऱ्या तपासणीने वेगळे वाचले: {assist}. हेच बरोबर आहे का?",
+        "opt_use_assist": "हो: {assist}", "opt_keep_rules": "नाही, माझे कोटेशन बरोबर आहे",
+        "buyer_second_opinion": "दुसऱ्या तपासणीने खरेदीदाराचा संदेश असा वाचला: {assist}. हेच बरोबर आहे का?",
+        "opt_keep_buyer": "नाही, ॲपने वाचलेले बरोबर आहे",
+        "unused_number": "तुम्ही {number} पण म्हणालात. कोटेशनमध्ये ते नाही. {number} काय आहे?",
+        "opt_as_quantity": "{number} नग आहेत", "opt_as_price": "₹{number} प्रति नग किंमत आहे", "opt_ignore": "{number} सोडा, कोटेशन बरोबर आहे",
     },
     "hr": {
         "total_mismatch": "{unit} एक पीस का (कुल {computed}) या कुल {stated}? कौनसा सही सै?",
@@ -209,6 +274,12 @@ PACKS: Dict[str, Dict[str, str]] = {
         "huge_price": "{unit} एक पीस का घणा ज्यादा सै। के यो सही सै?",
         "free_price": "तन्नै फोकट कह्या। के भाव सच्चें सून्न सै?",
         "opt_confirm": "हाँ, सही सै", "opt_edit": "ना, मैं फेर बोल्लूँगा",
+        "second_opinion": "दूसरी जाँच नै न्यारा पढ़्या: {assist}। के योए सही सै?",
+        "opt_use_assist": "हाँ: {assist}", "opt_keep_rules": "ना, मेरा कोटेशन सही सै",
+        "buyer_second_opinion": "दूसरी जाँच नै खरीदार का संदेस न्यूं पढ़्या: {assist}। के योए सही सै?",
+        "opt_keep_buyer": "ना, ऐप नै जो पढ़्या वोए सही सै",
+        "unused_number": "तन्नै {number} भी कह्या। कोटेशन म्ह यो कोनी। {number} के सै?",
+        "opt_as_quantity": "{number} गिनती सै", "opt_as_price": "₹{number} एक पीस का भाव सै", "opt_ignore": "{number} छोड़ दे, कोटेशन सही सै",
     },
     "gu": {
         "total_mismatch": "{unit} દરેકના (કુલ {computed}) કે કુલ {stated}? કયું સાચું છે?",
@@ -220,6 +291,12 @@ PACKS: Dict[str, Dict[str, str]] = {
         "huge_price": "{unit} દરેકના ખૂબ વધારે છે. શું આ સાચું છે?",
         "free_price": "તમે મફત કહ્યું. શું ભાવ ખરેખર શૂન્ય છે?",
         "opt_confirm": "હા, સાચું છે", "opt_edit": "ના, હું ફરીથી કહીશ",
+        "second_opinion": "બીજી તપાસે અલગ વાંચ્યું: {assist}. શું આ જ સાચું છે?",
+        "opt_use_assist": "હા: {assist}", "opt_keep_rules": "ના, મારું ક્વોટેશન સાચું છે",
+        "buyer_second_opinion": "બીજી તપાસે ખરીદનારનો સંદેશ આમ વાંચ્યો: {assist}. શું આ જ સાચું છે?",
+        "opt_keep_buyer": "ના, ઍપે વાંચ્યું તે જ સાચું છે",
+        "unused_number": "તમે {number} પણ કહ્યું. ક્વોટેશનમાં તે નથી. {number} શું છે?",
+        "opt_as_quantity": "{number} જથ્થો છે", "opt_as_price": "₹{number} દરેકનો ભાવ છે", "opt_ignore": "{number} છોડો, ક્વોટેશન સાચું છે",
     },
 }
 
@@ -230,7 +307,7 @@ def pack(lang: str) -> Dict[str, str]:
 
 def _facts(check: Dict[str, Any]) -> Dict[str, str]:
     sym = check.get("symbol") or "₹"
-    out = {"quantity": check.get("quantity", "")}
+    out = {"quantity": check.get("quantity", ""), "number": check.get("number", ""), "assist": check.get("assist", "")}
     for key in ("unit_price", "computed_total", "stated_total"):
         value = dec(check.get(key))
         if value is not None:
@@ -246,7 +323,20 @@ def build_choice(entities: Optional[Dict[str, Any]], lang: str = "hi") -> Option
     kind = check["kind"]
     facts = _facts(check)
     p, en = pack(lang), PACKS["en"]
-    if kind == "total_mismatch":
+    if kind in ("second_opinion", "buyer_second_opinion"):
+        en_facts = {**facts, "assist": check.get("assist_en") or facts["assist"]}
+        keep = "opt_keep_buyer" if kind == "buyer_second_opinion" else "opt_keep_rules"
+        options = [
+            {"value": "use_assist", "label": p["opt_use_assist"].format(**facts), "label_en": en["opt_use_assist"].format(**en_facts)},
+            {"value": "keep_rules", "label": p[keep], "label_en": en[keep]},
+        ]
+    elif kind == "unused_number":
+        role = "as_quantity" if check.get("role") == "quantity" else "as_price"
+        options = [
+            {"value": role, "label": p[f"opt_{role}"].format(**facts), "label_en": en[f"opt_{role}"].format(**facts)},
+            {"value": "ignore", "label": p["opt_ignore"].format(**facts), "label_en": en["opt_ignore"].format(**facts)},
+        ]
+    elif kind == "total_mismatch":
         options = [
             {"value": "unit", "label": p["opt_unit"].format(**facts), "label_en": en["opt_unit"].format(**facts)},
             {"value": "total", "label": p["opt_total"].format(**facts), "label_en": en["opt_total"].format(**facts)},
@@ -256,18 +346,23 @@ def build_choice(entities: Optional[Dict[str, Any]], lang: str = "hi") -> Option
             {"value": "confirm", "label": p["opt_confirm"], "label_en": en["opt_confirm"]},
             {"value": "edit", "label": p["opt_edit"], "label_en": en["opt_edit"]},
         ]
-    heard = dec(check.get("unit_price") or check.get("quantity")) or Decimal(0)
+    heard = dec(check.get("unit_price") or check.get("quantity") or check.get("number")) or Decimal(0)
     twin = dec(check.get("stated_total")) or Decimal(0)
-    return {
+    choice = {
         "term": "sanity",
         "kind": "sanity",
         "sanity_kind": kind,
         "heard_value": int(heard) if heard == heard.to_integral_value() else plain(heard),     # exact text, never a float
         "twin_value": int(twin) if twin == twin.to_integral_value() else plain(twin),
         "spoken_question": p[kind].format(**facts),
-        "question_en": en[kind].format(**facts),
+        "question_en": en[kind].format(**({**facts, "assist": check.get("assist_en") or facts.get("assist", "")})),
         "options": options,
     }
+    if kind in ("second_opinion", "buyer_second_opinion"):
+        choice["canonical_text"] = check.get("canonical_text")   # "use_assist" re-drafts / re-reads from these words, through every check
+    if kind == "buyer_second_opinion":
+        choice["buyer_message"] = check.get("message")           # "keep_rules" re-reads the buyer's own words (the model not asked)
+    return choice
 
 
 def spoken_question(entities: Optional[Dict[str, Any]], lang: str = "hi") -> str:
@@ -295,6 +390,30 @@ def apply_answer(entities: Optional[Dict[str, Any]], option: Optional[str]) -> D
             return updated
         updated["price_basis_confirmed"], updated["needs_price_basis"] = True, False
         updated["stated_unit_price"] = updated["stated_total"] = None
+    elif kind == "buyer_second_opinion":
+        if choice != "keep_rules":      # "use_assist" is a new reading of the buyer from the suggestion's words (the client re-reads)
+            return updated
+        updated["buyer_second_opinion"] = None
+    elif kind == "second_opinion":
+        if choice != "keep_rules":      # "use_assist" is a new draft from the suggestion's words (the client re-drafts)
+            return updated
+        updated["second_opinion"] = None
+    elif kind == "unused_number":
+        number = check.get("number")
+        if choice == "as_quantity":
+            old_qty = str(updated.get("quantity") or "")
+            unit = old_qty.split(" ", 1)[1] if " " in old_qty else "pieces"
+            singular = {"pieces": "piece", "sarees": "saree", "units": "unit", "sets": "set", "meters": "meter", "yards": "yard"}
+            plural = {v: k for k, v in singular.items()}
+            unit = plural.get(unit, unit) if str(number) != "1" else singular.get(unit, unit)
+            updated["quantity"] = f"{number} {unit}"
+        elif choice == "as_price":
+            updated["price"] = f"{sym}{number}"
+            updated["price_scope"], updated["price_basis_cue"] = "unit", "unit"
+            updated["price_basis_confirmed"], updated["needs_price_basis"] = True, False
+        elif choice != "ignore":
+            return updated
+        updated["unused_numbers"] = []
     elif choice != "confirm":
         return updated
     updated["sanity_confirmed"] = list(dict.fromkeys(list(updated.get("sanity_confirmed") or []) + [kind]))

@@ -744,6 +744,10 @@ async function listenForAssistAnswer() {
 function confirmAssist() {
   const pending = state.assistPending;
   if (!pending) return;
+  if (pending.kind === "buyer" && pending.suggestion && pending.suggestion.second_opinion) {
+    settleBuyerReading(true);
+    return;
+  }
   hideAssist();
   setPhase("PROCESSING", assistText().applied);
   if (pending.kind === "buyer") {
@@ -755,6 +759,13 @@ function confirmAssist() {
 }
 function dismissAssist() {
   if (!state.assistPending) return;
+  const pending = state.assistPending;
+  if (pending.kind === "buyer" && pending.suggestion && pending.suggestion.second_opinion) {
+    hideAssist();
+    stopSpeaking();
+    settleBuyerReading(false);
+    return;
+  }
   hideAssist();
   stopSpeaking();
   setPhase("IDLE", assistText().dismissed);
@@ -1168,6 +1179,10 @@ function speakLocal(text, onDone) {
 
 // 4. Web Audio Ambient Noise Monitor
 async function startNoiseMeter() {
+  // The meter is not on screen (there is no call flow: X1), and it asks the phone for the microphone a SECOND time right next to speech
+  // recognition. Phones do not share one microphone between the two (Android: recognition hears nothing or fails; iOS: one capture at a
+  // time), which looked like "the mic is not used". It now runs only if somebody can actually see it.
+  if (!els.noiseBar || !els.noiseBar.offsetParent) return;
   try {
     state.audioStream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
@@ -1233,12 +1248,23 @@ function triggerNoiseWarning() {
 
 // 5. Speech Recognition (Web Speech API) + Venue Audio Backup (MediaRecorder)
 const MIC_ERROR_HINTS = {
-  "not-allowed": "Microphone blocked. Allow Microphone permission in the address bar, then reload.",
-  "service-not-allowed": "Browser speech service blocked. Try Venue Audio Backup or manual input.",
-  network: "Chrome speech service unreachable on this network. Use Venue Audio Backup, Quick Test, or manual box.",
-  "audio-capture": "No microphone found. Check that a mic is connected.",
-  "language-not-supported": "Browser lacks speech model for this language. Try Venue Audio Backup or Hindi.",
+  "not-allowed": "Microphone blocked. Allow Microphone permission for this site (the lock icon in the address bar), then reload.",
+  "service-not-allowed": "This browser does not allow speech recognition here (iPhone home-screen apps do not).",
+  network: "The browser's speech service is not reachable. Check the connection.",
+  "audio-capture": "No microphone found, or another app is using it. Close other apps that use the microphone.",
+  "language-not-supported": "This browser has no speech model for this language. Try Hindi.",
 };
+// Errors after which speaking will not work until something outside the page changes: say what to do instead (type; the phone
+// keyboard's own microphone key dictates into the box) and put the typing box in reach.
+const MIC_TYPE_INSTEAD = new Set(["service-not-allowed", "network", "language-not-supported"]);
+function typeInsteadHint() {
+  if (document.body.classList.contains("thread-standalone")) {
+    const settings = document.getElementById("threadSettings");
+    if (settings) settings.open = true;                         // the typing box lives in "Settings / type instead"
+    return "Type your offer in the box below (your keyboard's 🎤 key dictates).";
+  }
+  return "Tap ⌨️ Type and use your keyboard's 🎤 key.";
+}
 
 function clearSilenceTimer() {
   if (state.silenceTimer) {
@@ -1301,12 +1327,11 @@ function startBrowserListening(confirmOnly = false) {
   stopParentSpeech();
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRec) {
-    els.statusText.textContent =
-      "Web Speech API unavailable in this browser. Tap 'Venue Audio Backup' or use Chrome / Quick Test.";
+    els.statusText.textContent = `This browser cannot listen for speech. ${typeInsteadHint()} (Chrome on Android and Safari on iPhone can.)`;
     return;
   }
   if (!window.isSecureContext) {
-    els.statusText.textContent = "The mic only works on http://localhost or HTTPS.";
+    els.statusText.textContent = `The mic needs a secure page: open the app from its https:// address (or localhost on the laptop). ${typeInsteadHint()}`;
     return;
   }
 
@@ -1442,7 +1467,7 @@ function startBrowserListening(confirmOnly = false) {
       state.stopListeningFn = null;
       state.abortListeningFn = null;
       const hint = MIC_ERROR_HINTS[err.error] || "Unexpected microphone error.";
-      setPhase("IDLE", `🎤 ${hint} (${err.error})`);
+      setPhase("IDLE", `🎤 ${hint}${MIC_TYPE_INSTEAD.has(err.error) ? ` ${typeInsteadHint()}` : ""} (${err.error})`);
     }
   };
 
@@ -1617,7 +1642,16 @@ function handleVoiceConfirmation(spoken) {
         return;
       }
       let picked = null;
-      if (isMismatch) {
+      if (choice.sanity_kind === "buyer_second_opinion") {
+        const yesNo = spokenYesNo(spoken);
+        if (yesNo) { settleBuyerReading(yesNo === "yes"); return; }
+      } else if (choice.sanity_kind === "second_opinion") {
+        const yesNo = spokenYesNo(spoken);                       // "is the second check's reading right?"
+        if (yesNo === "yes") { useSecondOpinion(); return; }
+        picked = yesNo === "no" ? "keep_rules" : null;
+      } else if (choice.sanity_kind === "unused_number") {
+        picked = spokenUnusedNumberAnswer(spoken, choice);
+      } else if (isMismatch) {
         picked = spokenBasisChoice(spoken);                    // "per piece" -> unit, "total" -> total
       } else {
         const yesNo = spokenYesNo(spoken);
@@ -1722,6 +1756,7 @@ async function processTranscript(transcript, { assistConfirmed = false } = {}) {
       ? _mergedThreadBuyerContext()
       : state.activeBuyerContext;
     const endpoint = useEdit ? "/api/edit" : "/api/draft";
+    if (endpoint === "/api/draft") state.lastQuoteTranscript = transcript;
     const payload =
       endpoint === "/api/edit"
         ? {
@@ -2011,6 +2046,9 @@ function renderConfirmChoiceCard(choices) {
   if (title) {
     title.textContent = isFloor
       ? "⚠️ Below your floor price (Tap or Speak)"
+      : isSanity && c.sanity_kind === "buyer_second_opinion" ? "🤖 Second check read the BUYER differently: reply locked (Tap or Speak)"
+      : isSanity && c.sanity_kind === "second_opinion" ? "🤖 Second check read it differently (Tap or Speak)"
+      : isSanity && c.sanity_kind === "unused_number" ? "🔢 You said a number the quote does not use (Tap or Speak)"
       : isSanity ? "🧮 Check the numbers (Tap or Speak)"
       : isBasis ? "💰 Per piece, or total? (Tap or Speak)" : "🔢 Confirm Number (Tap or Speak)";
   }
@@ -2042,6 +2080,14 @@ function renderConfirmChoiceCard(choices) {
 // "per piece" / "total" answered by voice (hi / hinglish / mr / gu / en), mirrors app/basis.py
 const SPOKEN_UNIT_RE = /per\s*piece|\beach\b|per\s*unit|\bper\b|प्रति|हर\s*(?:एक|पीस|साड़ी|नग)?|प्रत्येक|एक\s*(?:पीस|साड़ी|नग)|पीस\s*का|नग|દરેક|પ્રતિ|એક\s*પીસ|દીઠ|\bprati\b|\bhar\b|\bek\s*piece\b/i;
 const SPOKEN_TOTAL_RE = /\btotal\b|all\s*together|altogether|in\s*(?:all|total)|\bwhole\b|\blot\b|टोटल|कुल|सब\s*मिलाकर|मिलाकर|सबका|पूरा|पूरे|एकूण|मिळून|सगळे|કુલ|ટોટલ|મળીને|બધું|\bkul\b|\bsabka\b|\bekun\b/i;
+// "What is 2500?": "quantity" / "price" / "ignore it" (or yes = the offered reading), in hi / hinglish / mr / gu / en
+function spokenUnusedNumberAnswer(spoken, choice) {
+  const t = spoken || "";
+  if (/ignore|chhod|chod|छोड़|छोड|सोडा|સોડ|છોડ|rehne do|रहने दो/i.test(t)) return "ignore";
+  if (/quantity|qty|matra|मात्रा|गिनती|नग|पीस|piece|જથ્થો|sankhya|संख्या/i.test(t)) return "as_quantity";
+  if (/price|rate|daam|dam\b|bhav|दाम|रेट|भाव|कीमत|किंमत|ભાવ|rupay|रुपय/i.test(t)) return "as_price";
+  return spokenYesNo(t) === "yes" ? ((choice.options || [])[0] || {}).value || null : null;
+}
 function spokenBasisChoice(spoken) {
   const unit = SPOKEN_UNIT_RE.test(spoken || "");
   const total = SPOKEN_TOTAL_RE.test(spoken || "");
@@ -2148,7 +2194,7 @@ function renderVerificationBox(verification) {
   els.verificationBox.classList.remove("hidden", "is-ok", "is-fail");
   els.verificationBox.classList.add(ok ? "is-ok" : "is-fail");
   els.verifyBadge.textContent = ok
-    ? `✓ ${verification.matched_count} of ${verification.total_checks} terms match`
+    ? `✓ ${verification.matched_count} of ${verification.total_checks} terms match${verification.second_opinion === "agrees" ? " · 🤖 Second check (Gemini) agrees" : ""}`
     : `✗ ${verification.summary || "Terms do not match — say it again"}`;
 
   if (els.verifyDetails) {
@@ -2579,6 +2625,7 @@ async function translateBuyerMessage(rawMessage, { speak = true, isRerender = fa
     return;
   }
 
+  state.lastBuyerMessage = message;
   const prevLabel = els.listenBuyerBtn ? els.listenBuyerBtn.textContent : "";
   if (els.listenBuyerBtn) {
     els.listenBuyerBtn.disabled = true;
@@ -2607,6 +2654,9 @@ async function translateBuyerMessage(rawMessage, { speak = true, isRerender = fa
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     renderAssist(data.assist_suggestion || null, "buyer");
+    if (data.buyer_second_opinion === "differs") {
+      els.statusText.textContent = "🤖 A second check read the buyer's numbers differently. Pick a reading: replies stay locked until you do.";
+    }
 
     els.buyerTranslatedText.textContent = data.translated_text || "";
     renderBuyerLanguage(data);
@@ -2679,7 +2729,41 @@ els.micBtn.addEventListener("click", () => {
 
 els.confirmBtn.addEventListener("click", () => confirmDraft("Tap Confirm"));
 if (els.priceAckBtn) els.priceAckBtn.addEventListener("click", acknowledgeUnusualPrice);
+// The second check read the BUYER differently. Either answer re-reads the buyer (its sentence, or the buyer's own words with the
+// model not asked), which clears the pending mark on the deal; then the reply is re-drafted from the artisan's last words.
+async function settleBuyerReading(useAssist) {
+  const c = (state.confirmChoices || []).find((x) => x.sanity_kind === "buyer_second_opinion") || {};
+  const card = state.assistPending && state.assistPending.kind === "buyer" ? state.assistPending.suggestion : null;
+  const text = useAssist ? (c.canonical_text || (card && card.canonical_text)) : (c.buyer_message || state.lastBuyerMessage);
+  if (!text) return;
+  hideAssist();
+  setPhase("PROCESSING", useAssist ? "Using the second check's reading of the buyer..." : "Keeping the app's reading of the buyer...");
+  if (useAssist && els.buyerMsgInput) els.buyerMsgInput.value = text;
+  await translateBuyerMessage(text, { speak: false, isRerender: !useAssist, assistConfirmed: true });
+  if (c.sanity_kind && state.lastQuoteTranscript) {
+    state.editMode = false;
+    processTranscript(state.lastQuoteTranscript);
+  } else {
+    setPhase("IDLE", "Buyer's reading settled. Tap the mic to reply.");
+  }
+}
+// "Yes, the second check is right": a NEW draft from its words, through the read-back, the 3-way check and every lock
+function useSecondOpinion() {
+  const c = (state.confirmChoices || [])[0];
+  if (!c || !c.canonical_text) return;
+  setPhase("PROCESSING", "Using the second check's reading...");
+  processTranscript(c.canonical_text, { assistConfirmed: true });
+}
 function onChoiceButton(btn) {
+  const first = (state.confirmChoices || [])[0] || {};
+  if (first.sanity_kind === "buyer_second_opinion" && (btn.dataset.option === "use_assist" || btn.dataset.option === "keep_rules")) {
+    settleBuyerReading(btn.dataset.option === "use_assist");
+    return;
+  }
+  if (btn.dataset.option === "use_assist") {
+    useSecondOpinion();
+    return;
+  }
   if ((btn.dataset.term === "floor_guard" || btn.dataset.term === "sanity") && btn.dataset.option === "edit") {
     startFloorPriceEdit();
     return;

@@ -7,7 +7,7 @@ configured model, and neither can change a number.
 
 | Flag | Default | What the model may do |
 |---|---|---|
-| `LLM_ASSIST=1` | off | **Suggest** a reading of words the rules could not place. The artisan hears a yes / no question. Nothing is applied without a yes. |
+| `LLM_ASSIST=1` | off | **Second opinion** on every quote with a number. If it reads the quantity, price or lead time differently, the quote is **locked** until the artisan picks a reading. Nothing is applied without a yes. |
 | `LLM_REWORD=1` | off | **Reword** the English quote or the read-back, only if every number, currency and month is exactly the plain draft's and no promise was added. |
 
 The model is configured with `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` (the older `OPENAI_*` names still work) and checked with
@@ -16,15 +16,39 @@ The model is configured with `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` (the old
 
 ## 1. Assist: a checked suggestion, never an action
 
-**When it is asked.** Only inside `POST /api/draft` (and a buyer's unreadable message in `POST /api/translate-buyer`), which already
-sit behind the `llm` rate-limit bucket, and only when the words contain at least one number the rules can see:
+**When it is asked.** Only inside `POST /api/draft` and `POST /api/translate-buyer`, which already
+sit behind the `llm` rate-limit bucket, and only when the words contain at least one number the rules can see.
 
-* the rules asked the artisan to repeat (`needs_clarification`), or
-* the transcript says a number the rules **did not place** anywhere (not the quantity, the price, the lead time or a date). Example:
-  *"tu 1200 bol aur 50 bhej"* is read by the rules as 1200 pieces with no price; the 50 is unplaced.
+**Second opinion (the artisan's quote).** `POST /api/draft` asks the model on **every** quote with a number
+(`assist_for_draft(..., always=True)`), so it is an independent second reader, not only a fallback:
 
-A clean phrase (*"50 pieces 1200 rupees each 2 weeks"*) never reaches the model. For a buyer, the assist is offered only for a message
-in a script the reader cannot read. It is **never** offered when the reader's doubt is *which number is the price* (`150 for 3`): that
+* it **agrees** with the rules: the verification says so (`verification.second_opinion = "agrees"`, badge *"Second check (Gemini) agrees"*);
+* it reads the quantity, price or lead time **differently** (and its reading survives validation): the quote is **locked**, a
+  `second_opinion` sanity hold saved with the draft, so the screen *and* `POST /api/confirm` (409) refuse to send it. The artisan
+  hears *"A second check read it differently: 25 sarees, ₹2500 each, 21 days. Is that right?"* A **yes** re-drafts from that
+  sentence through every normal check (`assist_confirmed: true`); a **no** keeps the artisan's own quote. The rules' draft is never
+  changed silently. Example: *"tu 1200 bol aur 50 bhej"* is read by the rules as 1200 pieces with no price.
+
+**Second opinion (the buyer's message).** `POST /api/translate-buyer` asks the model on every readable buyer message with a number
+(unless the reader is already asking the buyer something). It compares quantity, budget and relative delivery days with the rules'
+reading (`differs_from_buyer`):
+
+* it **agrees**: `buyer_second_opinion = "agrees"`, nothing changes;
+* it **differs**: `buyer_second_opinion = "differs"`, the buyer card shows the second reading, and the pending reading is saved on the
+  deal. Every reply drafted on that deal gets a `buyer_second_opinion` hold, so the screen and `POST /api/confirm` (409) refuse to send
+  until the artisan picks. **Yes** re-reads the buyer from the confirmed sentence; **No** re-reads the original with the model skipped
+  (`assist_confirmed: true`). Either way the pending mark is cleared and the reply is re-drafted, and the re-read adds no duplicate
+  buyer turn. Example: *"We need 40 lanterns, budget 90000 total, delivery in 3 weeks"*. The rules don't know "lanterns" and miss the
+  40; the second reading has 40, and the reply becomes 40 × ₹2,250 = ₹90,000.
+
+When the rules asked the artisan to repeat (`needs_clarification`), the old yes / no suggestion card is used. The offline evaluation
+(`dataset/eval_llm.py`) still measures the narrower trigger (rules stuck, or a number left unplaced).
+
+**Without a model, the spoken-number lock still holds.** Every number the artisan said must be used in the quote (quantity, price,
+lead time, date, stated total or a spec such as *6 meter*); otherwise the quote is held with one question, *"You also said 25. What is
+it?"* (quantity / price / ignore). It compares the raw numbers in the words with the numbers in the terms, so it does not depend on
+the parser's own reading (`app/sanity.py`, `unused_numbers`). For a buyer, the yes / no suggestion card (not a lock) is still used
+for a message in a script the reader cannot read. The model is **never** asked when the reader's doubt is *which number is the price* (`150 for 3`): that
 is a question for the **buyer**, and a guess confirmed by the artisan would skip it.
 
 **What is sent.** The spoken text only, with e-mail addresses, links, UPI ids, phone numbers and long ids removed first, the language

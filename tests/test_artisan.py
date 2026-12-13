@@ -126,7 +126,7 @@ class TestTheOverview(ApiCase):
         self.assertEqual(buyer["orders_total_inr"], 14000.0)
         listed = self.overview()["orders"][0]
         self.assertEqual((listed["order_id"], listed["deal_id"], listed["buyer_label"]), (order["order_id"], deal, buyer["label"]))
-        self.assertEqual((listed["product"], listed["unit_price_display"], listed["formatted_total"]), ("Cotton", "₹700", "₹14,000"))
+        self.assertEqual((listed["product"], listed["unit_price_display"], listed["formatted_total"]), ("Stole", "₹700", "₹14,000"))  # "20 cotton stoles": the item is the stole
         self.assertEqual(listed["order_url"], f"/order/{order['order_id']}")
 
     def test_the_top_numbers_are_real_orders_and_a_sample_order_is_counted_apart(self):

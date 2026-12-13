@@ -624,7 +624,7 @@ def worth_asking(transcript: str) -> bool:
 
 
 # "ek piece ka daam" / "1 pc": the 1 is the per-piece cue, not a quantity the rules failed to place
-_ONE_PIECE = re.compile(r"(?<![\d.])1\s*(?:pieces?|pcs?|pc|units?|nag|नग|पीस|પીસ|નંગ|sarees?|साड़ी|साड़ियाँ|साडी|સાડી)", re.I)
+_ONE_PIECE = re.compile(r"(?<![\d.])1\s*(?:pieces?|pcs?|pc|units?|nag|नग|पीस|પીસ|નંગ|sarees?|stoles?|dupatt(?:as?|e|aa|ey)|shawls?|shaals?|kurt(?:as?|e|is?|ies)|स्टोल|दुपट्ट[ाे]|शॉल|शाल|कुर्त[ाेी]|साड़ी|साड़ियाँ|साडी|સાડી)", re.I)
 
 
 def has_unplaced_numbers(transcript: str, entities: Optional[Dict[str, Any]]) -> bool:
@@ -638,6 +638,48 @@ def has_unplaced_numbers(transcript: str, entities: Optional[Dict[str, Any]]) ->
     if 1.0 in unplaced and _ONE_PIECE.search(normalize(transcript)):
         unplaced.discard(1.0)
     return bool(unplaced)
+
+
+def buyer_rules_slots(buyer_entities: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """The buyer reader's own numbers in slot form: quantity, price, and lead days (only for a relative need like "in 3 weeks")."""
+    ent = buyer_entities or {}
+
+    def first(key: str) -> Optional[float]:
+        m = _NUM_RE.search(str(ent.get(key) or "").replace(",", ""))
+        return float(m.group(0)) if m else None
+
+    need = ent.get("buyer_need") if isinstance(ent.get("buyer_need"), dict) else {}
+    within = need.get("within_days") if need.get("kind") == "relative" else None
+    return {"quantity": first("quantity"), "price": first("price"),
+            "lead_days": float(within) if isinstance(within, (int, float)) else None,
+            "has_date": bool(need) and need.get("kind") != "relative"}
+
+
+def differs_from_buyer(slots: Dict[str, Any], buyer_entities: Optional[Dict[str, Any]]) -> bool:
+    """True when the validated reading of a BUYER's message has a quantity, price or lead time the buyer reader read differently
+    (or missed). A lead time is not compared when the reader found a calendar date: the model has no slot for a date."""
+    rules = buyer_rules_slots(buyer_entities)
+    for key in ("quantity", "price", "lead_days"):
+        mine = slots.get(key)
+        if key == "lead_days" and rules["has_date"]:
+            continue
+        if mine is not None and (rules.get(key) is None or not _same(float(mine), float(rules[key]))):
+            return True
+    return False
+
+
+async def buyer_second_opinion(message: str, lang: str, buyer_entities: Optional[Dict[str, Any]], *, client: Any = None,
+                               now: Callable[[], float] = time.monotonic) -> Tuple[str, Optional[Dict[str, Any]]]:
+    """Gemini as a second reader of a BUYER's message: ("agrees", None), ("differs", suggestion) or (reason, None) when it was
+    not asked / failed / was rejected. The suggestion is checked like every other (its numbers must be in the message)."""
+    outcome = await extract_slots_detailed(message, lang, client=client, now=now)
+    if outcome.slots is None:
+        return outcome.status or "no_answer", None
+    if not any(outcome.slots.get(k) is not None for k in ("quantity", "price", "lead_days")):
+        return "nothing_to_compare", None
+    if not differs_from_buyer(outcome.slots, buyer_entities):
+        return "agrees", None
+    return "differs", build_suggestion(outcome.slots, lang, kind="buyer")
 
 
 def differs_from_rules(slots: Dict[str, Any], transcript: str) -> bool:
@@ -659,13 +701,14 @@ class DraftAssist:
 
 
 async def assist_for_draft(transcript: str, lang: str, result: Dict[str, Any], *, client: Any = None, force: bool = False,
-                           now: Callable[[], float] = time.monotonic) -> DraftAssist:
+                           now: Callable[[], float] = time.monotonic, always: bool = False) -> DraftAssist:
     """The ONE rule for an artisan's words (used by POST /api/draft and by `make eval-llm`): ask the model only if the rules asked the
     artisan to repeat or said a number they could not place, and only if there is a number to check; show only a validated suggestion
     that reads a quantity, price or lead time differently from the rules."""
     if not force and not llm_config.assist_enabled():
         return DraftAssist(None, None, "disabled")
-    if not (result.get("needs_clarification") or has_unplaced_numbers(transcript, result.get("entities"))):
+    # `always` (POST /api/draft): a second opinion on EVERY quote with a number, not only where the rules got stuck
+    if not (always or result.get("needs_clarification") or has_unplaced_numbers(transcript, result.get("entities"))):
         return DraftAssist(None, None, "not_triggered")
     if not worth_asking(transcript):
         return DraftAssist(None, None, "no_number")

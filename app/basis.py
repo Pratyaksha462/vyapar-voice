@@ -24,7 +24,7 @@ _INDIC = "\u0900-\u0DFF"
 _NO_INDIC_BEFORE = rf"(?<![{_INDIC}])"
 _NO_INDIC_AFTER = rf"(?![{_INDIC}])"
 _QTY_UNIT_WORDS = (
-    r"pieces?|pcs?|units?|sarees?|meters?|metres?|sets?|kg|"
+    r"pieces?|pcs?|units?|sarees?|stoles?|dupatt(?:as?|e|aa|ey)|shawls?|shaals?|kurt(?:as?|e|is?|ies)|स्टोल|दुपट्ट[ाे]|शॉल|शाल|कुर्त[ाेी]|meters?|metres?|sets?|kg|"
     r"पीस|साड़ी|साड़ियाँ|साड़ियां|साड़ियों|साडी|साड्या|नग|मीटर|सेट|किलो|"
     r"પીસ|નંગ|સાડી|મીટર|સેટ|"
     r"பீஸ்|சேலை|పీస్|చీర|পিস|শাড়ি|ಪೀಸ್|ಸೀರೆ|പീസ്|സാരി"
@@ -84,7 +84,7 @@ TOTAL_CUE_RE = re.compile("|".join(_TOTAL_CUES), re.I)
 # the price digits, so the price itself stays readable.
 # ---------------------------------------------------------------------------
 _RATE_WORD = r"(?:दाम|रेट|rate|price|भाव|कीमत|किमत|किंमत|दर|ભાવ|રેટ|કિંમત|cost|vilai|விலை)"
-_ONE_UNIT = r"(?:pieces?|pcs?|sarees?|units?|nag|पीस|नग|साड़ी|साडी|સાડી|પીસ|નંગ)"
+_ONE_UNIT = r"(?:pieces?|pcs?|sarees?|stoles?|dupatt(?:as?|e|aa|ey)|shawls?|shaals?|kurt(?:as?|e|is?|ies)|स्टोल|दुपट्ट[ाे]|शॉल|शाल|कुर्त[ाेी]|units?|nag|पीस|नग|साड़ी|साडी|સાડી|પીસ|નંગ)"
 _RATE_OF_ONE = re.compile(
     rf"(?<![\d.])(?:1|एक|એક|ek|एका)\s*{_ONE_UNIT}(?:\s*(?:का|की|के|ka|ki|ke|चा|ची|चे|cha|chi|che|નો|ની|નું|ના))?"
     rf"\s*{_RATE_WORD}\s*(?:है|hai|आहे|छे|છે|:|=)?\s*(?:₹|rs\.?|inr|\$)?\s*(?=\d)",
@@ -97,6 +97,20 @@ _RATE_OF_ONE_FUSED = re.compile(
 )
 
 
+# Everyday Hinglish with no rate word: "ek saree ka 2500", "ek ka 2500" (the price follows the "1 ... ka")
+_ONE_KA = rf"(?:1|एक|ek)\s*(?:{_ONE_UNIT}\s*)?(?:का|की|के|ka|ki|ke)"
+_ONE_KA_THEN_PRICE = re.compile(
+    rf"(?<![\d.])({_ONE_KA})\s*(?:{_RATE_WORD}\s*)?(?:₹|rs\.?|inr|\$)?\s*(?=\d)", re.I)
+# ...and the price first: "2500 rupaye ek saree ka", "2500 ek ka" (group 1 is the "1 ... ka" part only)
+_PRICE_THEN_ONE_KA = re.compile(
+    rf"\d\s*(?:₹|rs\.?|inr|rupees?|rupaye|rupaiye|rupay|रुपये|रुपए|रूपये|रुपया)?\s+({_ONE_KA})(?![A-Za-z\u0900-\u0DFF\d])",
+    re.I)
+
+# "ek saree 2500 ki" / "एक साड़ी बारह सौ की": one unit, then its price, then "ki" (group 1 is the "1 saree" part only)
+_ONE_UNIT_PRICE_KA = re.compile(
+    rf"(?<![\d.])((?:1|एक|ek)\s*{_ONE_UNIT})\s+\d+(?:\.\d+)?\s*(?:rupaye|rupees?|rs|रुपये|रुपए)?\s*(?:का|की|के|ka|ki|ke|wala|wali|वाला|वाली)(?![A-Za-z\u0900-\u0DFF\d])",
+    re.I)
+
 def unit_rate_reference_spans(text: str) -> List[Tuple[int, int]]:
     """Spans of "1 piece ka rate"-style phrases (never a quantity; a per-unit cue)."""
     lower = (text or "").lower()
@@ -105,10 +119,20 @@ def unit_rate_reference_spans(text: str) -> List[Tuple[int, int]]:
     return spans
 
 
+def one_ka_spans(text: str) -> List[Tuple[int, int]]:
+    """Spans of the everyday "ek saree ka 2500" / "2500 ek ka" / "ek saree 2500 ki" phrases: a per-unit cue, and not the quantity
+    when another quantity is said ("pachees saree"). Alone ("ek piece ka 150") the 1 may still be the quantity."""
+    lower = (text or "").lower()
+    spans = [m.span(1) for m in _ONE_KA_THEN_PRICE.finditer(lower)]
+    spans += [m.span(1) for m in _PRICE_THEN_ONE_KA.finditer(lower)]
+    spans += [m.span(1) for m in _ONE_UNIT_PRICE_KA.finditer(lower)]
+    return spans
+
+
 def price_basis_cue(text: str) -> Optional[str]:
     """'unit' | 'total' | None.  A per-unit cue beats a total cue ("कुल 5 साड़ी, हर पीस 800")."""
     lower = (text or "").lower()
-    if UNIT_CUE_RE.search(lower) or unit_rate_reference_spans(lower):
+    if UNIT_CUE_RE.search(lower) or unit_rate_reference_spans(lower) or one_ka_spans(lower):
         return "unit"
     if TOTAL_CUE_RE.search(lower):
         return "total"

@@ -5,9 +5,9 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
-from app.basis import strip_app_derived, unit_rate_reference_spans
+from app.basis import one_ka_spans, strip_app_derived, unit_rate_reference_spans
 from app.deadlines import find_deadline
-from app.engine import _LETTER_AFTER, _LETTER_BEFORE, _overlaps, _preprocess_transcript
+from app.engine import _LETTER_AFTER, _LETTER_BEFORE, _ONE_KA_PRICE_RE, _overlaps, _preprocess_transcript
 from app.languages import DEFAULT_LANG, NATIVE_DIGIT_TRANS, SUPPORTED_LANGS
 
 # Extra colloquial spellings beyond engine.py defaults
@@ -109,7 +109,7 @@ def _preprocess_for_verification(text: str) -> str:
     cleaned = re.sub(r"(?<=\d),(?=\d)", "", cleaned)
     cleaned = re.sub(r"(?<=\d)/-(?=\s|$|[.,!?;:।])", "", cleaned)
     cleaned = re.sub(
-        r"(?<=\d)-(?=(?:weeks?|wks?|days?|months?|pcs|pieces?|units?|sarees?|meters?|sets?|"
+        r"(?<=\d)-(?=(?:weeks?|wks?|days?|months?|pcs|pieces?|units?|sarees?|stoles?|dupatt(?:as?|e|aa|ey)|shawls?|shaals?|kurt(?:as?|e|is?|ies)|स्टोल|दुपट्ट[ाे]|शॉल|शाल|कुर्त[ाेी]|meters?|sets?|"
         r"hafte|hafta|din|mahine|हफ्ते|हफ़्ते|दिन|पीस|साड़ी)\b)",
         " ",
         cleaned,
@@ -121,6 +121,10 @@ def _preprocess_for_verification(text: str) -> str:
     return processed
 
 
+# stoles, dupattas, shawls and kurtas are counted in pieces, as in the engine
+_GARMENT_UNIT = r"stoles?|dupatt(?:as?|e|aa|ey)|shawls?|shaals?|kurt(?:as?|e|is?|ies)|स्टोल|दुपट्ट[ाे]|शॉल|शाल|कुर्त[ाेी]"
+
+
 def _canon_unit(raw: str) -> str:
     low = re.sub(r"\s+", " ", (raw or "").strip().lower())
     if low in _UNIT_MAP:
@@ -129,6 +133,8 @@ def _canon_unit(raw: str) -> str:
         return "piece"
     if low.startswith("साड") or low.startswith("સાડી"):
         return "saree"
+    if re.fullmatch(_GARMENT_UNIT, low):
+        return "piece"
     return low.rstrip("s") or "piece"
 
 
@@ -198,7 +204,7 @@ def _extract_prices_from_segment(
         rf"{_LETTER_BEFORE}(?:रेट|rate|कीमत|किमत|किंमत|दाम|दर|price|cost|भाव|प्राइस|કિંમત|રેટ)"
         rf"\s*(?:है|सै|आहे|is|of|:|₹|rs\.?)?\s*(\d+(?:\.\d+)?)"
         rf"(?!\.\d|\s*(?:पीस|पीसेस|नग|साड़ी|साड़ियाँ|साड़ियां|साडी|साड्या|मीटर|सेट|हफ्ते|हफ़्ते|हफ्ता|हप्ते|आठवडा|आठवडे|दिन|दिवस|महीने|महीना|"
-        rf"pieces?|pcs?|units?|sarees?|meters?|metres?|sets?|kg|weeks?|days?|months?){_LETTER_AFTER})",
+        rf"pieces?|pcs?|units?|sarees?|stoles?|dupatt(?:as?|e|aa|ey)|shawls?|shaals?|kurt(?:as?|e|is?|ies)|स्टोल|दुपट्ट[ाे]|शॉल|शाल|कुर्त[ाेी]|meters?|metres?|sets?|kg|weeks?|days?|months?){_LETTER_AFTER})",
         lower,
     )
     if kw_before and not _overlaps(kw_before.span(1), excluded_spans):
@@ -251,7 +257,7 @@ def extract_terms(text: str, lang: str = DEFAULT_LANG) -> Dict[str, Any]:
 
     # 1. Lead time normalized to days
     time_re = re.compile(
-        rf"(\d+(?:\.\d+)?)\s*(weeks?|wks?|days?|months?|hafte|hafta|hafton|din|dinon|mahine|mahinon|"
+        rf"(\d+(?:\.\d+)?)\s*(weeks?|wks?|days?|months?|hafte|hafta|hafton|din|dinon|mahine|mahinon|mahina|mahino|"
         rf"हफ्ते|हफ़्ते|हफ्ता|हफ़्ता|हफ्तों|हफ़्तों|हप्ते|हप्ता|हप्त्यांत|हप्त्यात|हप्त्यामध्ये|हप्त्यांमधे|सप्ताह|सप्ताहों|"
         rf"दिन|दिनों|दिनां|महीने|महीना|महीनों|"
         rf"आठवडा|आठवडे|आठवड्यात|आठवड्यांत|आठवड्यामध्ये|आठवड्यांमधे|दिवस|दिवसांत|दिवसात|दिवसांमध्ये|दिवसांमधे|"
@@ -305,7 +311,7 @@ def extract_terms(text: str, lang: str = DEFAULT_LANG) -> Dict[str, Any]:
         rf"(पीस(?:ेस|ेज|ांच[ाीे]?)?|नग|साड(?:ी|्या|्यांच[ाीे]|्यांना|ियां|ियाँ|ियों)|मीटर|सेट|"
         rf"પીસ|નંગ|સાડીઓ?|મીટર|સેટ|"
         rf"பீஸ்கள்|பீஸ்|சேலைகள்|சேலை|పీసులు|పీస్|చీరలు|చీర|পিস|শাড়ি|ಪೀಸ್|ಸೀರೆಗಳು|ಸೀರೆ|പീസ്|സാരികൾ|സാരി|"
-        rf"pieces?|pcs?|units?|sarees?|meters?|metres?|sets?|kg|export\s+cartons?|yards?|fabric\s+bolts?)"
+        rf"pieces?|pcs?|units?|sarees?|stoles?|dupatt(?:as?|e|aa|ey)|shawls?|shaals?|kurt(?:as?|e|is?|ies)|स्टोल|दुपट्ट[ाे]|शॉल|शाल|कुर्त[ाेी]|meters?|metres?|sets?|kg|export\s+cartons?|yards?|fabric\s+bolts?)"
         rf"{_LETTER_AFTER}",
         re.I,
     )
@@ -316,12 +322,34 @@ def extract_terms(text: str, lang: str = DEFAULT_LANG) -> Dict[str, Any]:
         # Fallback if text only stated a total price
         prices = _extract_prices_from_segment(lower, [])
 
+    # "1 saree ka 2500" / "3500 1 piece ka": the number beside "one ... ka" is the price of one piece
+    if not prices:
+        one_ka_price = next((m for m in _ONE_KA_PRICE_RE.finditer(lower)
+                             if not _overlaps(m.span(m.lastindex or 1), excluded_spans)), None)
+        if one_ka_price:
+            prices = [{"value": _num_val(one_ka_price.group(one_ka_price.lastindex or 1)), "currency": "INR"}]
+            excluded_spans.append(one_ka_price.span(one_ka_price.lastindex or 1))
+
     quantities: List[Dict[str, Any]] = []
+    one_ka = one_ka_spans(lower)
+    one_ka_quantities: List[Dict[str, Any]] = []
+    size_quantities: List[Dict[str, Any]] = []
     for qm in qty_re.finditer(lower):
         if _overlaps(qm.span(1), excluded_spans):
             continue
         excluded_spans.append(qm.span())
-        quantities.append({"value": _num_val(qm.group(1)), "unit": _canon_unit(qm.group(2))})
+        found_qty = {"value": _num_val(qm.group(1)), "unit": _canon_unit(qm.group(2))}
+        # "ek saree ka 2500, pachees saree": the "1 saree" is the rate's unit, so any other quantity comes first
+        if _overlaps(qm.span(1), one_ka):
+            one_ka_quantities.append(found_qty)
+        elif found_qty["unit"] in ("meter", "yard", "kg"):
+            size_quantities.append(found_qty)  # "dupatta 2 meter ka hai, 40 dupatte": a size yields to a count
+        else:
+            quantities.append(found_qty)
+    # only "1 saree ka" was said: in a reply that carries the buyer's quantity, it is the rate's unit, not the quantity
+    rate_unit_only = bool(one_ka_quantities) and not quantities and not size_quantities
+    quantities.extend(size_quantities)
+    quantities.extend(one_ka_quantities)
 
     # Implicit quantity fallback (standalone number like "सिल्क साड़ी 25 है")
     if not quantities:
@@ -336,6 +364,7 @@ def extract_terms(text: str, lang: str = DEFAULT_LANG) -> Dict[str, Any]:
         "quantities": quantities,
         "prices": prices,
         "quantity": quantities[0] if quantities else None,
+        "quantity_rate_unit_only": rate_unit_only,
         "price": prices[0] if prices else None,
         "currency": prices[0]["currency"] if prices else None,
         "lead_time_days": lead_time_days,
@@ -423,6 +452,8 @@ def verify_terms(
 
     def _effective_spoken(key: str):
         val = spoken.get(key)
+        if key == "quantity" and spoken.get("quantity_rate_unit_only") and carried is not None and carried.get(key) is not None:
+            return carried.get(key)
         if val is not None:
             return val
         if carried is not None and carried.get(key) is not None:

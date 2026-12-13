@@ -35,7 +35,7 @@ Span = Tuple[int, int]
 # ---------------------------------------------------------------------------
 _DOZEN = re.compile(
     r"\b(?:(?P<n>\d+(?:\.\d+)?)|(?P<half>half(?:\s+a)?)|(?:an?|one))\s*[- ]?\s*(?:dozens?|dzn|dz)\b"
-    r"(?P<unit>\s+(?:pieces?|pcs?|units?|sarees?|sets?|meters?|metres?))?",
+    r"(?P<unit>\s+(?:pieces?|pcs?|units?|sarees?|stoles?|dupatt(?:as?|e|aa|ey)|shawls?|shaals?|kurt(?:as?|e|is?|ies)|स्टोल|दुपट्ट[ाे]|शॉल|शाल|कुर्त[ाेी]|sets?|meters?|metres?))?",
     re.I,
 )
 
@@ -84,7 +84,7 @@ _QTY_BEFORE = re.compile(
     r"(?:need|needs|needed|want|wants|wanted|require[sd]?|requirement(?:\s+is)?|order(?:ing)?|buy(?:ing)?|purchase|"
     r"looking\s+(?:for|to\s+buy)|send(?:\s+me)?|supply|get\s+me|give\s+me|qty|quantity|moq|minimum\s+order|min\s+order|"
     # "total piece 20", "total pieces: 20", "number of pieces 20", "pieces: 20": the count of pieces, said before the number
-    r"total\s+(?:pieces?|pcs?|qty|quantity|units?|items?|nos?)|(?:number|no\.?|count)\s+of\s+(?:pieces?|pcs?|units?|items?|sarees?)|"
+    r"total\s+(?:pieces?|pcs?|qty|quantity|units?|items?|nos?)|(?:number|no\.?|count)\s+of\s+(?:pieces?|pcs?|units?|items?|sarees?|stoles?|dupatt(?:as?|e|aa|ey)|shawls?|shaals?|kurt(?:as?|e|is?|ies)|स्टोल|दुपट्ट[ाे]|शॉल|शाल|कुर्त[ाेी])|"
     r"(?:pieces?|pcs?|units?)\s*[:=]|"
     r"hame|hamein|mujhe|mala|mane)\s*(?:is|of|:|=)?\s*(?:about|around|approx\.?|approximately|total|of|at\s+least)?\s*$"
 )
@@ -112,7 +112,7 @@ _REFERENCE_BEFORE = re.compile(r"(?:was|saw|seen|see|quoted|said|earlier|before|
 _HAGGLE_WORDS = re.compile(r"make\s+it|do\s+it|let(?:'|’)?s\s+do|final|last|best|lowest|reduce\s+to|lower\s+to|down\s+to|come\s+down|settle|bid")
 _APPROX_BEFORE = re.compile(r"(?:about|around|approx\.?|approximately|roughly|nearly|almost|maybe|~)\s*" + _CUR_OPT + r"$")
 _UNIT_AFTER = re.compile(
-    r"(?:pieces?|pcs?|units?|sarees?|sets?|meters?|metres?|yards?|kg|nos?\b|पीस|नग|साड़ी|साडी|साड्या|મીટર|નંગ|પીસ|સાડી)"
+    r"(?:pieces?|pcs?|units?|sarees?|stoles?|dupatt(?:as?|e|aa|ey)|shawls?|shaals?|kurt(?:as?|e|is?|ies)|स्टोल|दुपट्ट[ाे]|शॉल|शाल|कुर्त[ाेी]|sets?|meters?|metres?|yards?|kg|nos?\b|पीस|नग|साड़ी|साडी|साड्या|મીટર|નંગ|પીસ|સાડી)"
 )
 _IGNORE_BEFORE = re.compile(r"(?:#|no\.?|ref\.?|id|invoice|bill|tracking|pincode|pin|phone|mobile|call|whatsapp)\s*:?\s*$")
 _IGNORE_AFTER = re.compile(

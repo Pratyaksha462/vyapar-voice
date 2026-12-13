@@ -144,7 +144,7 @@ flowchart LR
     UI -->|"/api/confirm /orders"| REC
 ```
 
-The back end is **one FastAPI module** (`app/main.py`, routes, SQLite access, rate limits) over small, pure-function modules (engine, verify, floor, deadlines, brief, …). The front end is **static files** served from `/static` (service worker `static/sw.js`, network-first, cache name `vyapar-voice-shell-v52`). All state is in one SQLite file, scoped by the `X-Device-Id` header (a random id the browser generates and keeps in `localStorage`).
+The back end is **one FastAPI module** (`app/main.py`, routes, SQLite access, rate limits) over small, pure-function modules (engine, verify, floor, deadlines, brief, …). The front end is **static files** served from `/static` (service worker `static/sw.js`, network-first, cache name `vyapar-voice-shell-v53`). All state is in one SQLite file, scoped by the `X-Device-Id` header (a random id the browser generates and keeps in `localStorage`).
 
 ### 2.2 Journey A: the artisan quotes a buyer
 
@@ -341,7 +341,7 @@ See [section 2.6](#26-journey-e-schemes-and-my-ids). The page builds from `GET /
 ### F18. Offline-tolerant PWA
 
 - **What:** installable (manifest + `beforeinstallprompt`), mobile-first (`390×844` keyboard UX), three tabs, primary reviewed languages (hi, mr, hr, gu) plus a collapsible *More languages (beta)*, an online/offline badge fed by `/api/health`.
-- **How:** `static/sw.js` is network-first for pages and caches the shell only; **its cache name must be bumped whenever any static file changes** (currently `vyapar-voice-shell-v52`; asset URLs carry `?v=51`). Everything that reads or writes data needs the server.
+- **How:** `static/sw.js` is network-first for pages and caches the shell only; **its cache name must be bumped whenever any static file changes** (currently `vyapar-voice-shell-v53`; asset URLs carry `?v=51`). Everything that reads or writes data needs the server.
 - **Tests:** `tests/test_pages.py`, `tests/test_release_docs.py` (no stale version quoted).
 
 ### F21. Buyer → artisan story (tasks M7 and M8): the **Use the product** experience
@@ -398,6 +398,12 @@ See [section 2.6](#26-journey-e-schemes-and-my-ids). The page builds from `GET /
 - **Buyer:** *"haan bhej do"*, *"ok bhej do"*, *"yes send"*, *"हो पाठवा"*, *"હા મોકલો"* are acceptance; *"yes, send a sample"* is a sample request, not an order; a terse *"150 for 3"* is a question.
 - **Around it:** `X-Content-Type-Options`, `Referrer-Policy` and `X-Frame-Options: SAMEORIGIN` on every response; the image runs as the user `app` with a `HEALTHCHECK` on `/api/health` (a one-shot `data-perms` compose service re-owns an old root-owned data volume); the two f-string `ALTER TABLE` statements take their column names from fixed lists; the demo chips are collapsed by default.
 - **Tests:** `tests/test_sanity.py`. **Needs native review:** the hi / mr / hr / gu questions (CHANGES.md item 12).
+
+### F27. The artisan desk in a share link (task W1, `body.thread-standalone`)
+
+- **What:** opened on its own at 390 x 844, a share link shows, top to bottom: the **request card** (heading, the buyer's request in the artisan's language, three big tiles for quantity / price / delivery, a large **Listen**), the **mic** as the primary action (reply language, typed input and the link note are collapsed under "Settings / type instead"), then, once a quote exists, **"Check your quote"** (four big tiles, a deadline pill, a verified pill, the read-back) with the English reply and the term-by-term comparison collapsed, and a **fixed bottom bar** with Confirm & Send and Edit by Voice that respects the phone's safe area.
+- **Presentation only:** same elements, same ids, same handlers; the class is set only when `embedded` is not `1` and the page is the top window, so the **two-sided demo is unchanged**.
+- **Tests:** `tests/test_thread_desk.py` (static, and a real browser at 390 x 844). **Needs native review:** the hi / mr / hr / gu labels (CHANGES.md item 13).
 
 ### F20. Evaluation harness (tasks A and L2)
 
@@ -618,7 +624,7 @@ Buyer-side understanding: English, Hinglish (Roman Hindi), Hindi, Marathi, Gujar
 | `static/inbox.html` + `inbox.js` | the artisan inbox (F21): New request, summary and Listen in hi / mr / hr / gu with English captions, the existing desk embedded for the reply |
 | `static/story_common.js` | shared by both: profile and request content, inbox strings, pure helpers (Node-tested), demo state, API helper |
 | `static/story.css` | layout for both story pages; reuses the product's theme, buttons and language pills |
-| `static/manifest.json`, `static/sw.js` | PWA install (`start_url` is `/app`) and offline shell (cache `vyapar-voice-shell-v52`) |
+| `static/manifest.json`, `static/sw.js` | PWA install (`start_url` is `/app`) and offline shell (cache `vyapar-voice-shell-v53`) |
 
 No framework, no bundler, no build step. Pure logic is kept in small files that run in both the browser and Node so it can be unit-tested.
 
@@ -675,7 +681,7 @@ make import-chat FILE=chat.txt # review every Buyer line of a pasted conversatio
 
 ### 11.2 What is automated
 
-**799 automated tests** across 33 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
+**816 automated tests** across 34 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
 
 | Area | Test files |
 |---|---|
@@ -685,7 +691,7 @@ make import-chat FILE=chat.txt # review every Buyer line of a pasted conversatio
 | buyer reader and acceptance | `tests/test_buyer_language.py`, `tests/test_acceptance.py`, `tests/test_buyer_numbers.py` |
 | receipts, price check, who is selling | `tests/test_receipt.py`, `tests/test_pricing.py`, `tests/test_seller.py` |
 | the artisan's own end (buyers, orders, buyer details) | `tests/test_artisan.py` |
-| API, pages, speech, provider keys, LLM assist | `tests/test_api.py`, `tests/test_pages.py`, `tests/test_glossary.py`, `tests/test_llm_config.py`, `tests/test_llm_assist.py`, `tests/test_assist_context.py`, `tests/test_sanity.py`, `tests/test_llm_expand.py`, `tests/test_eval_llm.py`, `tests/test_call_flow.js` |
+| API, pages, speech, provider keys, LLM assist | `tests/test_api.py`, `tests/test_pages.py`, `tests/test_glossary.py`, `tests/test_llm_config.py`, `tests/test_llm_assist.py`, `tests/test_assist_context.py`, `tests/test_sanity.py`, `tests/test_thread_desk.py`, `tests/test_llm_expand.py`, `tests/test_eval_llm.py`, `tests/test_call_flow.js` |
 | sourcing | `tests/test_sourcing_data.py`, `tests/test_crafts.py`, `tests/test_brief.py`, `tests/test_threads.py` |
 | share link, QR | `tests/test_share.py`, `tests/test_qr.js` |
 | buyer view, artisan inbox | `tests/test_story.js` |

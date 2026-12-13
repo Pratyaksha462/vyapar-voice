@@ -1109,3 +1109,113 @@ body.thread-mode .speech-engine-row, body.thread-mode .call-bar { display: none 
 .assist-card .assist-summary { font-size: 1.15rem; font-weight: 700; margin: 6px 0; overflow-wrap: anywhere; }
 .assist-card .choice-btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0 4px; }
 .assist-card .choice-btn-row .btn { flex: 1 1 140px; min-height: 52px; }
+
+/* ===========================================================================================================
+   W1: the artisan desk when a share link is opened on its own (body.thread-standalone, set by app.js only for
+   /?thread=ID without embedded=1 in the top window). Presentation only: same elements, same ids, same handlers.
+   The two-sided demo (embedded=1, inside an iframe) never gets this class, so it is not touched by anything below.
+   Phone order: 1 request card, 2 mic, (settings, collapsed), 3 "Check your quote", 4 sticky Confirm bar, 5 English reply (collapsed).
+   =========================================================================================================== */
+body.thread-standalone { padding-bottom: 12px; }
+body.thread-standalone:has(#draftCard:not(.hidden)) { padding-bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }   /* room under the content for the fixed Confirm bar */
+
+/* one column, in the order above; flatten the nested card padding */
+body.thread-standalone #tab-negotiate:not(.hidden) { display: flex; flex-direction: column; gap: 10px; }
+body.thread-standalone #tab-negotiate > * { margin: 0; }
+body.thread-standalone .buyer-card { order: 1; }
+body.thread-standalone #threadBanner { order: 2; }
+body.thread-standalone .voice-hub { order: 3; padding: 0; background: none; border: 0; box-shadow: none; margin: 0; }
+body.thread-standalone #assistCard { order: 4; }
+body.thread-standalone #transcriptCard { order: 5; }
+body.thread-standalone #draftCard { order: 6; }
+body.thread-standalone .card { padding: 12px; }
+body.thread-standalone .card .card, body.thread-standalone .readback-box, body.thread-standalone .verify-check-box { margin: 0; }
+body.thread-standalone .container { padding-left: 10px; padding-right: 10px; }
+
+/* 1. REQUEST CARD: the existing buyer card, as a heading, the summary, three big facts and a large Listen button */
+body.thread-standalone .buyer-card { display: block !important; padding: 12px; }
+body.thread-standalone .buyer-card > .buyer-summary { pointer-events: none; cursor: default; }
+body.thread-standalone .buyer-summary .card-label { font-size: 1.02rem; color: #e2e8f0; text-transform: none; letter-spacing: 0; }
+body.thread-standalone .buyer-toggle-hint, body.thread-standalone #buyerMsgInput, body.thread-standalone .buyer-samples,
+body.thread-standalone #buyerTranslationTitle, body.thread-standalone #buyerLangChip { display: none !important; }
+body.thread-standalone .buyer-actions > :not(#listenBuyerBtn) { display: none !important; }
+body.thread-standalone .buyer-body { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+body.thread-standalone #buyerTranslationBox { order: 1; margin: 0; padding: 8px 10px; }
+body.thread-standalone #buyerTranslatedText { font-size: 1.02rem; line-height: 1.4; margin: 0; overflow-wrap: anywhere; }
+body.thread-standalone #buyerSummaryPoints { margin: 6px 0 0; padding-left: 18px; font-size: 0.88rem; }
+body.thread-standalone #requestTiles { order: 2; }
+body.thread-standalone .buyer-actions { order: 3; margin: 0; }
+body.thread-standalone #listenBuyerBtn { width: 100%; min-height: 52px; font-size: 1.08rem; }
+body.thread-standalone .thread-banner-title { display: none !important; }
+body.thread-standalone .thread-banner-brief { display: -webkit-box !important; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 0.76rem; color: var(--muted); }
+body.thread-standalone .thread-banner-questions { display: block !important; font-size: 0.86rem; }
+body.thread-standalone #threadBanner:not(.is-ok):not(.is-bad) .thread-banner-status { display: none; }
+body.thread-standalone #threadBanner:not(.is-ok):not(.is-bad) { padding: 0 2px; border: 0; background: none; }
+body.thread-standalone #threadBanner { padding: 8px 10px; }
+
+/* big number tiles (request: 3 across; quote: 2 x 2) */
+.w1-tiles { display: grid; gap: 8px; }
+.w1-tiles-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.w1-tiles-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.w1-tile { background: #0f172a; border: 1px solid var(--border); border-radius: 12px; padding: 10px 6px; text-align: center; min-width: 0; }
+.w1-tile b { display: block; font-size: 1.3rem; line-height: 1.15; color: #f8fafc; overflow-wrap: break-word; word-break: normal; hyphens: none; }
+.w1-tile-long b { font-size: 1rem; }
+.w1-tile span { display: block; margin-top: 3px; font-size: 0.72rem; color: var(--muted); }
+.w1-tile-total { border-color: #16a34a; background: rgba(22, 163, 74, 0.12); }
+.w1-title { margin: 0; font-size: 1.02rem; color: #e2e8f0; }
+.w1-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.w1-pill { display: inline-block; padding: 5px 12px; border-radius: 999px; font-size: 0.82rem; font-weight: 700; background: rgba(148, 163, 184, 0.15); color: #e2e8f0; border: 1px solid var(--border); }
+.w1-pill.is-ok { background: rgba(22, 163, 74, 0.18); color: #86efac; border-color: #16a34a; }
+.w1-pill.is-bad { background: rgba(220, 38, 38, 0.16); color: #fca5a5; border-color: #dc2626; }
+.w1-pill.hidden { display: none; }
+
+/* 2. THE MIC is the primary action; reply language, typed input and the one-request note sit below, collapsed */
+body.thread-standalone #speakModePanel { display: flex !important; flex-direction: column; gap: 6px; }
+body.thread-standalone #micBtn { order: 1; min-height: 104px; }
+body.thread-standalone #speechToast { order: 2; font-size: 0.74rem; line-height: 1.3; padding: 0; margin: 0; background: none; border: 0; box-shadow: none; color: var(--muted); text-align: center; }
+body.thread-standalone #statusText { margin: 6px 0 0; font-size: 0.86rem; text-align: center; }
+body.thread-standalone .thread-settings { border: 1px solid var(--border); border-radius: 12px; padding: 0 12px; margin-top: 8px; background: rgba(15, 23, 42, 0.5); }
+body.thread-standalone .thread-settings > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; font-size: 0.9rem; color: #cbd5e1; }
+body.thread-standalone .thread-settings[open] { padding-bottom: 12px; }
+body.thread-standalone .thread-settings #typeModePanel { margin-top: 8px; }
+body.thread-standalone #threadSettingsNote { margin: 8px 0 0; font-size: 0.78rem; color: var(--muted); }
+body.thread-standalone #threadSettingsNote:empty { display: none; }
+
+/* 3. CHECK YOUR QUOTE */
+body.thread-standalone #draftCard:not(.hidden) { display: flex; flex-direction: column; gap: 10px; }
+body.thread-standalone #draftCard > * { margin-top: 0; margin-bottom: 0; }
+body.thread-standalone #quoteCheckTitle { order: 0; }
+body.thread-standalone #quoteTiles { order: 1; }
+body.thread-standalone #quotePills { order: 2; }
+body.thread-standalone #draftCard > .readback-box { order: 3; }
+body.thread-standalone #draftCard > .card-header { order: 4; margin: 0; }
+body.thread-standalone #draftCard > .card-header .card-label { display: none; }
+body.thread-standalone #replayAudioBtn { width: 100%; min-height: 44px; }
+body.thread-standalone #deliveryCheck { order: 5; }
+body.thread-standalone #warningBanner { order: 5; }
+body.thread-standalone #priceCheckCard { order: 5; }
+body.thread-standalone #confirmChoiceCard { order: 5; }
+body.thread-standalone #verificationBox { order: 6; }
+body.thread-standalone .verify-check-box.is-ok { display: none; }          /* the "verified" pill says it; a mismatch stays visible */
+body.thread-standalone #glossaryBadge { order: 7; }
+body.thread-standalone #orderTotalPill { display: none !important; }         /* the Total tile says it */
+body.thread-standalone #englishReplyDetails { order: 8; }
+body.thread-standalone #sendActions { order: 9; }
+body.thread-standalone #tipCard { order: 10; }
+body.thread-standalone #verifyGate { order: 11; }
+body.thread-standalone .w1-english { border: 1px solid var(--border); border-radius: 12px; padding: 0 12px; }
+body.thread-standalone .w1-english > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; font-size: 0.9rem; color: #cbd5e1; }
+body.thread-standalone .w1-english[open] { padding-bottom: 12px; }
+body.thread-standalone .w1-english > * + * { margin-top: 8px; }
+body.thread-standalone .highlight { white-space: nowrap; }
+
+/* 4. STICKY BOTTOM BAR: the existing Confirm and Edit buttons (same elements), always visible while a quote awaits confirmation */
+body.thread-standalone #verifyGate:not(.hidden) {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; margin: 0;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+  background: #0b1220; border-top: 1px solid var(--border); box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.45);
+}
+body.thread-standalone #verifyGate .gate-hint { display: none; }
+body.thread-standalone #verifyGate .action-row { display: flex; flex-direction: column; gap: 8px; margin: 0; max-width: 560px; margin-left: auto; margin-right: auto; }
+body.thread-standalone #confirmBtn { width: 100%; min-height: 56px; font-size: 1.05rem; order: 1; }
+body.thread-standalone #voiceEditBtn { width: 100%; min-height: 44px; order: 2; }

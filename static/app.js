@@ -2237,6 +2237,7 @@ function renderDraft(data) {
     }
   }
 
+  renderQuoteTiles(data);
   if (document.body.classList.contains("embedded")) {
     requestAnimationFrame(() => {
       try { els.draftCard.scrollIntoView({ behavior: "smooth", block: "start" }); } catch {}
@@ -2399,6 +2400,7 @@ async function setLang(lang, { rerender = true } = {}) {
   try { localStorage.setItem("vyaparLang", lang); } catch {}
   applySetupLanguage();
   applyAssistLanguage();
+  applyThreadDeskLabels();
 
   els.langPills.forEach((pill) => {
     const active = pill.dataset.lang === lang;
@@ -2622,6 +2624,7 @@ async function translateBuyerMessage(rawMessage, { speak = true, isRerender = fa
     }
 
     setBuyerContext(data.buyer_entities || null);
+    renderRequestTiles(data.buyer_entities || null);
     if (!isRerender) {
       state.editMode = false;
       if (state.phase === "VERIFYING") {
@@ -3227,6 +3230,183 @@ if (THREAD_ID !== null) {
   if (els.confirmBtn) els.confirmBtn.textContent = "✅ Haan, Theek Hai (Confirm & Send)";
 }
 
+// --- W1: the artisan desk when a share link is opened on its own (presentation only) ---
+// Only when the page is NOT inside the two-sided demo (no embedded=1, and it is the top window). Everything below moves or styles
+// elements that already exist (same ids, same handlers); nothing here sends, confirms or changes a number. In the demo none of it runs.
+const IN_DEMO = (() => {
+  if (threadParams.get("embedded") === "1") return true;
+  try { return window.self !== window.top; } catch { return true; }
+})();
+const THREAD_STANDALONE = THREAD_ID !== null && !IN_DEMO;
+const W1_UI = {
+  en: { request: "Request from the buyer", listen: "🔊 Listen", qty: "Quantity", price: "Price", deadline: "Delivery", settings: "Settings / type instead",
+        check: "Check your quote", perPiece: "Price per piece", lead: "Lead time", total: "Total", verified: "✓ Verified", unverified: "✗ Check again",
+        english: "English reply for the buyer", confirm: "✅ Haan, Theek Hai (Confirm & Send)" },
+  hi: { request: "खरीदार का अनुरोध", listen: "🔊 सुनें", qty: "मात्रा", price: "कीमत", deadline: "डिलीवरी", settings: "सेटिंग्स / यहाँ टाइप करें",
+        check: "अपना कोटेशन जाँचें", perPiece: "प्रति पीस कीमत", lead: "समय", total: "कुल", verified: "✓ जाँच हो गई", unverified: "✗ दोबारा जाँचें",
+        english: "खरीदार के लिए अंग्रेज़ी जवाब", confirm: "✅ हाँ, ठीक है — भेजें (Confirm & Send)" },
+  mr: { request: "खरेदीदाराची विनंती", listen: "🔊 ऐका", qty: "संख्या", price: "किंमत", deadline: "डिलिव्हरी", settings: "सेटिंग्ज / इथे टाइप करा",
+        check: "तुमचे कोटेशन तपासा", perPiece: "प्रति नग किंमत", lead: "वेळ", total: "एकूण", verified: "✓ तपासले", unverified: "✗ पुन्हा तपासा",
+        english: "खरेदीदारासाठी इंग्रजी उत्तर", confirm: "✅ हो, बरोबर — पाठवा (Confirm & Send)" },
+  hr: { request: "खरीदार की बात", listen: "🔊 सुणो", qty: "गिनती", price: "भाव", deadline: "डिलीवरी", settings: "सेटिंग / अड़े टाइप करो",
+        check: "अपणा कोटेशन देखो", perPiece: "एक पीस का भाव", lead: "टेम", total: "कुल", verified: "✓ देख लिया", unverified: "✗ फेर देखो",
+        english: "खरीदार खातर अंग्रेजी जवाब", confirm: "✅ हाँ, सही सै — भेजो (Confirm & Send)" },
+  gu: { request: "ખરીદદારની વિનંતી", listen: "🔊 સાંભળો", qty: "જથ્થો", price: "ભાવ", deadline: "ડિલિવરી", settings: "સેટિંગ્સ / અહીં ટાઇપ કરો",
+        check: "તમારું કોટેશન તપાસો", perPiece: "પ્રતિ પીસ ભાવ", lead: "સમય", total: "કુલ", verified: "✓ તપાસ્યું", unverified: "✗ ફરી તપાસો",
+        english: "ખરીદદાર માટે અંગ્રેજી જવાબ", confirm: "✅ હા, બરાબર — મોકલો (Confirm & Send)" },
+};
+function w1Ui() { return W1_UI[state.lang] || W1_UI.en; }
+function w1Heading(native, english) { return native === english ? english : `${native} / ${english}`; }
+
+function w1Tile(label, value, extraClass) {
+  const tile = document.createElement("div");
+  tile.className = `w1-tile${extraClass ? ` ${extraClass}` : ""}${String(value || "").length > 9 ? " w1-tile-long" : ""}`;   // long values get a smaller size, never a broken word
+  const b = document.createElement("b");
+  b.textContent = value || "—";
+  const span = document.createElement("span");
+  span.textContent = label;
+  tile.append(b, span);
+  return tile;
+}
+
+// Moves the existing controls into place and adds the few new containers. Safe to call twice.
+function arrangeThreadDesk() {
+  if (!THREAD_STANDALONE || document.getElementById("threadSettings")) return;
+  // 2. Reply language, the typed input, the one-request-link note: collapsed BELOW the mic.
+  const settings = document.createElement("details");
+  settings.id = "threadSettings";
+  settings.className = "thread-settings";
+  const summary = document.createElement("summary");
+  summary.id = "threadSettingsSummary";
+  const note = document.createElement("p");
+  note.id = "threadSettingsNote";
+  note.className = "fine";
+  settings.appendChild(summary);
+  const replyRow = document.getElementById("replyLangRow");
+  if (replyRow) settings.appendChild(replyRow);
+  if (els.typeModePanel) settings.appendChild(els.typeModePanel);
+  settings.appendChild(note);
+  const anchor = document.getElementById("statusText");
+  if (anchor) anchor.insertAdjacentElement("afterend", settings);
+
+  // 1. The request card IS the existing buyer card: tiles go in its body, the rest is shown/hidden by CSS.
+  const buyerBody = document.querySelector(".buyer-card .buyer-body");
+  if (buyerBody) {
+    const tiles = document.createElement("div");
+    tiles.id = "requestTiles";
+    tiles.className = "w1-tiles w1-tiles-3";
+    buyerBody.appendChild(tiles);
+  }
+
+  // 3. "Check your quote": the draft card keeps every element; a title, big tiles and two pills are added on top.
+  const card = els.draftCard;
+  if (card) {
+    const title = document.createElement("h2");
+    title.id = "quoteCheckTitle";
+    title.className = "w1-title";
+    const tiles = document.createElement("div");
+    tiles.id = "quoteTiles";
+    tiles.className = "w1-tiles w1-tiles-2";
+    const pills = document.createElement("div");
+    pills.id = "quotePills";
+    pills.className = "w1-pills";
+    const deadline = document.createElement("span");
+    deadline.id = "quoteDeadlinePill";
+    deadline.className = "w1-pill hidden";
+    const verified = document.createElement("span");
+    verified.id = "quoteVerifiedPill";
+    verified.className = "w1-pill";
+    pills.append(deadline, verified);
+    card.prepend(title, tiles, pills);
+
+    // 5. The English reply and the term-by-term comparison: one collapsed section.
+    const english = document.createElement("details");
+    english.id = "englishReplyDetails";
+    english.className = "w1-english";
+    const englishSummary = document.createElement("summary");
+    englishSummary.id = "englishReplySummary";
+    english.appendChild(englishSummary);
+    const hint = els.englishDraft ? els.englishDraft.nextElementSibling : null;
+    [document.getElementById("playEnglishBtn"), document.getElementById("replyDraftWrap"), els.englishDraft,
+      hint && hint.classList.contains("edit-hint") ? hint : null, document.getElementById("verifyDetails")]
+      .filter(Boolean).forEach((node) => english.appendChild(node));
+    const gate = document.getElementById("verifyGate");
+    card.insertBefore(english, gate || null);
+  }
+}
+
+function applyThreadDeskLabels() {
+  if (!THREAD_STANDALONE) return;
+  arrangeThreadDesk();
+  const ui = w1Ui();
+  const set = (node, text) => { if (node) node.textContent = text; };
+  set(document.querySelector(".buyer-card .buyer-summary .card-label"), w1Heading(ui.request, W1_UI.en.request));
+  if (els.listenBuyerBtn && !els.listenBuyerBtn.disabled) set(els.listenBuyerBtn, ui.listen);
+  set(document.getElementById("threadSettingsSummary"), ui.settings);
+  set(document.getElementById("quoteCheckTitle"), w1Heading(ui.check, W1_UI.en.check));
+  set(document.getElementById("englishReplySummary"), w1Heading(ui.english, W1_UI.en.english));
+  if (els.confirmBtn && !document.body.classList.contains("thread-quote-sent")) set(els.confirmBtn, ui.confirm);
+  renderRequestTiles(state.w1Request || null);
+  renderQuoteTiles(state.w1Quote || null);
+}
+
+// What the buyer asked for, as three big facts (from the same buyer reading that fills the summary).
+function renderRequestTiles(entities) {
+  if (!THREAD_STANDALONE) return;
+  state.w1Request = entities || null;
+  const box = document.getElementById("requestTiles");
+  if (!box) return;
+  const ui = w1Ui();
+  const e = entities || {};
+  box.textContent = "";
+  box.append(
+    w1Tile(ui.qty, e.quantity || (state.thread && state.thread.briefQuantity)),      // the brief's own quantity when the reading found none
+    w1Tile(ui.price, e.price),
+    w1Tile(ui.deadline, e.deadline_label || e.timeline),
+  );
+}
+
+// The artisan's own quote as big numbers, a deadline pill and a verified pill (from the same response that fills the rest of the card).
+function renderQuoteTiles(data) {
+  if (!THREAD_STANDALONE) return;
+  state.w1Quote = data || null;
+  const box = document.getElementById("quoteTiles");
+  if (!box) return;
+  const ui = w1Ui();
+  const e = (data && data.entities) || {};
+  const tot = data && data.order_total;
+  const isLotTotal = e.price_scope === "total";
+  box.textContent = "";
+  box.append(
+    w1Tile(ui.qty, e.quantity),
+    w1Tile(ui.perPiece, isLotTotal ? "—" : e.price),
+    w1Tile(ui.lead, e.timeline),
+    w1Tile(ui.total, (tot && tot.formatted_total) || (isLotTotal ? e.price : ""), "w1-tile-total"),
+  );
+  const deadline = document.getElementById("quoteDeadlinePill");
+  if (deadline) {
+    const label = e.deadline_label;
+    deadline.textContent = label ? `📅 ${ui.deadline}: ${label}` : "";
+    deadline.classList.toggle("hidden", !label);
+  }
+  const pill = document.getElementById("quoteVerifiedPill");
+  const v = data ? pickVerification(data) : null;
+  if (pill) {
+    const ok = Boolean(v) && v.verified !== false;
+    pill.textContent = ok ? ui.verified : ui.unverified;
+    pill.classList.toggle("is-ok", ok);
+    pill.classList.toggle("is-bad", !ok);
+  }
+  const english = document.getElementById("englishReplyDetails");
+  if (english && v && v.verified === false) english.open = true;     // a mismatch must be seen, not tucked away
+}
+
+if (THREAD_STANDALONE) {
+  document.body.classList.add("thread-standalone");
+  arrangeThreadDesk();
+  applyThreadDeskLabels();
+}
+
 // A SHARE LINK (/?thread=ID&share=TOKEN) opened on any device. The token only lets this device read this one request
 // and send one quote. It is kept for this tab (sessionStorage) and taken out of the address bar straight away, so it
 // is not left in history, screenshots or a shared screen. Without it, everything below is the same-browser path.
@@ -3257,6 +3437,8 @@ function threadBanner(text, kind) {
   box.classList.remove("hidden", "is-ok", "is-bad");
   if (kind) box.classList.add(kind === "ok" ? "is-ok" : "is-bad");
   line.textContent = text || "";
+  const settingsNote = document.getElementById("threadSettingsNote");        // W1: the quiet note lives under "Settings / type instead"
+  if (settingsNote && !kind) settingsNote.textContent = text || "";
 }
 
 async function initThreadMode() {
@@ -3276,10 +3458,11 @@ async function initThreadMode() {
       throw new Error(`HTTP ${res.status}`);
     }
     const data = await res.json();
-    state.thread = { id: THREAD_ID, briefId: data.brief_id, status: data.status, mode: data.mode, shared: Boolean(SHARE_TOKEN) };
+    const bud = data.brief.budget_summary;
+    state.thread = { id: THREAD_ID, briefId: data.brief_id, status: data.status, mode: data.mode, shared: Boolean(SHARE_TOKEN),
+      briefQuantity: bud && bud.quantity ? `${bud.quantity}` : null };
     state.threadQuote = data.quote || null;
     document.getElementById("threadBannerTitle").textContent = `Sourcing request · ${data.artisan.name} (SAMPLE) · ${data.label}`;
-    const bud = data.brief.budget_summary;
     const money = (v) => `${bud.symbol}${Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
     const budgetLine = bud
       ? ` · Buyer's budget: ${bud.per_piece !== null ? `${money(bud.per_piece)} per piece` : ""}${bud.per_piece !== null && bud.total !== null ? " = " : ""}${bud.total !== null ? `${money(bud.total)} in total${bud.quantity ? ` for ${bud.quantity} pieces` : ""}` : ""}`

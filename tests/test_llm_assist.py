@@ -126,6 +126,31 @@ class EnvCase(unittest.TestCase):
 # ---------------------------------------------------------------------------
 # The validator
 # ---------------------------------------------------------------------------
+class TestWhenTheModelIsAsked(EnvCase):
+    def asked(self, text, lang="hi"):
+        os.environ.pop("VYAPAR_TODAY", None)
+        result = run(engine.generate_b2b_draft(text, lang))
+        return llm_assist.has_unplaced_numbers(text, result["entities"]), result
+
+    def test_a_number_the_rules_could_not_place_triggers_it(self):
+        self.assertTrue(self.asked("tu 1200 bol aur 50 bhej")[0])
+        self.assertTrue(self.asked("40 pieces 500 rupees each 7")[0])
+        self.assertTrue(self.asked("ek piece ka daam 800 rupees, 20 pieces, 10 din")[0], "the rules read '1 piece' and left the 20: a real misread")
+
+    def test_clean_phrases_never_trigger_it_including_one_piece_prices(self):
+        for text in ("50 pieces 1200 rupees each 2 weeks", "अच्छा, एक पीस का दाम पंद्रह हज़ार रुपये, चार साड़ियां, 2 हफ्ते में डिलीवरी",
+                     "20 pieces 800 rupees each 10 din", "1 piece 500 rupees", "कुल मिलाकर चालीस हज़ार रुपये में तीन पीस."):
+            self.assertFalse(self.asked(text)[0], text)
+
+    def test_the_whole_clean_gold_set_costs_no_model_call(self):
+        os.environ.pop("VYAPAR_TODAY", None)
+        rows = [json.loads(l) for l in (ROOT / "dataset" / "negotiation_gold.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
+        scripts = {"hi-deva": "hi", "hi-latn": "hi", "en": "hi", "mr-deva": "mr", "gu-gujr": "gu"}
+        triggered = [r["id"] for r in rows if llm_assist.has_unplaced_numbers(
+            r["utterance"], run(engine.generate_b2b_draft(r["utterance"], scripts.get(r["script"], "hi")))["entities"])]
+        self.assertEqual(triggered, [], "the rules read these correctly: the model is never asked about them")
+
+
 class TestWhatTheTranscriptMustBack(EnvCase):
     def check(self, transcript, **over):
         return llm_assist.validate_slots(slots(**{**GOOD, **over}), transcript)

@@ -1,7 +1,7 @@
 PYTHON ?= python3
 GATE_FLAGS = --max-wrong-total 0.02 --max-silent-guess 0.02
 
-.PHONY: demo test test-py test-node eval eval-heldout eval-buyer eval-cases health read add-case import-chat
+.PHONY: demo test test-py test-node eval eval-heldout eval-buyer eval-llm eval-cases health read add-case import-chat
 
 demo:
 	DEMO_MODE=true docker compose up --build
@@ -32,6 +32,13 @@ eval-heldout:
 # A regression set written by the team that tuned the reader: it must all pass, and it is NOT an accuracy number.
 eval-buyer:
 	$(PYTHON) dataset/eval_buyer.py check
+
+# A/B: rules only vs rules + LLM assist, on dataset/negotiation_gold.jsonl + dataset/failures.jsonl + dataset/heldout.jsonl (docs/LLM_ASSIST.md).
+# Prints wrong_total, silent_guess, over_ask, the coverage of phrasing the rules did not know and the model's latency p50 / p95; exits 1 if
+# the assist INCREASES wrong_total. Needs a configured model (LLM_API_KEY ...): without one it prints SKIPPED and exits 0. It spends model
+# calls (--max-calls, default 200), so it is deliberately NOT part of `make test`.   make eval-llm   or   make eval-llm ARGS="--confirm correct"
+eval-llm:
+	$(PYTHON) dataset/eval_llm.py $(ARGS)
 
 # See how a buyer message is read:   make read MSG="150 for 3"
 read:

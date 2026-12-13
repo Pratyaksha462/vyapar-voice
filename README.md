@@ -200,6 +200,7 @@ make test                      # EVERYTHING CI runs: Python tests + Node tests +
 make eval                      # the dataset gate alone: exits 1 if wrong-total or silent-guess on dataset/negotiation_gold.jsonl exceeds 2%
 make eval-heldout              # the HELD-OUT set (dataset/heldout.jsonl): the same metrics, reported separately; prints "no rows" while it is empty
 make eval-buyer                # the BUYER-MESSAGE cases (dataset/buyer_cases.jsonl): terse messages like "150 for 3"; must all pass
+make eval-llm                  # rules only vs rules + LLM assist (needs a configured model, SKIPPED without one, not part of make test); docs/LLM_ASSIST.md
 make eval-cases                # hand-labelled negotiation cases (evals/negotiation_cases.jsonl): informational per-tag scores
 python3 -m unittest discover -s tests -v
 node tests/test_call_flow.js && node tests/test_qr.js && node tests/test_story.js
@@ -209,7 +210,7 @@ node tests/test_call_flow.js && node tests/test_qr.js && node tests/test_story.j
 
 > 🧪 **Grow your own buyer test set.** `dataset/buyer_cases.jsonl` keeps terse buyer messages (`150 for 3`, `150 ruppes per piece`, `reduce by 50` …) together with what a person says they mean, and `make eval-buyer` (part of `make test`) fails if the reader gets any wrong. Add every conversation that surprises you: `make read MSG="150 for 3"` shows how we read it, `make add-case` saves one (we show our reading, you say if it is right), and `make import-chat FILE=chat.txt` takes a pasted conversation (`Buyer (English)` / the message, repeated). Messages the reader gets wrong wait in `dataset/buyer_cases_pending.jsonl` until a fix makes them pass. **It is a regression set written by the team that tuned the reader: it is not an accuracy number.** See `dataset/README.md`.
 
-**719 automated tests** (30 Python files plus 3 Node suites) guard the behaviour above. Every file, what it proves:
+**739 automated tests** (31 Python files plus 3 Node suites) guard the behaviour above. Every file, what it proves:
 
 | File | Tests | What it proves |
 |---|---|---|
@@ -227,8 +228,9 @@ node tests/test_call_flow.js && node tests/test_qr.js && node tests/test_story.j
 | `tests/test_receipt.py` | 4 | canonical terms SHA-256 stability, tamper detection, one-way device hashing, IST timestamps, XSS escaping in receipt rendering |
 | `tests/test_pricing.py` | 4 | per-device price sanity (`unusual`, `no_history`, `ok`, currency flip, cross-device privacy) |
 | `tests/test_sourcing_data.py` | 16 | eight fictional artisans in four crafts (first name only, `sample: true`, no contact fields anywhere), craft keywords en/hi/mr/gu, the reference-data loader (survives the Docker volume), Madhubani / Sikki read back in every script |
+| `tests/test_eval_llm.py` | 17 | **the A/B evaluation** (a fake model): wrong_total / silent_guess / over_ask as the dataset gate defines them, a skipped run without a model, a misread covered after a yes, a wrong confirmed suggestion failing the gate, a hallucination refused, no model call for clean rows, the call cap, latency percentiles, a bad held-out file stopping it, the keys left alone |
 | `tests/test_llm_expand.py` | 24 | **dev-time expansion** (a fake model): the glossary, paraphrase and disagree modes write only pending / `llm_synthetic` / `needs_native_review` rows to `dataset/review_queue/`, skip what the product already understands, drop a variant whose numbers or cue did not survive, add nothing on a second run, write nothing without a model or on `--dry-run`; the review queue accepts, rejects and edits by rule, refuses an inconsistent gold block, never accepts twice and merges nothing; the runtime never mentions any of it |
-| `tests/test_llm_assist.py` | 56 | **validated LLM assist and reword** (a fake HTTP client only): a valid suggestion, a hallucinated number / currency / per-piece-or-total basis rejected, the strict schema, a timeout, the circuit breaker (3 failures, 60 s), the cache (still re-validated), never auto-applied (the draft is the rules' own), no personal field or phone / e-mail / id sent, the `llm` rate-limit bucket, a reword adding *free shipping* (en / hi / mr / gu) or changing a number rejected on the old overwrite path too, the badge and the yes / no card in five languages |
+| `tests/test_llm_assist.py` | 59 | **validated LLM assist and reword** (a fake HTTP client only): a valid suggestion, a hallucinated number / currency / per-piece-or-total basis rejected, the strict schema, a timeout, the circuit breaker (3 failures, 60 s), the cache (still re-validated), never auto-applied (the draft is the rules' own), no personal field or phone / e-mail / id sent, the `llm` rate-limit bucket, a reword adding *free shipping* (en / hi / mr / gu) or changing a number rejected on the old overwrite path too, the badge and the yes / no card in five languages |
 | `tests/test_llm_config.py` | 24 | **provider plumbing and key hygiene**: `LLM_*` wins over the older `OPENAI_*` names and each falls back on its own; speech uses only `ASR_*` (a Gemini-style LLM setup makes no speech request at all, never reaches the speech URL, and the old OpenAI key alone no longer switches speech on); the text-model calls go to the LLM endpoint with the LLM key; `/api/health` shows `llm: {configured, host}` and nothing of the key, path or model; `scripts/llm_ping.py` checks endpoint, model and JSON mode, prints latency and never the key |
 | `tests/test_artisan.py` | 31 | **the artisan's own end** (`/artisan`): one read gives the buyers (who is waiting for a reply first, what each asked for, read from their own message), the confirmed orders (each receipt re-checked, tampering shows) and the numbers at the top (real orders only: a SIMULATED order is listed and tagged, never added to the confirmed value); details typed about a buyer are tidied, saved per device and never move an old buyer up the list; a title that is only a price is not used as a name; one device never sees another's; the page writes no markup from data, has no inline handlers, uses only documented routes, works offline, and has every string in en / hi / mr / hr / gu in the right script; a sample artisan's order is a sample whoever typed the reply (never in the real numbers, tagged **SAMPLE**), the sample demo's request read again by the desk on every reload collapses into one **SAMPLE** buyer and never counts as someone waiting, the way in from the demo, the inbox, the proforma and the story page, and `record: false` (translate only); plus the buyer-reader fix this page exposed (*can you do 100 scarves for 2 dollars each* is not an offer of 100, while *can you do 700 for 50 pieces* still is) |
 | `tests/test_seller.py` | 17 | **who is selling is on the deal**: the proforma and the WhatsApp summary name the seller (the artisan's own saved profile on their desk, the fictional sample artisan on a sample thread, never the device's profile or UPI under a fictional name), the seller is a snapshot that is not part of the tamper-evident terms (the fingerprint does not change), everything is escaped, an older order still opens, a simulated quote is signed by the sample artisan; the first-run setup card is hidden by default, never in the demo, keeps what is already saved, and exists in en / hi / mr / hr / gu in the right script |
@@ -275,7 +277,7 @@ make demo
 DEMO_MODE=true docker compose up --build
 ```
 
-- **Phone hotspot tip:** college/hackathon hall Wi-Fi sometimes blocks `edge-tts` or Chrome Web Speech endpoints. Tethering via a phone hotspot enables the Indian neural voices and live Web Speech; if the internet drops completely, the PWA service worker (`sw.js`, cache `vyapar-voice-shell-v50`) serves cached pages and speaks via the browser's `speechSynthesis` fallback (shown in the top-right status badge via `/api/health`).
+- **Phone hotspot tip:** college/hackathon hall Wi-Fi sometimes blocks `edge-tts` or Chrome Web Speech endpoints. Tethering via a phone hotspot enables the Indian neural voices and live Web Speech; if the internet drops completely, the PWA service worker (`sw.js`, cache `vyapar-voice-shell-v51`) serves cached pages and speaks via the browser's `speechSynthesis` fallback (shown in the top-right status badge via `/api/health`).
 - **`DEMO_MODE=true`:** raises per-IP rate limits for back-to-back judge testing without disabling any safety or verification gate.
 
 ### Configuration (all optional)
@@ -350,7 +352,7 @@ vyapar-voice/
 │   └── llm_assist.py         # optional LLM assist + reword: checked suggestions, never applied (docs/LLM_ASSIST.md)
 ├── data/                     # sample_artisans.json (8 fictional, 4 crafts), crafts.json, schemes.json (static, non-authoritative)
 ├── scripts/                  # llm_ping.py (check the LLM endpoint); dev-time only: llm_expand.py + review_queue.py (propose, then a person reviews)
-├── dataset/                  # negotiation_gold.jsonl (synthetic), heldout.jsonl (empty), eval_engine.py, README.md, review_queue/ (pending LLM rows),
+├── dataset/                  # negotiation_gold.jsonl (synthetic), heldout.jsonl (empty), eval_engine.py, eval_llm.py (rules vs rules + assist), README.md, review_queue/ (pending LLM rows),
 │                             #   buyer_cases.jsonl + buyer_cases_pending.jsonl + eval_buyer.py (the buyer-message dataset you grow yourself)
 ├── evals/                    # negotiation_cases.jsonl + run_eval.py (informational)
 ├── docs/                     # DEMO_SCRIPT, KNOWN_LIMITATIONS, BACKUP_PLAN, PHONE_SETUP, NOISE_TEST, GIF + screenshots
@@ -358,7 +360,7 @@ vyapar-voice/
 │                             #      index.html (the artisan desk), app.js, styles.css, sourcing.{html,js,css}, schemes.{html,js}, demo.html, noise-test.html,
 │                             #      artisan.{html,js,css} (the artisan's own end), call_flow.js, qr.js, noise_prompts.json, manifest.json, sw.js,
 │                             #      img/crafts/ (three illustrations of the demo crafts)
-├── tests/                    # 30 Python unittest files + 3 Node suites (test_call_flow.js, test_qr.js, test_story.js)
+├── tests/                    # 31 Python unittest files + 3 Node suites (test_call_flow.js, test_qr.js, test_story.js)
 └── .github/workflows/ci.yml  # runs exactly `make test`
 ```
 

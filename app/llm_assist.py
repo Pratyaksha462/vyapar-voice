@@ -603,6 +603,10 @@ def worth_asking(transcript: str) -> bool:
     return bool(numbers_in(transcript))
 
 
+# "ek piece ka daam" / "1 pc": the 1 is the per-piece cue, not a quantity the rules failed to place
+_ONE_PIECE = re.compile(r"(?<![\d.])1\s*(?:pieces?|pcs?|pc|units?|nag|नग|पीस|પીસ|નંગ|sarees?|साड़ी|साड़ियाँ|साडी|સાડી)", re.I)
+
+
 def has_unplaced_numbers(transcript: str, entities: Optional[Dict[str, Any]]) -> bool:
     """True when the transcript says a number that the rules did not put anywhere (not the quantity, the price, the lead time
     or a date): that is the rules meeting phrasing they do not know ("tu 1200 bol aur 50 bhej" was read as 1200 pieces)."""
@@ -610,7 +614,10 @@ def has_unplaced_numbers(transcript: str, entities: Optional[Dict[str, Any]]) ->
     placed: Set[float] = set()
     for key in ("quantity", "price", "timeline", "deadline_label", "formatted_total"):
         placed |= {float(m.group(0)) for m in _NUM_RE.finditer(str(ent.get(key) or "").replace(",", ""))}
-    return bool(numbers_in(transcript) - placed)
+    unplaced = numbers_in(transcript) - placed
+    if 1.0 in unplaced and _ONE_PIECE.search(normalize(transcript)):
+        unplaced.discard(1.0)
+    return bool(unplaced)
 
 
 def differs_from_rules(slots: Dict[str, Any], transcript: str) -> bool:
@@ -621,6 +628,38 @@ def differs_from_rules(slots: Dict[str, Any], transcript: str) -> bool:
         if mine is not None and (rules.get(key) is None or not _same(float(mine), float(rules[key]))):
             return True
     return False
+
+
+@dataclass
+class DraftAssist:
+    """What the assist made of one artisan draft: the suggestion to show (or None), the model's outcome (None when it was not asked), why."""
+    suggestion: Optional[Dict[str, Any]]
+    outcome: Optional[AssistOutcome]
+    reason: str          # disabled | not_triggered | no_number | asked_no_answer | agrees_with_rules | suggested
+
+
+async def assist_for_draft(transcript: str, lang: str, result: Dict[str, Any], *, client: Any = None, force: bool = False,
+                           now: Callable[[], float] = time.monotonic) -> DraftAssist:
+    """The ONE rule for an artisan's words (used by POST /api/draft and by `make eval-llm`): ask the model only if the rules asked the
+    artisan to repeat or said a number they could not place, and only if there is a number to check; show only a validated suggestion
+    that reads a quantity, price or lead time differently from the rules."""
+    if not force and not llm_config.assist_enabled():
+        return DraftAssist(None, None, "disabled")
+    if not (result.get("needs_clarification") or has_unplaced_numbers(transcript, result.get("entities"))):
+        return DraftAssist(None, None, "not_triggered")
+    if not worth_asking(transcript):
+        return DraftAssist(None, None, "no_number")
+    outcome = await extract_slots_detailed(transcript, lang, client=client, force=force, now=now)
+    slots = outcome.slots
+    if slots is None or not any(slots.get(k) is not None for k in ("quantity", "price", "lead_days")):
+        return DraftAssist(None, outcome, "asked_no_answer")
+    if not result.get("needs_clarification") and not differs_from_rules(slots, transcript):
+        return DraftAssist(None, outcome, "agrees_with_rules")
+    return DraftAssist(build_suggestion(slots, lang, "artisan"), outcome, "suggested")
+
+
+async def suggest_for_draft(transcript: str, lang: str, result: Dict[str, Any], **kwargs: Any) -> Optional[Dict[str, Any]]:
+    return (await assist_for_draft(transcript, lang, result, **kwargs)).suggestion
 
 
 async def suggest(transcript: str, lang: str, *, kind: str = "artisan", client: Any = None, force: bool = False,

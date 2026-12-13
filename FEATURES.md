@@ -144,7 +144,7 @@ flowchart LR
     UI -->|"/api/confirm /orders"| REC
 ```
 
-The back end is **one FastAPI module** (`app/main.py`, routes, SQLite access, rate limits) over small, pure-function modules (engine, verify, floor, deadlines, brief, …). The front end is **static files** served from `/static` (service worker `static/sw.js`, network-first, cache name `vyapar-voice-shell-v50`). All state is in one SQLite file, scoped by the `X-Device-Id` header (a random id the browser generates and keeps in `localStorage`).
+The back end is **one FastAPI module** (`app/main.py`, routes, SQLite access, rate limits) over small, pure-function modules (engine, verify, floor, deadlines, brief, …). The front end is **static files** served from `/static` (service worker `static/sw.js`, network-first, cache name `vyapar-voice-shell-v51`). All state is in one SQLite file, scoped by the `X-Device-Id` header (a random id the browser generates and keeps in `localStorage`).
 
 ### 2.2 Journey A: the artisan quotes a buyer
 
@@ -341,7 +341,7 @@ See [section 2.6](#26-journey-e-schemes-and-my-ids). The page builds from `GET /
 ### F18. Offline-tolerant PWA
 
 - **What:** installable (manifest + `beforeinstallprompt`), mobile-first (`390×844` keyboard UX), three tabs, primary reviewed languages (hi, mr, hr, gu) plus a collapsible *More languages (beta)*, an online/offline badge fed by `/api/health`.
-- **How:** `static/sw.js` is network-first for pages and caches the shell only; **its cache name must be bumped whenever any static file changes** (currently `vyapar-voice-shell-v50`; asset URLs carry `?v=50`). Everything that reads or writes data needs the server.
+- **How:** `static/sw.js` is network-first for pages and caches the shell only; **its cache name must be bumped whenever any static file changes** (currently `vyapar-voice-shell-v51`; asset URLs carry `?v=51`). Everything that reads or writes data needs the server.
 - **Tests:** `tests/test_pages.py`, `tests/test_release_docs.py` (no stale version quoted).
 
 ### F21. Buyer → artisan story (tasks M7 and M8): the **Use the product** experience
@@ -375,6 +375,13 @@ See [section 2.6](#26-journey-e-schemes-and-my-ids). The page builds from `GET /
 - **Where it goes:** only `dataset/review_queue/*.jsonl`, every row `status: pending`, `source: llm_synthetic`, `review: needs_native_review`. `review_queue.py` lists, shows, edits, accepts and rejects. **Accepting** appends one line to `dataset/glossary_additions.jsonl` (a list for a person to apply by hand) or one gold-format line to `dataset/failures.jsonl` (read by `make eval-llm`; a development set, never the held-out set), marks the row, refuses an inconsistent gold block, needs the true reading for a disagreement and never accepts twice. **Never auto-merged**: the language packs, `data/`, the gold set and the held-out set are not touched, and accepted rows stay `needs_native_review` unless a reviewer says a native speaker looked.
 - **Safety:** no model configured means nothing is written (exit 2); `--dry-run` calls nothing; a cap on model calls per run; the model sees only the seed utterances or the vocabulary requests the script builds.
 - **Tests:** `tests/test_llm_expand.py` (fake model): the three modes, pending / llm_synthetic / needs_native_review, no duplicates on a second run, only the queue directory written, nothing merged, accept / reject / edit rules, and a check that the runtime never mentions any of it.
+
+### F25. A/B evaluation of the assist (task U3, `dataset/eval_llm.py`, `make eval-llm`, `docs/LLM_ASSIST.md`)
+
+- **What:** the rules alone against the rules plus the assist, on `dataset/negotiation_gold.jsonl`, `dataset/failures.jsonl` and `dataset/heldout.jsonl` (validated first). The assist arm uses the app's own decision (`llm_assist.assist_for_draft`) and simulates a yes (every shown suggestion by default, the worst case; `--confirm correct` is a careful artisan, an upper bound). It prints `wrong_total`, `silent_guess` and `over_ask` for both arms, the coverage of previously unknown phrasing (the rows the rules could not read or misread, read correctly after a yes), suggestions shown / right / wrong / refused, and the model's latency p50 / p95.
+- **Gate:** exits 1 if the assist increases `wrong_total`; warns if `silent_guess` rises; exits 2 on a bad held-out file; prints `SKIPPED` and exits 0 without a configured model (it never invents a result). Not part of `make test` (it spends model calls; `--max-calls`, default 200).
+- **Honest limit:** the gold set is read perfectly by the rules, so the assist is never asked about it (checked by a test); the figures that matter come from `failures.jsonl` and the held-out set, and with none of those rows it says so.
+- **Tests:** `tests/test_eval_llm.py` (fake model): the scoring definitions, a skipped run, a covered misread, a wrong suggestion that fails the gate (and passes with `--confirm correct`), a hallucination refused, no call for clean rows, the call cap, latency, a bad held-out file, keys left alone, the rules arm independent of the environment.
 
 ### F19. Demo and judge tooling
 
@@ -601,7 +608,7 @@ Buyer-side understanding: English, Hinglish (Roman Hindi), Hindi, Marathi, Gujar
 | `static/inbox.html` + `inbox.js` | the artisan inbox (F21): New request, summary and Listen in hi / mr / hr / gu with English captions, the existing desk embedded for the reply |
 | `static/story_common.js` | shared by both: profile and request content, inbox strings, pure helpers (Node-tested), demo state, API helper |
 | `static/story.css` | layout for both story pages; reuses the product's theme, buttons and language pills |
-| `static/manifest.json`, `static/sw.js` | PWA install (`start_url` is `/app`) and offline shell (cache `vyapar-voice-shell-v50`) |
+| `static/manifest.json`, `static/sw.js` | PWA install (`start_url` is `/app`) and offline shell (cache `vyapar-voice-shell-v51`) |
 
 No framework, no bundler, no build step. Pure logic is kept in small files that run in both the browser and Node so it can be unit-tested.
 
@@ -656,7 +663,7 @@ make import-chat FILE=chat.txt # review every Buyer line of a pasted conversatio
 
 ### 11.2 What is automated
 
-**719 automated tests** across 30 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
+**739 automated tests** across 31 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
 
 | Area | Test files |
 |---|---|
@@ -666,7 +673,7 @@ make import-chat FILE=chat.txt # review every Buyer line of a pasted conversatio
 | buyer reader and acceptance | `tests/test_buyer_language.py`, `tests/test_acceptance.py`, `tests/test_buyer_numbers.py` |
 | receipts, price check, who is selling | `tests/test_receipt.py`, `tests/test_pricing.py`, `tests/test_seller.py` |
 | the artisan's own end (buyers, orders, buyer details) | `tests/test_artisan.py` |
-| API, pages, speech, provider keys, LLM assist | `tests/test_api.py`, `tests/test_pages.py`, `tests/test_glossary.py`, `tests/test_llm_config.py`, `tests/test_llm_assist.py`, `tests/test_llm_expand.py`, `tests/test_call_flow.js` |
+| API, pages, speech, provider keys, LLM assist | `tests/test_api.py`, `tests/test_pages.py`, `tests/test_glossary.py`, `tests/test_llm_config.py`, `tests/test_llm_assist.py`, `tests/test_llm_expand.py`, `tests/test_eval_llm.py`, `tests/test_call_flow.js` |
 | sourcing | `tests/test_sourcing_data.py`, `tests/test_crafts.py`, `tests/test_brief.py`, `tests/test_threads.py` |
 | share link, QR | `tests/test_share.py`, `tests/test_qr.js` |
 | buyer view, artisan inbox | `tests/test_story.js` |

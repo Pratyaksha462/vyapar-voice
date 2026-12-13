@@ -97,3 +97,31 @@ python3 scripts/review_queue.py accept ID    |  reject ID --reason "..."  |  edi
   asks for the true reading of a disagreement (only a person can say who was right) and never accepts a row twice. It does **not** edit
   `app/`, `data/`, the gold set or the held-out set. Accepted rows stay `needs_native_review` unless `--native-reviewed` is given.
 * `failures.jsonl` is a development set, never the held-out set.
+
+## 5. Measuring it: `make eval-llm`
+
+```
+make eval-llm                              # worst case: every suggestion that is shown is confirmed
+make eval-llm ARGS="--confirm correct"     # a careful artisan who only confirms a right suggestion (an upper bound, never the number to trust)
+make eval-llm ARGS="--split test --limit 300 --max-calls 100"
+```
+
+It scores **the rules alone** against **the rules plus the assist** on `dataset/negotiation_gold.jsonl`, `dataset/failures.jsonl` (rows a
+person accepted through `scripts/review_queue.py`, if the file exists) and `dataset/heldout.jsonl` (validated first, exactly as
+`make eval-heldout` does; a bad file stops it with exit 2). The assist arm makes **the same decision the app makes**
+(`llm_assist.assist_for_draft`: asked only when the rules asked the artisan to repeat or left a number unplaced, and only a validated
+suggestion that reads the numbers differently is shown), then simulates the yes and runs the confirmed sentence through the rules.
+
+It prints, for both arms: **wrong_total**, **silent_guess** and **over_ask** as the dataset gate defines them (a request to repeat counts
+as *asked*, not as a wrong total, which differs from `eval_engine.py`); then, for the rows the rules could not read or misread
+("previously unknown phrasing"), the **coverage**: how many the assist read correctly after a yes; how many suggestions were shown, right,
+wrong (they passed the checks but the reading is wrong: the dangerous kind) or refused by the checks; and the model's **latency p50 / p95**.
+
+* **Exit 1 if the assist increases wrong_total** (the count of confirmed readings that give a wrong order total). It also warns if
+  silent_guess goes up. Exit 2 for a bad held-out file. **Without a configured model it prints `SKIPPED` and exits 0**: it never invents a
+  number. It spends model calls (`--max-calls`, default 200), so it is **not** part of `make test`.
+* **Read it honestly.** The synthetic gold set is read perfectly by the rules, so the assist is asked about none of its rows (a test
+  checks that the whole set costs zero model calls) and the table is all zeros there. The result that matters comes from
+  `failures.jsonl` and the held-out set: **until those hold real rows the coverage line says "no such rows" and nothing is claimed.**
+  With the default worst case the gate fails the moment one wrong suggestion would be confirmed, which is deliberately strict.
+* The numbers only mean something for the model you configured: the report names it.

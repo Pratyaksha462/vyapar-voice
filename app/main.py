@@ -1209,21 +1209,11 @@ async def create_draft(
 
 
 async def _assist_for_draft(req: "DraftRequest", transcript: str, result: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """The LLM assist for an artisan's words (LLM_ASSIST, off by default). It is asked only when the rules asked the artisan to
-    repeat, or said a number the rules could not place; it is shown only if it passes the checks AND reads something differently
-    from the rules. Never applied here. This runs inside /api/draft, which already sits behind the `llm` rate-limit bucket."""
-    if req.assist_confirmed or not llm_config.assist_enabled():
+    """The LLM assist for an artisan's words (LLM_ASSIST, off by default): the one rule lives in llm_assist.assist_for_draft, which the
+    evaluation uses too. A suggestion only, never applied here. This runs inside /api/draft, behind the `llm` rate-limit bucket."""
+    if req.assist_confirmed:
         return None
-    if not (result["needs_clarification"] or llm_assist.has_unplaced_numbers(transcript, result.get("entities"))):
-        return None
-    if not llm_assist.worth_asking(transcript):
-        return None
-    suggestion = await llm_assist.suggest(transcript, req.lang, kind="artisan")
-    if suggestion is None:
-        return None
-    if not result["needs_clarification"] and not llm_assist.differs_from_rules(suggestion["slots"], transcript):
-        return None
-    return suggestion
+    return await llm_assist.suggest_for_draft(transcript, req.lang, result)
 
 
 @app.post("/api/edit", response_model=DraftResponse)

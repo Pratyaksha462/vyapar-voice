@@ -2,9 +2,9 @@
 
 ## Phase-by-Phase Summary
 
-### Separate Ask-Buyer Question Segment vs Final Quote Card (`v61`)
-- **Artisan question detection (`app/engine.py`, `app/main.py`):** When the artisan asks a confirmation question (`"is it 15000 per piece"`, `"15000 per piece hai kya"`), `generate_b2b_draft` marks `is_question: true`, composes a clarifying question instead of *"We can quote ₹15000"*, reads back in the artisan's language pointing to **Ask the buyer**, and suppresses false order-total quotes.
-- **Two-segment Artisan Inbox & Desk sync (`static/inbox.html`, `static/inbox.js`, `static/story_common.js`, `static/app.js`):** Separated **Segment 1 — Ask the buyer (question only)** (`#askBox` with manual `#askToggleBtn` toggle) from **Segment 2 — Final quote card** (`replyTitle`), and auto-prefills `#askText` via `prefill_question` when the artisan speaks/types a question inside the composer. Cache `v61`.
+### Separate Ask-Buyer Question Segment vs Final Quote Card (`v62`)
+- **Artisan question detection & routing (`app/engine.py`, `app/main.py`, `static/app.js`):** Confirmation questions (`"is it 15000 per piece"`, `"15000 per piece hai kya"`, `"क्या 15000 एक का है"`) are detected (`is_question: true`), normalized to clean English for the buyer, read back in the artisan's language, and routed to `/api/threads/{id}/ask-buyer` on confirm (`"haan, theek hai"` / button) instead of sending a binding quote card.
+- **Two-segment Artisan Inbox with dedicated Question Mic (`static/inbox.html`, `static/inbox.js`, `static/story_common.js`):** Separated **Segment 1 — Ask the buyer (question only)** (`#askBox` with `#askToggleBtn` + `#askMicBtn` to speak a question, translate, read aloud via TTS, and confirm send) from **Segment 2 — Final quote card**. Cache `v62`.
 
 ### Localized Buyer Choose-Artisan Flow & Artisan Persona Inbox (`v59`)
 - **Buyer / Choose-an-Artisan view (`static/buyer.html`, `static/buyer.js`, `static/story_common.js`):** Added `#buyerLangSwitch` (`en / hi / mr / hr / gu / kn`, initialized from `vyaparBuyerLang` or `vyaparLang` picked on `/landing`). Localized all buyer headings, sample artisan profile cards (crafts, locations, lead times, descriptions, choose/sent buttons), review/sent labels, proforma/decision controls, and counter-offer box.

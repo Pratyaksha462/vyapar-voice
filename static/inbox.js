@@ -463,10 +463,10 @@
     }
   }
 
-  async function listen({ isAuto = false } = {}) {
+  async function listen({ isAuto = false, overrideText = "" } = {}) {
     if (state.listenState === "playing") { stopSpeaking(); return; }
-    const rawText = state.summary && state.summary.text;
-    const text = rawText && state.summary && state.summary.clarify ? `${rawText} ${tr("askVoiceTip")}` : rawText;
+    const rawText = overrideText || (state.summary && state.summary.text);
+    const text = !overrideText && rawText && state.summary && state.summary.clarify ? `${rawText} ${tr("askVoiceTip")}` : rawText;
     if (!text || state.listenState === "busy") return;
     $("voiceNote").classList.add("hidden");
     state.speakToken += 1;
@@ -530,6 +530,14 @@
       $("askStatus").textContent = "";
       renderAsk();
       try { $("askBox").scrollIntoView({ behavior: S.reduceMotion() ? "auto" : "smooth", block: "nearest" }); } catch (e) { /* ignore */ }
+      return;
+    }
+    if (d && typeof d === "object" && d.type === "question_sent") {
+      if (!state.thread || Number(d.thread_id) !== Number(state.thread.id)) return;
+      state.askManualOpen = false;
+      $("askText").value = "";
+      $("askStatus").textContent = tr("askSent");
+      refreshThread();
       return;
     }
     if (!d || typeof d !== "object" || d.type !== "thread_quote") return;
@@ -627,12 +635,60 @@
     return { threadId, briefId };
   }
 
+  function speakAskQuestion() {
+    const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Rec) {
+      $("askText").focus();
+      $("askStatus").textContent = tr("askHint");
+      return;
+    }
+    stopSpeaking();
+    const btn = $("askMicBtn");
+    setLabel(btn, "askMicBusy", false);
+    btn.disabled = true;
+    const rec = new Rec();
+    rec.lang = TTS_LOCALES[state.lang] || "hi-IN";
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      btn.disabled = false;
+      setLabel(btn, "askMic", false);
+    };
+    rec.onresult = async (ev) => {
+      const spoken = (ev.results && ev.results[0] && ev.results[0][0] && ev.results[0][0].transcript) || "";
+      finish();
+      if (!spoken.trim()) return;
+      state.askManualOpen = true;
+      try {
+        const res = await S.api("/api/draft", {
+          method: "POST",
+          body: JSON.stringify({ transcript: spoken.trim(), lang: state.lang }),
+        });
+        const q = (res.entities && res.entities.question_text) || spoken.trim();
+        $("askText").value = q;
+        $("askStatus").textContent = tr("askHint");
+        renderAsk();
+        const readback = res.local_readback || res.hindi_readback || "";
+        if (readback) listen({ overrideText: readback });
+      } catch (e) {
+        $("askText").value = spoken.trim();
+      }
+    };
+    rec.onerror = finish;
+    rec.onend = finish;
+    try { rec.start(); } catch (e) { finish(); }
+  }
+
   function init() {
     renderLangPills();
     $("listenBtn").addEventListener("click", () => listen());
     $("summaryRetry").addEventListener("click", () => loadSummary({ autoSpeak: true }));
     $("askSendBtn").addEventListener("click", sendAsk);
     $("askCopyBtn").addEventListener("click", copyAsk);
+    $("askMicBtn").addEventListener("click", speakAskQuestion);
     $("askToggleBtn").addEventListener("click", () => {
       state.askManualOpen = !state.askManualOpen;
       renderAsk();

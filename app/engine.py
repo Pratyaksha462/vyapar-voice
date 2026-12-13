@@ -1841,7 +1841,16 @@ async def generate_b2b_draft(
     if _looks_like_artisan_question(transcript) and entities.get("stance") != "accept":
         entities["is_question"] = True
         q_clean = transcript.strip().rstrip(".। ")
-        entities["question_text"] = q_clean if q_clean.endswith("?") else f"{q_clean}?"
+        if any(ord(c) > 127 for c in q_clean) and (entities.get("price") or entities.get("quantity")):
+            parts_en = []
+            if entities.get("quantity"):
+                parts_en.append(entities["quantity"])
+            if entities.get("price"):
+                basis_en = "in total" if entities.get("price_scope") == "total" else "per piece"
+                parts_en.append(f"{entities['price']} {basis_en}")
+            entities["question_text"] = f"Just to confirm: is it {', '.join(parts_en)}?"
+        else:
+            entities["question_text"] = q_clean if q_clean.endswith("?") else f"{q_clean}?"
 
     if _needs_clarification(entities, processed, buyer_context=buyer_context):
         if buyer_context and buyer_context.get("buyer_accepted") and not buyer_context.get("price"):

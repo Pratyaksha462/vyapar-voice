@@ -2297,11 +2297,26 @@ function renderDraft(data) {
   }
 
   renderQuoteTiles(data);
-  if ((data.is_question || (data.entities && data.entities.is_question)) && IN_DEMO && THREAD_ID !== null && window.parent !== window) {
-    const qText = (data.entities && data.entities.question_text) || state.currentTranscript || "";
-    if (qText) {
-      window.parent.postMessage({ type: "prefill_question", thread_id: THREAD_ID, text: qText }, window.location.origin);
+  state.currentIsQuestion = Boolean(data.is_question || (data.entities && data.entities.is_question));
+  const askQuestionLabels = {
+    hi: "💬 खरीदार से सवाल पूछें (अंतिम भाव नहीं)",
+    mr: "💬 खरेदीदाराला प्रश्न विचारा (कोटेशन नाही)",
+    hr: "💬 खरीदार तै सवाल पूछो (भाव कोनी)",
+    gu: "💬 ખરીદનારને પ્રશ્ન પૂછો (ભાવ નથી)",
+    kn: "💬 ಖರೀದಿದಾರರನ್ನು ಪ್ರಶ್ನೆ ಕೇಳಿ (ಬೆಲೆಯಲ್ಲ)",
+    en: "💬 Send Question to Buyer (Not a Quote)",
+  };
+  if (state.currentIsQuestion) {
+    if (els.confirmBtn) els.confirmBtn.textContent = askQuestionLabels[state.lang] || askQuestionLabels.en;
+    if (IN_DEMO && THREAD_ID !== null && window.parent !== window) {
+      const qText = (data.entities && data.entities.question_text) || state.currentTranscript || "";
+      if (qText) {
+        window.parent.postMessage({ type: "prefill_question", thread_id: THREAD_ID, text: qText }, window.location.origin);
+      }
     }
+  } else {
+    applyThreadDeskLabels();
+    applyDeskLanguage(state.lang);
   }
   if (document.body.classList.contains("embedded")) {
     requestAnimationFrame(() => {
@@ -2315,6 +2330,39 @@ function _currentConfirmEngineLabel() {
 }
 
 async function confirmDraft(spokenConfirmation = "") {
+  if (state.currentIsQuestion) {
+    const qText = (state.currentEntities && state.currentEntities.question_text) || state.currentTranscript || getEnglishText();
+    if (THREAD_ID !== null && qText) {
+      try {
+        const res = await fetch(`/api/threads/${THREAD_ID}/ask-buyer`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Device-Id": state.deviceId },
+          body: JSON.stringify({ text: qText }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: "question_sent", thread_id: THREAD_ID, text: qText }, window.location.origin);
+        }
+        state.currentIsQuestion = false;
+        els.verifyGate.classList.add("hidden");
+        els.draftCard.classList.add("hidden");
+        setPhase("IDLE", "💬 Question sent to the buyer (final quote card unchanged).");
+        const sentVoice = {
+          hi: "सवाल खरीदार को भेज दिया गया है।",
+          mr: "प्रश्न खरेदीदाराला पाठवला आहे.",
+          hr: "सवाल खरीदार नै भेज दिया सै।",
+          gu: "પ્રશ્ન ખરીદનારને મોકલી દીધો છે.",
+          kn: "ಪ್ರಶ್ನೆಯನ್ನು ಖರೀದಿದಾರರಿಗೆ ಕಳುಹಿಸಲಾಗಿದೆ.",
+          en: "Question sent to the buyer.",
+        }[state.lang] || "Question sent to the buyer.";
+        speakLocal(sentVoice);
+        return;
+      } catch (e) {}
+    }
+    try { await navigator.clipboard.writeText(qText); } catch {}
+    setPhase("IDLE", "💬 Question copied! Send it to the buyer before confirming a final quote.");
+    return;
+  }
   if (THREAD_ID !== null && !(state.currentEntities && state.currentEntities.price)) {
     const msg = (LANGS[state.lang] && LANGS[state.lang].noPriceQuote) || "No price detected — quote cannot be sent yet.";
     setPhase("IDLE", "⚠️ No price/quotation detected — cannot send yet. Speak or type the price.");

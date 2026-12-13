@@ -103,7 +103,7 @@ _PRICE_AFTER = re.compile(
     r"(?:/-|final\b|last\s+price|last\b|only\b|ok\b|okay\b|best\b|lowest\b|offer\b|is\s+my\b|"
     r"(?:mein|me|main|madhye|madhe|maddhe|मध्ये|में|માં)\s+(?:ho\b|hoga\b|chalega\b|chaltay\b|jamel\b|jamnar\b|milega\b|ok\b|dena\b|de\b|होगा|हो\s+जाएगा|चलेगा|जमेल|जमणार|मिलेगा))"
 )
-_A_PIECE_AFTER = re.compile(r"(?:a|per|one|1)\s*(?:piece|pc|pcs|unit|saree|nag)\b")
+_A_PIECE_AFTER = re.compile(r"(?:a|per|one|1|for\s+each|each)\s*(?:p(?:ie|ei)ce|pc|pcs|unit|saree|nag|painting|stole|dupatta|shawl|kurta)\b")
 _TOTAL_AFTER = re.compile(r"(?:in\s+)?total\b|overall\b|altogether\b|all\s+together\b")
 _TOTAL_BEFORE = re.compile(r"total(?:\s+(?:price|amount|cost|order))?\s*(?:is|of|:|=)?\s*" + _CUR_OPT + r"$")
 # the price being pushed back on or compared with ("700 is high", "we saw 800 on your site"): a reference, not the offer
@@ -112,7 +112,7 @@ _REFERENCE_BEFORE = re.compile(r"(?:was|saw|seen|see|quoted|said|earlier|before|
 _HAGGLE_WORDS = re.compile(r"make\s+it|do\s+it|let(?:'|’)?s\s+do|final|last|best|lowest|reduce\s+to|lower\s+to|down\s+to|come\s+down|settle|bid")
 _APPROX_BEFORE = re.compile(r"(?:about|around|approx\.?|approximately|roughly|nearly|almost|maybe|~)\s*" + _CUR_OPT + r"$")
 _UNIT_AFTER = re.compile(
-    r"(?:pieces?|pcs?|units?|sarees?|stoles?|dupatt(?:as?|e|aa|ey)|shawls?|shaals?|kurt(?:as?|e|is?|ies)|स्टोल|दुपट्ट[ाे]|शॉल|शाल|कुर्त[ाेी]|sets?|meters?|metres?|yards?|kg|nos?\b|पीस|नग|साड़ी|साडी|साड्या|મીટર|નંગ|પીસ|સાડી)"
+    r"(?:p(?:ie|ei)ces?|pcs?|units?|sarees?|stoles?|dupatt(?:as?|e|aa|ey)|shawls?|shaals?|kurt(?:as?|e|is?|ies)|स्टोल|दुपट्ट[ाे]|शॉल|शाल|कुर्त[ाेी]|sets?|meters?|metres?|yards?|kg|nos?\b|पीस|नग|साड़ी|साडी|साड्या|મીટર|નંગ|પીસ|સાડી)"
 )
 _IGNORE_BEFORE = re.compile(r"(?:#|no\.?|ref\.?|id|invoice|bill|tracking|pincode|pin|phone|mobile|call|whatsapp)\s*:?\s*$")
 _IGNORE_AFTER = re.compile(

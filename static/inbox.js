@@ -457,7 +457,8 @@
 
   async function listen({ isAuto = false } = {}) {
     if (state.listenState === "playing") { stopSpeaking(); return; }
-    const text = state.summary && state.summary.text;
+    const rawText = state.summary && state.summary.text;
+    const text = rawText && state.summary && state.summary.clarify ? `${rawText} ${tr("askVoiceTip")}` : rawText;
     if (!text || state.listenState === "busy") return;
     $("voiceNote").classList.add("hidden");
     state.speakToken += 1;

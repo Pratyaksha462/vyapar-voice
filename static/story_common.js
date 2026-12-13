@@ -132,7 +132,7 @@
       langLabel: "Language", demoNote: "Demo state is kept in this browser only.",
       langRestart: "The reply box restarts in the new language.",
       selectHint: "Open the request to read it, listen to it and reply.",
-      askTitle: "Ask the buyer", askHint: "The buyer reads English. This question is ready to send: change it if you like.", askSend: "Send to buyer", askCopy: "Copy", askCopied: "Copied.", askSent: "Question sent to the buyer. Their answer will appear here.", askError: "Could not send. Please try again.", askedLabel: "You asked the buyer",
+      askTitle: "Ask the buyer", askHint: "The buyer reads English. This question is ready to send: change it if you like.", askSend: "Send to buyer", askCopy: "Copy", askCopied: "Copied.", askSent: "Question sent to the buyer. Their answer will appear here.", askError: "Could not send. Please try again.", askedLabel: "You asked the buyer", askVoiceTip: "The message could not be understood clearly. You can send the ready question below to the buyer.",
       buyerAcceptedTitle: "Order confirmed by the buyer!", buyerAcceptedBody: "The buyer accepted your quote and generated the final proforma order.", buyerDeclinedTitle: "Quote declined", buyerDeclinedBody: "The buyer declined this quote.", viewOrder: "📄 View Final Proforma",
     },
     hi: {
@@ -162,7 +162,7 @@
       langLabel: "भाषा", demoNote: "डेमो की जानकारी सिर्फ़ इसी ब्राउज़र में रहती है।",
       langRestart: "जवाब का डिब्बा नई भाषा में फिर से शुरू हो रहा है।",
       selectHint: "अनुरोध खोलकर उसे पढ़ें, सुनें और जवाब दें।",
-      askTitle: "खरीदार से पूछें", askHint: "खरीदार अंग्रेज़ी पढ़ता है। यह सवाल भेजने के लिए तैयार है; चाहें तो बदल लें।", askSend: "खरीदार को भेजें", askCopy: "कॉपी करें", askCopied: "कॉपी हो गया।", askSent: "सवाल खरीदार को भेज दिया। उनका जवाब यहाँ दिखेगा।", askError: "भेज नहीं सका। कृपया फिर कोशिश करें।", askedLabel: "आपने खरीदार से पूछा",
+      askTitle: "खरीदार से पूछें", askHint: "संदेश साफ़ नहीं है, इसलिए आप यह तैयार सवाल खरीदार को भेज सकते हैं। चाहें तो बदल लें।", askSend: "खरीदार को भेजें", askCopy: "कॉपी करें", askCopied: "कॉपी हो गया।", askSent: "सवाल खरीदार को भेज दिया। उनका जवाब यहाँ दिखेगा।", askError: "भेज नहीं सका। कृपया फिर कोशिश करें।", askedLabel: "आपने खरीदार से पूछा", askVoiceTip: "यह संदेश साफ़ समझ नहीं आया। आप नीचे तैयार सवाल खरीदार को भेज सकते हैं।",
       buyerAcceptedTitle: "खरीदार ने ऑर्डर पक्का कर दिया!", buyerAcceptedBody: "खरीदार ने आपका भाव मंज़ूर कर लिया है और अंतिम प्रोफॉर्मा रसीद बन गई है।", buyerDeclinedTitle: "भाव अस्वीकार किया गया", buyerDeclinedBody: "खरीदार ने इस भाव को मना कर दिया।", viewOrder: "📄 अंतिम प्रोफॉर्मा देखें",
     },
     mr: {
@@ -192,7 +192,7 @@
       langLabel: "भाषा", demoNote: "डेमोची माहिती फक्त याच ब्राउझरमध्ये राहते.",
       langRestart: "उत्तराची पेटी नवीन भाषेत पुन्हा सुरू होत आहे.",
       selectHint: "विनंती उघडून ती वाचा, ऐका आणि उत्तर द्या.",
-      askTitle: "खरेदीदाराला विचारा", askHint: "खरेदीदार इंग्रजी वाचतो. हा प्रश्न पाठवण्यास तयार आहे; हवे तर बदला.", askSend: "खरेदीदाराला पाठवा", askCopy: "कॉपी करा", askCopied: "कॉपी झाले.", askSent: "प्रश्न खरेदीदाराला पाठवला. त्यांचे उत्तर येथे दिसेल.", askError: "पाठवता आले नाही. कृपया पुन्हा प्रयत्न करा.", askedLabel: "तुम्ही खरेदीदाराला विचारले",
+      askTitle: "खरेदीदाराला विचारा", askHint: "संदेश स्पष्ट नाही, त्यामुळे तुम्ही हा तयार प्रश्न खरेदीदाराला पाठवू शकता.", askSend: "खरेदीदाराला पाठवा", askCopy: "कॉपी करा", askCopied: "कॉपी झाले.", askSent: "प्रश्न खरेदीदाराला पाठवला. त्यांचे उत्तर येथे दिसेल.", askError: "पाठवता आले नाही. कृपया पुन्हा प्रयत्न करा.", askedLabel: "तुम्ही खरेदीदाराला विचारले", askVoiceTip: "हा संदेश स्पष्ट समजला नाही. खाली तयार केलेला प्रश्न तुम्ही खरेदीदाराला पाठवू शकता.",
       buyerAcceptedTitle: "खरेदीदाराने ऑर्डर पक्की केली!", buyerAcceptedBody: "खरेदीदाराने तुमचा भाव मान्य केला आहे आणि अंतिम प्रोफॉर्मा पावती तयार झाली आहे.", buyerDeclinedTitle: "भाव नाकारला", buyerDeclinedBody: "खरेदीदाराने हा भाव नाकारला आहे.", viewOrder: "📄 अंतिम प्रोफॉर्मा पहा",
     },
     hr: {
@@ -222,7 +222,7 @@
       langLabel: "बोली", demoNote: "डेमो की जाणकारी इसी ब्राउजर म्ह रह्वै सै।",
       langRestart: "जवाब का डब्बा नई बोली म्ह फेर शुरू हो रह्या सै।",
       selectHint: "अर्जी खोल कै उसनै पढ़ो, सुणो अर जवाब द्यो।",
-      askTitle: "खरीदार तै पूछो", askHint: "खरीदार अंग्रेजी पढ़ै सै। यो सवाल भेजण खातर तैयार सै; चाहो तो बदल ल्यो।", askSend: "खरीदार नै भेजो", askCopy: "कॉपी करो", askCopied: "कॉपी हो गया।", askSent: "सवाल खरीदार नै भेज दिया। उसका जवाब यहां दिखैगा।", askError: "भेज नहीं पाया। फेर कोशिश करो।", askedLabel: "थमनै खरीदार तै पूछ्या",
+      askTitle: "खरीदार तै पूछो", askHint: "संदेश साफ कोनी, थम यो तैयार सवाल खरीदार नै भेज सको सो।", askSend: "खरीदार नै भेजो", askCopy: "कॉपी करो", askCopied: "कॉपी हो गया।", askSent: "सवाल खरीदार नै भेज दिया। उसका जवाब यहां दिखैगा।", askError: "भेज नहीं पाया। फेर कोशिश करो।", askedLabel: "थमनै खरीदार तै पूछ्या", askVoiceTip: "यो संदेश साफ कोनी समझ्या। थम नीचे बण्या सवाल खरीदार नै भेज सको सो।",
       buyerAcceptedTitle: "खरीदार नै ऑर्डर पक्का कर दिया!", buyerAcceptedBody: "खरीदार नै थारा भाव मंजूर कर लिया सै अर अंतिम प्रोफॉर्मा रसीद बण गई सै।", buyerDeclinedTitle: "भाव ना कर दिया", buyerDeclinedBody: "खरीदार नै यो भाव मना कर दिया।", viewOrder: "📄 अंतिम प्रोफॉर्मा देखो",
     },
     gu: {
@@ -252,7 +252,7 @@
       langLabel: "ભાષા", demoNote: "ડેમોની માહિતી ફક્ત આ બ્રાઉઝરમાં રહે છે.",
       langRestart: "જવાબનું ખાનું નવી ભાષામાં ફરી શરૂ થાય છે.",
       selectHint: "વિનંતી ખોલીને તેને વાંચો, સાંભળો અને જવાબ આપો.",
-      askTitle: "ખરીદનારને પૂછો", askHint: "ખરીદનાર અંગ્રેજી વાંચે છે. આ પ્રશ્ન મોકલવા તૈયાર છે; જોઈએ તો બદલો.", askSend: "ખરીદનારને મોકલો", askCopy: "કૉપી કરો", askCopied: "કૉપી થયું.", askSent: "પ્રશ્ન ખરીદનારને મોકલ્યો. તેનો જવાબ અહીં દેખાશે.", askError: "મોકલી શક્યા નહીં. કૃપા કરીને ફરી પ્રયાસ કરો.", askedLabel: "તમે ખરીદનારને પૂછ્યું",
+      askTitle: "ખરીદનારને પૂછો", askHint: "સંદેશ સ્પષ્ટ નથી, તમે આ તૈયાર પ્રશ્ન ખરીદનારને મોકલી શકો છો.", askSend: "ખરીદનારને મોકલો", askCopy: "કૉપી કરો", askCopied: "કૉપી થયું.", askSent: "પ્રશ્ન ખરીદનારને મોકલ્યો. તેનો જવાબ અહીં દેખાશે.", askError: "મોકલી શક્યા નહીં. કૃપા કરીને ફરી પ્રયાસ કરો.", askedLabel: "તમે ખરીદનારને પૂછ્યું", askVoiceTip: "આ સંદેશ સ્પષ્ટ સમજાયો નથી. તમે નીચેનો તૈયાર પ્રશ્ન ખરીદનારને મોકલી શકો છો.",
       buyerAcceptedTitle: "ખરીદનારે ઓર્ડર પાકો કર્યો!", buyerAcceptedBody: "ખરીદનારે તમારો ભાવ મંજૂર કર્યો છે અને અંતિમ પ્રોફોર્મા રસીદ બની ગઈ છે.", buyerDeclinedTitle: "ભાવ નામંજૂર થયો", buyerDeclinedBody: "ખરીદનારે આ ભાવ નામંજૂર કર્યો છે.", viewOrder: "📄 અંતિમ પ્રોફોર્મા જુઓ",
     },
     kn: {
@@ -282,7 +282,7 @@
       langLabel: "ಭಾಷೆ", demoNote: "ಡೆಮೋ ಮಾಹಿತಿ ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಮಾತ್ರ ಇರುತ್ತದೆ.",
       langRestart: "ಉತ್ತರ ಪೆಟ್ಟಿಗೆ ಹೊಸ ಭಾಷೆಯಲ್ಲಿ ಮತ್ತೆ ಪ್ರಾರಂಭವಾಗುತ್ತಿದೆ.",
       selectHint: "ಓದಲು, ಕೇಳಲು ಮತ್ತು ಉತ್ತರಿಸಲು ವಿನಂತಿಯನ್ನು ತೆರೆಯಿರಿ.",
-      askTitle: "ಖರೀದಿದಾರರನ್ನು ಕೇಳಿ", askHint: "ಈ ಪ್ರಶ್ನೆ ಕಳುಹಿಸಲು ಸಿದ್ಧವಾಗಿದೆ; ಬೇಕಿದ್ದರೆ ಬದಲಾಯಿಸಿ.", askSend: "ಖರೀದಿದಾರರಿಗೆ ಕಳುಹಿಸಿ", askCopy: "ಕಾಪಿ ಮಾಡಿ", askCopied: "ಕಾಪಿ ಆಯಿತು.", askSent: "ಪ್ರಶ್ನೆಯನ್ನು ಖರೀದಿದಾರರಿಗೆ ಕಳುಹಿಸಲಾಗಿದೆ. ಅವರ ಉತ್ತರ ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತದೆ.", askError: "ಕಳುಹಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.", askedLabel: "ನೀವು ಖರೀದಿದಾರರನ್ನು ಕೇಳಿದಿರಿ",
+      askTitle: "ಖರೀದಿದಾರರನ್ನು ಕೇಳಿ", askHint: "ಸಂದೇಶ ಸ್ಪಷ್ಟವಾಗಿಲ್ಲ, ಕೆಳಗೆ ಸಿದ್ಧವಿರುವ ಪ್ರಶ್ನೆಯನ್ನು ನೀವು ಖರೀದಿದಾರರಿಗೆ ಕಳುಹಿಸಬಹುದು.", askSend: "ಖರೀದಿದಾರರಿಗೆ ಕಳುಹಿಸಿ", askCopy: "ಕಾಪಿ ಮಾಡಿ", askCopied: "ಕಾಪಿ ಆಯಿತು.", askSent: "ಪ್ರಶ್ನೆಯನ್ನು ಖರೀದಿದಾರರಿಗೆ ಕಳುಹಿಸಲಾಗಿದೆ. ಅವರ ಉತ್ತರ ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತದೆ.", askError: "ಕಳುಹಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.", askedLabel: "ನೀವು ಖರೀದಿದಾರರನ್ನು ಕೇಳಿದಿರಿ", askVoiceTip: "ಈ ಸಂದೇಶ ಸ್ಪಷ್ಟವಾಗಿ ಅರ್ಥವಾಗಲಿಲ್ಲ. ಕೆಳಗೆ ಸಿದ್ಧವಿರುವ ಪ್ರಶ್ನೆಯನ್ನು ನೀವು ಖರೀದಿದಾರರಿಗೆ ಕಳುಹಿಸಬಹುದು.",
       buyerAcceptedTitle: "ಖರೀದಿದಾರರು ಆರ್ಡರ್ ಪಕ್ಕಾ ಮಾಡಿದ್ದಾರೆ!", buyerAcceptedBody: "ಖರೀದಿದಾರರು ನಿಮ್ಮ ಬೆಲೆಯನ್ನು ಒಪ್ಪಿ ಅಂತಿಮ ಪ್ರೊಫಾರ್ಮಾ ರಸೀದಿಯನ್ನು ರಚಿಸಿದ್ದಾರೆ.", buyerDeclinedTitle: "ಬೆಲೆ ತಿರಸ್ಕರಿಸಲಾಗಿದೆ", buyerDeclinedBody: "ಖರೀದಿದಾರರು ಈ ಬೆಲೆಯನ್ನು ತಿರಸ್ಕರಿಸಿದ್ದಾರೆ.", viewOrder: "📄 ಅಂತಿಮ ಪ್ರೊಫಾರ್ಮಾ ನೋಡಿ",
     },
   };

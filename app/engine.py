@@ -627,7 +627,7 @@ def _extract_entities(processed_text: str, trace: Optional[Dict[str, Any]] = Non
         lower,
     )
     price_at_or_each = re.search(
-        rf"(?:@\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:per\s+(?:piece|pc|unit|saree)|each){_LETTER_AFTER}|"
+        rf"(?:@\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:per\s+(?:p(?:ie|ei)ce|pc|unit|saree|painting)|(?:for\s+)?each){_LETTER_AFTER}|"
         # "3 pieces at 150" (a unit word, then "at", then a number that is not a time or a duration)
         rf"(?<=pieces )at\s+(\d+(?:\.\d+)?)(?!\s*(?:am|pm|weeks?|days?|months?|hafte|din)\b){_LETTER_AFTER}|"
         rf"(?<=piece )at\s+(\d+(?:\.\d+)?)(?!\s*(?:am|pm|weeks?|days?|months?|hafte|din)\b){_LETTER_AFTER}|"

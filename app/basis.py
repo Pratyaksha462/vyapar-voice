@@ -33,13 +33,13 @@ _QTY_UNIT_WORDS = (
 # ---------------------------------------------------------------------------
 # Per-unit cues
 # ---------------------------------------------------------------------------
-_UNIT_UNITWORD = r"(?:पीस|नग|साड़ी|साडी|साड्या|मीटर|यूनिट|सेट|किलो|गज|piece|pc|pcs|saree|sarees|unit|meter|metre|nag)"
+_UNIT_UNITWORD = r"(?:पीस|नग|साड़ी|साडी|साड्या|मीटर|यूनिट|सेट|किलो|गज|p(?:ie|ei)ce|pc|pcs|saree|sarees|unit|meter|metre|nag)"
 _UNIT_CUES = [
     # English / Hinglish
-    r"\bper\s*(?:piece|pcs?|unit|saree|item|meter|metre|yard|kg|set)s?\b",
-    r"\beach\b", r"\bapiece\b", r"/\s*(?:pc|pcs|piece|unit)\b",
-    r"\bhar\s*(?:ek\b|1\b|piece|pcs?|saree|nag|unit|meter|set)\b", r"\bprati\b", r"\bpratyek(?:i)?\b",
-    r"\b1\s*(?:piece|pc|saree|unit|nag)\s*(?:ka|ki|ke|cha|chi|che|no)\b",
+    r"\bper\s*(?:p(?:ie|ei)ce|pcs?|unit|saree|item|meter|metre|yard|kg|set)s?\b",
+    r"\beach\b", r"\bapiece\b", r"/\s*(?:pc|pcs|p(?:ie|ei)ce|unit)\b",
+    r"\bhar\s*(?:ek\b|1\b|p(?:ie|ei)ce|pcs?|saree|nag|unit|meter|set)\b", r"\bprati\b", r"\bpratyek(?:i)?\b",
+    r"\b1\s*(?:p(?:ie|ei)ce|pc|saree|unit|nag)\s*(?:ka|ki|ke|cha|chi|che|no)\b",
     # Hindi
     rf"प्रति\s*{_UNIT_UNITWORD}", rf"प्रति{_NO_INDIC_AFTER}", r"प्रत्येक(?:ी)?",
     rf"{_NO_INDIC_BEFORE}हर\s*(?:1|एक|{_UNIT_UNITWORD})",

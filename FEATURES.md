@@ -144,7 +144,7 @@ flowchart LR
     UI -->|"/api/confirm /orders"| REC
 ```
 
-The back end is **one FastAPI module** (`app/main.py`, routes, SQLite access, rate limits) over small, pure-function modules (engine, verify, floor, deadlines, brief, …). The front end is **static files** served from `/static` (service worker `static/sw.js`, network-first, cache name `vyapar-voice-shell-v53`). All state is in one SQLite file, scoped by the `X-Device-Id` header (a random id the browser generates and keeps in `localStorage`).
+The back end is **one FastAPI module** (`app/main.py`, routes, SQLite access, rate limits) over small, pure-function modules (engine, verify, floor, deadlines, brief, …). The front end is **static files** served from `/static` (service worker `static/sw.js`, network-first, cache name `vyapar-voice-shell-v54`). All state is in one SQLite file, scoped by the `X-Device-Id` header (a random id the browser generates and keeps in `localStorage`).
 
 ### 2.2 Journey A: the artisan quotes a buyer
 
@@ -156,7 +156,7 @@ sequenceDiagram
     A->>UI: pastes/receives buyer message
     UI->>S: POST /api/translate-buyer
     S-->>UI: summary in artisan's language + buyer_entities (product, MOQ, deadline, price, language)
-    A->>UI: speaks reply (mic / typing / call mode / quick test)
+    A->>UI: speaks reply (mic / typing)
     UI->>S: POST /api/draft (transcript, lang, reply_lang, buyer_context, deal_id)
     S-->>UI: English quote, native read-back, verification, price_check, confirm_choices
     UI->>S: POST /api/tts → neural voice reads the numbers back
@@ -226,11 +226,11 @@ Each entry: **What** the user sees · **How** it works · **Code** · **Tests** 
 
 ### F1. Voice and text input
 
-- **What:** ways to get a transcript, plus no-mic quick tests.
+- **What:** ways to get a transcript (the no-mic quick tests are behind `/app?tools=1`).
   1. **🎤 Speak** (the default where the browser can recognise speech): Chrome Web Speech (`hi-IN`, `mr-IN`, `gu-IN`, …) with interim text, auto-submit after a 3.5 s pause or on tap.
   2. **⌨️ Type** (the default in browsers without speech recognition, such as Safari and Firefox): type or paste the sentence; the phone keyboard's own dictation button works in the box. Nothing is focused at page load, so the page never jumps (it used to open about 1,000px down); only a tap on **Type** focuses the box, without scrolling. The choice is remembered under a new key (`vyaparInputModeV2`) so every device gets the new default once. See `docs/PHONE_SETUP.md`.
   3. **Recorded audio → `POST /api/transcribe`** (optional Whisper via `ASR_API_KEY`, `ASR_BASE_URL` and `ASR_MODEL` **only**: it never uses the LLM's key or URL, so a Gemini setup for the text model cannot reach a speech endpoint; never run with a real key).
-  4. **Hands-free Call Mode** (`static/call_flow.js`): a pure state machine (`IDLE → SPEAKING_BUYER → LISTENING_REPLY → SPEAKING_READBACK → LISTENING_CHOICE → ASKING_SEND → LISTENING_SEND → SENDING → ENDED`), half-duplex (never listens while speaking), 8 s silence re-prompts, spoken stop words, forced choices spoken and answered by voice. It needs the microphone (it refuses in Type mode and says so).
+  4. **Hands-free Call Mode** (`static/call_flow.js`; **not shown on screen since X1**: its Start Call button, panel and the noise meter are hidden, the state machine and its Node tests are kept): a pure state machine (`IDLE → SPEAKING_BUYER → LISTENING_REPLY → SPEAKING_READBACK → LISTENING_CHOICE → ASKING_SEND → LISTENING_SEND → SENDING → ENDED`), half-duplex (never listens while speaking), 8 s silence re-prompts, spoken stop words, forced choices spoken and answered by voice. It needs the microphone (it refuses in Type mode and says so).
 - **Swappable:** the speech service is one step. A different speech-to-text service plugs in at `/api/transcribe` (server side) or in the browser; `GET /api/glossary` supplies the trade vocabulary to bias it (`app/glossary.py`), and `/noise-test` measures it against the browser's.
 - **Code:** `static/app.js`, `static/call_flow.js`, `app/glossary.py`, `app/main.py`.
 - **Tests:** `tests/test_pages.py` (Speak-first markup, no autofocus, saved-choice key), `tests/test_glossary.py`, `tests/test_call_flow.js`.
@@ -341,7 +341,7 @@ See [section 2.6](#26-journey-e-schemes-and-my-ids). The page builds from `GET /
 ### F18. Offline-tolerant PWA
 
 - **What:** installable (manifest + `beforeinstallprompt`), mobile-first (`390×844` keyboard UX), three tabs, primary reviewed languages (hi, mr, hr, gu) plus a collapsible *More languages (beta)*, an online/offline badge fed by `/api/health`.
-- **How:** `static/sw.js` is network-first for pages and caches the shell only; **its cache name must be bumped whenever any static file changes** (currently `vyapar-voice-shell-v53`; asset URLs carry `?v=51`). Everything that reads or writes data needs the server.
+- **How:** `static/sw.js` is network-first for pages and caches the shell only; **its cache name must be bumped whenever any static file changes** (currently `vyapar-voice-shell-v54`; asset URLs carry `?v=51`). Everything that reads or writes data needs the server.
 - **Tests:** `tests/test_pages.py`, `tests/test_release_docs.py` (no stale version quoted).
 
 ### F21. Buyer → artisan story (tasks M7 and M8): the **Use the product** experience
@@ -404,6 +404,13 @@ See [section 2.6](#26-journey-e-schemes-and-my-ids). The page builds from `GET /
 - **What:** opened on its own at 390 x 844, a share link shows, top to bottom: the **request card** (heading, the buyer's request in the artisan's language, three big tiles for quantity / price / delivery, a large **Listen**), the **mic** as the primary action (reply language, typed input and the link note are collapsed under "Settings / type instead"), then, once a quote exists, **"Check your quote"** (four big tiles, a deadline pill, a verified pill, the read-back) with the English reply and the term-by-term comparison collapsed, and a **fixed bottom bar** with Confirm & Send and Edit by Voice that respects the phone's safe area.
 - **Presentation only:** same elements, same ids, same handlers; the class is set only when `embedded` is not `1` and the page is the top window, so the **two-sided demo is unchanged**.
 - **Tests:** `tests/test_thread_desk.py` (static, and a real browser at 390 x 844). **Needs native review:** the hi / mr / hr / gu labels (CHANGES.md item 13).
+
+### F28. A cleaner desk (task X1)
+
+- **The mic silences the room.** In the two-sided demo the artisan inbox reads the buyer's request aloud and the reply desk is a frame inside it. Tapping the mic (or Edit by Voice) now asks the inbox to go quiet: a `stop_speech` message to the parent, same origin only, honoured only by the inbox's own reply frame.
+- **A desk opened from My Work leads with the negotiation.** `/app?deal=ID` (`body.deal-mode`): the saved conversation first, then the mic; no first-run registration card stacked on top (a brand-new desk with nothing open still asks once; the name and place are always reachable from My Work and the My Shop tab); the paste box is folded and the sample inquiries are not shown.
+- **No call flow on screen.** The noise meter, Start Call and the call panel are not drawn, and the demo tools are off the product screen (`/app?tools=1` brings them back for a rehearsal or a backup). The elements stay in the page: the code and its tests are unchanged.
+- **Tests:** `tests/test_desk_cleanup.py` (with `tests/browser_harness.py`).
 
 ### F20. Evaluation harness (tasks A and L2)
 
@@ -624,7 +631,7 @@ Buyer-side understanding: English, Hinglish (Roman Hindi), Hindi, Marathi, Gujar
 | `static/inbox.html` + `inbox.js` | the artisan inbox (F21): New request, summary and Listen in hi / mr / hr / gu with English captions, the existing desk embedded for the reply |
 | `static/story_common.js` | shared by both: profile and request content, inbox strings, pure helpers (Node-tested), demo state, API helper |
 | `static/story.css` | layout for both story pages; reuses the product's theme, buttons and language pills |
-| `static/manifest.json`, `static/sw.js` | PWA install (`start_url` is `/app`) and offline shell (cache `vyapar-voice-shell-v53`) |
+| `static/manifest.json`, `static/sw.js` | PWA install (`start_url` is `/app`) and offline shell (cache `vyapar-voice-shell-v54`) |
 
 No framework, no bundler, no build step. Pure logic is kept in small files that run in both the browser and Node so it can be unit-tested.
 
@@ -681,7 +688,7 @@ make import-chat FILE=chat.txt # review every Buyer line of a pasted conversatio
 
 ### 11.2 What is automated
 
-**816 automated tests** across 34 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
+**829 automated tests** across 35 Python files plus 3 Node suites; the README has the per-file list and `tests/test_release_docs.py` keeps it honest. Coverage by area:
 
 | Area | Test files |
 |---|---|
@@ -691,7 +698,7 @@ make import-chat FILE=chat.txt # review every Buyer line of a pasted conversatio
 | buyer reader and acceptance | `tests/test_buyer_language.py`, `tests/test_acceptance.py`, `tests/test_buyer_numbers.py` |
 | receipts, price check, who is selling | `tests/test_receipt.py`, `tests/test_pricing.py`, `tests/test_seller.py` |
 | the artisan's own end (buyers, orders, buyer details) | `tests/test_artisan.py` |
-| API, pages, speech, provider keys, LLM assist | `tests/test_api.py`, `tests/test_pages.py`, `tests/test_glossary.py`, `tests/test_llm_config.py`, `tests/test_llm_assist.py`, `tests/test_assist_context.py`, `tests/test_sanity.py`, `tests/test_thread_desk.py`, `tests/test_llm_expand.py`, `tests/test_eval_llm.py`, `tests/test_call_flow.js` |
+| API, pages, speech, provider keys, LLM assist | `tests/test_api.py`, `tests/test_pages.py`, `tests/test_glossary.py`, `tests/test_llm_config.py`, `tests/test_llm_assist.py`, `tests/test_assist_context.py`, `tests/test_sanity.py`, `tests/test_thread_desk.py`, `tests/test_desk_cleanup.py`, `tests/test_llm_expand.py`, `tests/test_eval_llm.py`, `tests/test_call_flow.js` |
 | sourcing | `tests/test_sourcing_data.py`, `tests/test_crafts.py`, `tests/test_brief.py`, `tests/test_threads.py` |
 | share link, QR | `tests/test_share.py`, `tests/test_qr.js` |
 | buyer view, artisan inbox | `tests/test_story.js` |

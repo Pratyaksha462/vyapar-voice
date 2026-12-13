@@ -171,6 +171,8 @@ for (const [name, text] of Object.entries(js)) {
 assert.ok(/event\.origin !== window\.location\.origin/.test(js.inbox) && /event\.source !== state\.frame\.contentWindow/.test(js.inbox),
   "the inbox only trusts our own origin and our own reply frame");
 assert.ok(/thread_quote/.test(js.inbox), "the inbox listens for the product desk's thread_quote message");
+assert.ok(js.inbox.indexOf('d.type === "stop_speech"') > js.inbox.indexOf("event.source !== state.frame.contentWindow"),
+  "the inbox goes quiet when the reply desk's mic is tapped, and only for its own reply frame (the origin and frame checks come first)");
 
 // every element id a script looks up exists in its page
 for (const [name, script, page] of [["buyer", js.buyer, html.buyer], ["inbox", js.inbox, html.inbox]]) {

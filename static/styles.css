@@ -1219,3 +1219,23 @@ body.thread-standalone #verifyGate .gate-hint { display: none; }
 body.thread-standalone #verifyGate .action-row { display: flex; flex-direction: column; gap: 8px; margin: 0; max-width: 560px; margin-left: auto; margin-right: auto; }
 body.thread-standalone #confirmBtn { width: 100%; min-height: 56px; font-size: 1.05rem; order: 1; }
 body.thread-standalone #voiceEditBtn { width: 100%; min-height: 44px; order: 2; }
+
+/* ===========================================================================================================
+   X1: there is no call flow, so its screen furniture is not shown; the demo tools are not on the product screen;
+   and a desk opened from My Work with ?deal=ID (body.deal-mode) leads with the negotiation.
+   The elements stay in the page (the code and its tests are unchanged); this only stops them being drawn.
+   =========================================================================================================== */
+.noise-wrap, .call-bar, #callPanel, #callHintBanner { display: none !important; }
+.demo-tools { display: none !important; }
+body.show-demo-tools .demo-tools { display: block !important; }          /* ?tools=1: for a rehearsal, or as a backup */
+
+body.deal-mode #tab-negotiate:not(.hidden) { display: flex; flex-direction: column; gap: 12px; }
+body.deal-mode #tab-negotiate > * { margin-top: 0; margin-bottom: 0; }
+body.deal-mode #threadCard { order: 1; }                                    /* what the buyer asked, and what was said so far */
+body.deal-mode .voice-hub { order: 2; }
+body.deal-mode #assistCard { order: 3; }
+body.deal-mode #transcriptCard { order: 4; }
+body.deal-mode #draftCard { order: 5; }
+body.deal-mode .buyer-card { order: 6; }                                    /* "paste a new buyer message", folded */
+body.deal-mode .manual-card { order: 7; }
+body.deal-mode .buyer-samples { display: none; }                            /* the sample inquiries are for starting a demo, not for a real buyer */

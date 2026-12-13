@@ -26,7 +26,7 @@ Built by **Pratyaksha Newalkar** for the **Scaler “India Runs on Voice” hack
 
 | | Feature | In one line |
 |---|---|---|
-| 🗣️ | **Speak in your language** | tap the mic (the browser's speech recognition, no key) or type; a hands-free **call mode**; an optional Whisper backup when a key is set |
+| 🗣️ | **Speak in your language** | tap the mic (the browser's speech recognition, no key) or type; tapping the mic also silences any voice that is still reading the request; an optional Whisper backup when a key is set |
 | 🔊 | **Hear it back** | quantity, price, lead time, deadline and the app-computed order total are spoken in your language by a neural voice |
 | ✅ | **3-way verification** | what you *said*, the *English quote* and the *read-back* must agree, or sending stays locked |
 | ❓ | **Asks instead of guessing** | forced-choice cards for confusable numbers (15 / 50), **"₹40,000 per piece, or total?"**, and below-floor prices |
@@ -97,7 +97,7 @@ The two pages also work **separately** (`/static/buyer.html` and `/static/inbox.
 | # | Do this | You should see / hear |
 |---|---------|------------------------|
 | 1 | Pick your language with the 4 pills at the top: **हिंदी (HI) · मराठी (MR) · हरियाणवी (HR) · ગુજરાતી (GU)** | Mic language, read-back text, replay button and spoken voice all switch. If a draft or buyer summary is already on screen, it is re-written and spoken in the new language. Your choice is remembered |
-| 2 | Tap **Silk Weave Quote** (Quick Test, no mic needed) | A B2B English quote with **MOQ 50 pieces, ₹800, 2 weeks** highlighted in yellow, and a Hindi read-back spoken by a natural Indian neural voice |
+| 2 | Open `/app?tools=1`, expand **Demo tools** and tap **Silk Weave Quote** (Quick Test, no mic needed; the tools are not on the normal screen), or just type the sentence | A B2B English quote with **MOQ 50 pieces, ₹800, 2 weeks** highlighted in yellow, and a Hindi read-back spoken by a natural Indian neural voice |
 | 3 | Tap **Banarasi Saree (₹)** | Another rupee quote: **100 pieces, ₹1500, 10 days**, read back as "1500 रुपये" |
 | 4 | Tap **🔊 हिंदी में सुनें** and **🔊 Listen in English (IN)** | Hindi summary (Swara) and the written English quote (Neerja) |
 | 5 | Click into the English text and change a number, then tap **Listen in English** | The voice reads *your edited* text, and Copy/WhatsApp use it too |
@@ -157,7 +157,7 @@ Artisans negotiating with buyers risk a costly misquote: a wrong price, MOQ or l
 
 ```mermaid
 flowchart LR
-    A["🎙️ Artisan & Buyer<br/>9 Indian languages + English"] -->|"Web Speech / typing / call mode"| B["Installable PWA<br/>Negotiate · Deals · My Shop · Sourcing · Schemes"]
+    A["🎙️ Artisan & Buyer<br/>9 Indian languages + English"] -->|"Web Speech / typing"| B["Installable PWA<br/>Negotiate · Deals · My Shop · Sourcing · Schemes"]
     B -->|"/api/draft · /api/edit · /api/resolve-choice · /api/translate-buyer"| C["FastAPI backend"]
     C --> E["Zero-Key Local Engine<br/>9-lang parser, glossary, order total, GST"]
     E --> F["Guards<br/>3-way verify · price basis · floor · deadline · confusables"]
@@ -180,7 +180,7 @@ flowchart LR
 | Buyer side | `buyer_intents`, `buyer_accept`, `reply` | multilingual intent lexicon, "buyer said yes" handling, the reply the buyer receives in their language |
 | Sourcing | `brief`, `matchwhy`, `threads`, `share`, `refdata` | brief parsing, deterministic ranking with reasons, live + simulated threads, HMAC share links; reference data in `data/*.json` |
 | Voice out | **edge-tts** Indian neural voices | `hi-IN-SwaraNeural` (HI/HR), `mr-IN-AarohiNeural`, `gu-IN-DhwaniNeural`, `ta-IN-PallaviNeural`, `te-IN-ShrutiNeural`, `bn-IN-TanishaaNeural`, `kn-IN-SapnaNeural`, `ml-IN-SobhanaNeural`, `en-IN-NeerjaNeural`; browser fallback if offline |
-| Voice in | **🎤 Speak** (the default where the browser can recognise speech) + **⌨️ Type** + hands-free **Call mode** | Chrome Web Speech with live interim text; typing everywhere else (the phone keyboard's own dictation button works in the box); an optional Whisper backup (`/api/transcribe`) when a key is set. A different speech service is one swappable step: `GET /api/glossary` gives it the trade vocabulary ([docs/PHONE_SETUP.md](docs/PHONE_SETUP.md)) |
+| Voice in | **🎤 Speak** (the default where the browser can recognise speech) + **⌨️ Type** (the hands-free call screen is not shown: see CHANGES.md, X1) | Chrome Web Speech with live interim text; typing everywhere else (the phone keyboard's own dictation button works in the box); an optional Whisper backup (`/api/transcribe`) when a key is set. A different speech service is one swappable step: `GET /api/glossary` gives it the trade vocabulary ([docs/PHONE_SETUP.md](docs/PHONE_SETUP.md)) |
 | Client | Installable mobile **PWA** (no framework, no build step) | 3-tab trade desk (*Negotiate*, *Deals & History*, *My Shop*) plus `/sourcing`, `/schemes`, `/demo`; `390×844` keyboard UX; primary reviewed languages (`hi, mr, hr, gu`) + collapsible *More languages (beta)*; **Install App**; printable **Quote Sheet / PDF** |
 
 > ℹ️ **Zero-key by design.** Vyapar-Voice boots and runs end-to-end with zero external keys, using the browser's speech recognition (or typing). Everything after the microphone (the parser, the three-way check, the read-back, the receipt) is ours and runs locally.
@@ -210,7 +210,7 @@ node tests/test_call_flow.js && node tests/test_qr.js && node tests/test_story.j
 
 > 🧪 **Grow your own buyer test set.** `dataset/buyer_cases.jsonl` keeps terse buyer messages (`150 for 3`, `150 ruppes per piece`, `reduce by 50` …) together with what a person says they mean, and `make eval-buyer` (part of `make test`) fails if the reader gets any wrong. Add every conversation that surprises you: `make read MSG="150 for 3"` shows how we read it, `make add-case` saves one (we show our reading, you say if it is right), and `make import-chat FILE=chat.txt` takes a pasted conversation (`Buyer (English)` / the message, repeated). Messages the reader gets wrong wait in `dataset/buyer_cases_pending.jsonl` until a fix makes them pass. **It is a regression set written by the team that tuned the reader: it is not an accuracy number.** See `dataset/README.md`.
 
-**816 automated tests** (34 Python files plus 3 Node suites) guard the behaviour above. Every file, what it proves:
+**829 automated tests** (35 Python files plus 3 Node suites) guard the behaviour above. Every file, what it proves:
 
 | File | Tests | What it proves |
 |---|---|---|
@@ -234,6 +234,7 @@ node tests/test_call_flow.js && node tests/test_qr.js && node tests/test_story.j
 | `tests/test_assist_context.py` | 25 | **the assist is shown our own examples** (fake model, no network): the examples file is in step with its builder, holds only train rows and reviewed failures (never dev / test / held-out), every example passes the app's own checks, a sentence gets the examples of its own script and the meaning of its trade words, they go into the instructions and never into the user's slot, a number copied from an example still discards the suggestion, a missing or broken file or `LLM_ASSIST_EXAMPLES=0` means none, the evaluation leaves those rows out, and the new *ek ka / pe piece* per-piece words |
 | `tests/test_sanity.py` | 34 | **the sanity layer (V1)**: a lot total that is not quantity x price is asked about in en / hi / mr / hr / gu and locks the send gate (page and server), zero / minus / absurd size / "free" are asked about, limits are configurable, numbers are Decimal never float, buyer go-aheads (*haan bhej do*, *yes send*) are acceptance and samples are not, the three security headers on every response and the same-origin demo still loads, the Dockerfile is non-root with a HEALTHCHECK, the f-string SQL names come from fixed whitelists, and S1 (no autofocus, demo tools collapsed) |
 | `tests/test_thread_desk.py` | 17 | **the artisan desk in a share link (W1)**: every id and handler survives, every new CSS rule is scoped to `body.thread-standalone`, the hi / mr / hr / gu labels, and (headless Chrome at 390 x 844, skipped if Chrome is missing) the request card and the mic on the first screen, the settings collapsed, the Confirm button visible in a fixed bar after a quote, the English reply collapsed, and the two-sided demo and any iframe untouched |
+| `tests/test_desk_cleanup.py` | 13 | **X1**: tapping the mic in the reply desk silences the inbox that is reading the request (a real browser, with a check that the test fails without the fix; only the inbox's own reply frame can do it), a desk opened from My Work leads with the negotiation (no registration card on top, the paste box folded, no sample chips) while a brand-new desk still asks for the name once, and the call-flow furniture and demo tools are not drawn (`?tools=1` brings the tools back). Shared browser set-up: `tests/browser_harness.py` |
 | `tests/test_llm_config.py` | 24 | **provider plumbing and key hygiene**: `LLM_*` wins over the older `OPENAI_*` names and each falls back on its own; speech uses only `ASR_*` (a Gemini-style LLM setup makes no speech request at all, never reaches the speech URL, and the old OpenAI key alone no longer switches speech on); the text-model calls go to the LLM endpoint with the LLM key; `/api/health` shows `llm: {configured, host}` and nothing of the key, path or model; `scripts/llm_ping.py` checks endpoint, model and JSON mode, prints latency and never the key |
 | `tests/test_artisan.py` | 31 | **the artisan's own end** (`/artisan`): one read gives the buyers (who is waiting for a reply first, what each asked for, read from their own message), the confirmed orders (each receipt re-checked, tampering shows) and the numbers at the top (real orders only: a SIMULATED order is listed and tagged, never added to the confirmed value); details typed about a buyer are tidied, saved per device and never move an old buyer up the list; a title that is only a price is not used as a name; one device never sees another's; the page writes no markup from data, has no inline handlers, uses only documented routes, works offline, and has every string in en / hi / mr / hr / gu in the right script; a sample artisan's order is a sample whoever typed the reply (never in the real numbers, tagged **SAMPLE**), the sample demo's request read again by the desk on every reload collapses into one **SAMPLE** buyer and never counts as someone waiting, the way in from the demo, the inbox, the proforma and the story page, and `record: false` (translate only); plus the buyer-reader fix this page exposed (*can you do 100 scarves for 2 dollars each* is not an offer of 100, while *can you do 700 for 50 pieces* still is) |
 | `tests/test_seller.py` | 17 | **who is selling is on the deal**: the proforma and the WhatsApp summary name the seller (the artisan's own saved profile on their desk, the fictional sample artisan on a sample thread, never the device's profile or UPI under a fictional name), the seller is a snapshot that is not part of the tamper-evident terms (the fingerprint does not change), everything is escaped, an older order still opens, a simulated quote is signed by the sample artisan; the first-run setup card is hidden by default, never in the demo, keeps what is already saved, and exists in en / hi / mr / hr / gu in the right script |
@@ -365,7 +366,7 @@ vyapar-voice/
 │                             #      index.html (the artisan desk), app.js, styles.css, sourcing.{html,js,css}, schemes.{html,js}, demo.html, noise-test.html,
 │                             #      artisan.{html,js,css} (the artisan's own end), call_flow.js, qr.js, noise_prompts.json, manifest.json, sw.js,
 │                             #      img/crafts/ (three illustrations of the demo crafts)
-├── tests/                    # 34 Python unittest files + 3 Node suites (test_call_flow.js, test_qr.js, test_story.js)
+├── tests/                    # 35 Python unittest files + 3 Node suites (test_call_flow.js, test_qr.js, test_story.js)
 └── .github/workflows/ci.yml  # runs exactly `make test`
 ```
 
@@ -376,7 +377,7 @@ vyapar-voice/
 - **`localhost:8000` shows a different app / error:** something else already uses port 8000. Stop that service or change `"8000:8000"` in `docker-compose.yml`.
 - **No neural voice, only a robotic one:** `edge-tts` needs internet. Offline, the app deliberately falls back to the browser's built-in voice (and stays silent with a notice if no voice for that language is installed).
 - **Neural voice missing on a restricted network** (office/college Wi-Fi or a VPN that intercepts HTTPS): `edge-tts` can't reach its speech service there. Try a home network or phone hotspot.
-- **Mic button does nothing:** use Chrome, allow microphone access, and open the app via `localhost` or HTTPS. Quick Test buttons work without any mic.
+- **Mic button does nothing:** use Chrome, allow microphone access, and open the app via `localhost` or HTTPS. The Quick Test buttons (open `/app?tools=1`) work without any mic, and so does **⌨️ Type**.
 - **Install as an app (PWA):** requires `localhost` or HTTPS. Use Chrome's *Install* icon in the address bar.
 - **Old page after an update:** the service worker is network-first, but a hard refresh (or "Clear site data") forces the newest `sw.js` cache.
 - **A share link says it is not valid:** it expires after 2 hours, is for one request only, and breaks if one character is changed; ask the buyer to make a new one.

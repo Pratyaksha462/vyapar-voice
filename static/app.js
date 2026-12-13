@@ -521,7 +521,10 @@ function maybeShowSetup(profile) {
   let skipped = false;
   try { skipped = localStorage.getItem(SETUP_SKIP_KEY) === "1"; } catch {}
   const demoPane = document.body.classList.contains("embedded") || document.body.classList.contains("thread-mode");
-  const show = !demoPane && !skipped && profileIsEmpty(profile);
+  // X1: a negotiation is open (from My Work, or still saved on this device): the first-run card does not stack on top of it.
+  // The name and place can always be added from My Work ("add your name and place") and from the My Shop tab.
+  const negotiationOpen = document.body.classList.contains("deal-mode") || Boolean(state.currentDealId);
+  const show = !demoPane && !negotiationOpen && !skipped && profileIsEmpty(profile);
   card.classList.toggle("hidden", !show);
   if (show) applySetupLanguage();
 }
@@ -1285,7 +1288,17 @@ function startListening(confirmOnly = false) {
   startBrowserListening(confirmOnly);
 }
 
+// In the two-sided demo this desk sits in a frame inside the artisan inbox, which reads the buyer's request aloud with its OWN audio.
+// Speaking into the mic must silence that too, so the artisan is heard and the room is not talking over them. Same origin only,
+// and it asks the parent to be quiet: it cannot make the parent do anything else.
+function stopParentSpeech() {
+  try {
+    if (window.parent && window.parent !== window) window.parent.postMessage({ type: "stop_speech" }, window.location.origin);
+  } catch {}
+}
+
 function startBrowserListening(confirmOnly = false) {
+  stopParentSpeech();
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRec) {
     els.statusText.textContent =
@@ -2648,6 +2661,7 @@ async function translateBuyerMessage(rawMessage, { speak = true, isRerender = fa
 
 // 7. Event Listeners
 els.micBtn.addEventListener("click", () => {
+  stopParentSpeech();
   if (state.phase === "LISTENING" && state.stopListeningFn) {
     state.stopListeningFn();
     return;
@@ -3212,6 +3226,14 @@ if (els.tipDismiss) {
 const threadParams = new URLSearchParams(window.location.search);
 const THREAD_ID = /^\d+$/.test(threadParams.get("thread") || "") ? Number(threadParams.get("thread")) : null;
 if (threadParams.get("embedded") === "1" || THREAD_ID !== null) document.body.classList.add("embedded");
+// X1: opened from My Work with ?deal=ID, a negotiation is loaded: the desk shows THAT, not the first-run card or the paste box.
+if (/^\d+$/.test(threadParams.get("deal") || "")) {
+  document.body.classList.add("deal-mode");
+  const pasteCard = document.querySelector(".buyer-card");
+  if (pasteCard) pasteCard.open = false;                   // "paste a new buyer message" stays one tap away, folded
+}
+// X1: the demo tools (Quick Test chips) are not on the product screen; ?tools=1 brings them back for a rehearsal or as a backup.
+if (threadParams.get("tools") === "1") document.body.classList.add("show-demo-tools");
 if (THREAD_ID !== null) {
   document.body.classList.add("thread-mode");
   if (els.typeInput && document.activeElement === els.typeInput) els.typeInput.blur();

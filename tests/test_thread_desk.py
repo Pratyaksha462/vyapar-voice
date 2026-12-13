@@ -10,24 +10,21 @@ Two layers:
 
 import asyncio
 import json
-import os
 import re
-import shutil
-import socket
-import subprocess
 import sys
-import tempfile
-import time
 import unittest
-import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tests"))
+from browser_harness import BrowserHarness  # noqa: E402
+
 STATIC = ROOT / "static"
 HTML = (STATIC / "index.html").read_text(encoding="utf-8")
 JS = (STATIC / "app.js").read_text(encoding="utf-8")
 CSS = (STATIC / "styles.css").read_text(encoding="utf-8")
 W1_MARK = "W1: the artisan desk when a share link is opened on its own"
+X1_MARK = "X1: there is no call flow"          # the next block in the stylesheet (global on purpose: see tests/test_desk_cleanup.py)
 
 IDS_THAT_MUST_SURVIVE = (
     "confirmBtn", "voiceEditBtn", "micBtn", "micLabel", "statusText", "replyLangRow", "replyLangSelect", "replyLangNote", "typeModePanel",
@@ -66,7 +63,7 @@ class TestTheDemoIsNotTouched(unittest.TestCase):
         self.assertEqual(JS.count('classList.add("thread-standalone")'), 1)
 
     def test_every_new_rule_is_scoped_to_the_standalone_class(self):
-        block = CSS[CSS.rindex("/*", 0, CSS.index(W1_MARK)):]
+        block = CSS[CSS.rindex("/*", 0, CSS.index(W1_MARK)):CSS.rindex("/*", 0, CSS.index(X1_MARK))]
         block = re.sub(r"/\*.*?\*/", "", block, flags=re.S)
         for selectors, _ in re.findall(r"([^{}]+)\{([^{}]*)\}", block):
             for selector in (x.strip() for x in selectors.split(",") if x.strip()):
@@ -85,7 +82,7 @@ class TestTheDemoIsNotTouched(unittest.TestCase):
 
 class TestWhatTheCssPromises(unittest.TestCase):
     def setUp(self):
-        self.w1 = CSS[CSS.index(W1_MARK):]
+        self.w1 = CSS[CSS.index(W1_MARK):CSS.rindex("/*", 0, CSS.index(X1_MARK))]
 
     def test_the_confirm_bar_is_fixed_respects_the_safe_area_and_uses_the_existing_buttons(self):
         m = re.search(r"body\.thread-standalone #verifyGate:not\(\.hidden\)\s*\{([^}]*)\}", self.w1)
@@ -147,27 +144,6 @@ class TestTheWords(unittest.TestCase):
 # ---------------------------------------------------------------------------------------------------------------------
 # The DOM, in a real browser
 # ---------------------------------------------------------------------------------------------------------------------
-def _find_chrome():
-    for candidate in (os.environ.get("CHROME_BIN"), "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-                      shutil.which("google-chrome"), shutil.which("chromium"), shutil.which("chromium-browser")):
-        if candidate and Path(candidate).exists():
-            return candidate
-    return None
-
-
-def _free_port():
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
-try:
-    import websockets  # noqa: F401
-    import uvicorn  # noqa: F401
-    HAVE_TOOLS = True
-except ImportError:
-    HAVE_TOOLS = False
-
 THREAD = {
     "brief_id": 1, "status": "open", "mode": "local", "artisan": {"name": "Anju"}, "label": "Madhubani paintings",
     "brief": {"text": "20 Madhubani paintings A3 size, budget 1500 rupees each, 23 dec tak",
@@ -190,85 +166,8 @@ STUB = """
 """ % json.dumps(THREAD)
 
 
-@unittest.skipUnless(_find_chrome() and HAVE_TOOLS, "needs Chrome, websockets and uvicorn")
-class TestInABrowser(unittest.TestCase):
-    W, H = 390, 844
-
-    @classmethod
-    def setUpClass(cls):
-        cls.tmp = tempfile.TemporaryDirectory()
-        cls.port, cls.cdp = _free_port(), _free_port()
-        env = {**os.environ, "DB_PATH": str(Path(cls.tmp.name) / "w1.db"), "DEMO_MODE": "true", "VYAPAR_TODAY": "2026-12-13"}
-        for k in ("LLM_API_KEY", "OPENAI_API_KEY", "LLM_ASSIST", "LLM_REWORD"):
-            env.pop(k, None)
-        cls.server = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(cls.port)], cwd=str(ROOT), env=env,
-                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        cls.chrome = subprocess.Popen([_find_chrome(), "--headless=new", f"--remote-debugging-port={cls.cdp}", "--no-first-run",
-                                       "--no-default-browser-check", f"--user-data-dir={cls.tmp.name}/chrome", "about:blank"],
-                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        for url in (f"http://127.0.0.1:{cls.port}/api/health", f"http://127.0.0.1:{cls.cdp}/json"):
-            for _ in range(80):
-                try:
-                    urllib.request.urlopen(url, timeout=1)
-                    break
-                except Exception:
-                    time.sleep(0.25)
-
-    @classmethod
-    def tearDownClass(cls):
-        for proc in (cls.chrome, cls.server):
-            proc.terminate()
-            try:
-                proc.wait(timeout=5)
-            except Exception:
-                proc.kill()
-        cls.tmp.cleanup()
-
-    def session(self, steps):
-        """Run `steps(js, navigate, pause)` against one fresh page. `js(expr)` evaluates in the page and returns the value."""
-        import websockets
-
-        async def main():
-            tabs = json.load(urllib.request.urlopen(f"http://127.0.0.1:{self.cdp}/json"))
-            page = next(t for t in tabs if t["type"] == "page")
-            async with websockets.connect(page["webSocketDebuggerUrl"], max_size=50_000_000) as ws:
-                counter, pending = [0], {}
-
-                async def reader():
-                    async for raw in ws:
-                        m = json.loads(raw)
-                        if "id" in m and m["id"] in pending:
-                            pending[m["id"]].set_result(m)
-
-                task = asyncio.get_event_loop().create_task(reader())
-
-                async def send(method, **params):
-                    counter[0] += 1
-                    fut = asyncio.get_event_loop().create_future()
-                    pending[counter[0]] = fut
-                    await ws.send(json.dumps({"id": counter[0], "method": method, "params": params}))
-                    return (await fut).get("result", {})
-
-                async def js(expr):
-                    r = await send("Runtime.evaluate", expression=expr, returnByValue=True, awaitPromise=True)
-                    if "exceptionDetails" in r:
-                        raise AssertionError(r["exceptionDetails"].get("exception", {}).get("description", "page error")[:300])
-                    return r["result"].get("value")
-
-                async def navigate(path):
-                    await send("Page.navigate", url=f"http://127.0.0.1:{self.port}{path}")
-                    await asyncio.sleep(2.2)
-
-                await send("Page.enable")
-                await send("Runtime.enable")
-                await send("Emulation.setDeviceMetricsOverride", width=self.W, height=self.H, deviceScaleFactor=2, mobile=True)
-                await send("Page.addScriptToEvaluateOnNewDocument", source=STUB)
-                try:
-                    return await steps(js, navigate)
-                finally:
-                    task.cancel()
-
-        return asyncio.run(main())
+class TestInABrowser(BrowserHarness, unittest.TestCase):
+    INIT_SCRIPTS = (STUB,)
 
     RECT = "(id) => { const r = document.getElementById(id).getBoundingClientRect(); return {top: r.top, bottom: r.bottom, height: r.height}; }"
 

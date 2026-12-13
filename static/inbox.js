@@ -507,11 +507,13 @@
     try { banner.scrollIntoView({ behavior: S.reduceMotion() ? "auto" : "smooth", block: "nearest" }); } catch (e) { /* ignore */ }
   }
 
-  // Only our own origin AND our own reply frame may tell us a quote was sent (anything else is ignored).
+  // Only our own origin AND our own reply frame may tell us a quote was sent, or that the mic was tapped and we must go quiet
+  // (anything else is ignored).
   window.addEventListener("message", (event) => {
     if (event.origin !== window.location.origin) return;
     if (!state.frame || event.source !== state.frame.contentWindow) return;
     const d = event.data;
+    if (d && typeof d === "object" && d.type === "stop_speech") { stopSpeaking(); return; }     // the artisan tapped the mic in the reply desk
     if (!d || typeof d !== "object" || d.type !== "thread_quote") return;
     if (!state.thread || Number(d.thread_id) !== Number(state.thread.id)) return;
     refreshThread().then(onReplySent);

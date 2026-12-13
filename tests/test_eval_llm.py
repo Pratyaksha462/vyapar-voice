@@ -32,7 +32,7 @@ eval_llm = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(eval_llm)
 
 ENV_NAMES = ("LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL", "OPENAI_API_KEY", "OPENAI_BASE_URL", "OPENAI_MODEL", "ASR_API_KEY", "LLM_ASSIST",
-             "LLM_REWORD", "VYAPAR_TODAY")
+             "LLM_REWORD", "LLM_ASSIST_EXAMPLES", "VYAPAR_TODAY")
 
 
 def slots(**over):

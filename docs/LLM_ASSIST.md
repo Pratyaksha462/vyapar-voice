@@ -38,7 +38,7 @@ code and fixed instructions. No names field, no shop profile, no device id, no d
   seven scripts, number words, scale words (*lakh*, *hazaar*), dozens, and weeks / months turned into days only when those words were said;
 * a currency is accepted only if a symbol or word for it was said (₹, rupees, रुपये, રૂપિયા, $, dollars, ...);
 * a lead time is accepted only if a **day / week / month word** was said (*days, din, दिन, हफ्ते, महीने, 天, días, jours, Tage ...*): a lone "7" is not "7 days", so the unit is never the model's choice;
-* `price_basis` is `unit` or `total` only if *each / per piece / प्रति / દરેક* or *total / कुल / एकूण / કુલ* was actually said; otherwise it must be `unknown`
+* `price_basis` is `unit` or `total` only if *each / per piece / ek ka / pe piece / प्रति / દરેક* or *total / कुल / एकूण / કુલ* was actually said; otherwise it must be `unknown`
   (the app then asks *per piece or total?* as usual);
 * a product name is plain text with no digits, links or promises.
 
@@ -52,6 +52,22 @@ are never used.
 **When it fails.** A timeout, an error, bad JSON, a rejected suggestion, an open breaker: the artisan sees the normal draft and nothing
 else. 3 failures in a row switch the model off for 60 seconds (then one trial request). The same words are answered from a cache
 (still re-checked each time).
+
+### 1b. The assist is shown our data (in-context, not training)
+
+`app/assist_context.py` adds to the model's instructions, for each sentence, up to **four labelled examples that look like it** (same script
+first; word and 3-letter overlap with the numbers ignored; the same phrasing with other numbers once) and the **meaning of any trade word**
+in it (*"kodi" is a count: 1 kodi = 20 pieces*). The examples live in `data/assist_examples.jsonl`, built by
+`python3 scripts/build_assist_examples.py` (`--check` says whether it is up to date) from the **train** rows of the synthetic gold set and from
+reviewed failures (`dataset/failures.jsonl`): never the dev, test or held-out rows. A row becomes an example only if the app's own checks accept
+its labels against its own sentence, so the model is never taught something the checks would throw away (a currency nobody said becomes `null`).
+
+What this is **not**: no model is trained or changed, and nothing about the user is stored. It is in-context learning with synthetic rows from
+this repository, and the answer is checked exactly as before, so a number copied from an example is not in the transcript and discards the
+suggestion. `LLM_ASSIST_EXAMPLES=0` sends the plain instructions. `make eval-llm` leaves the example rows out of the scoring.
+**Measured so far:** on 14 awkward phrases against a real model, examples off and on gave the same result (5 of 5 shown suggestions right, none wrong);
+that is a smoke test that cannot tell them apart. The way it should grow: every reviewed failure (`scripts/review_queue.py accept`) joins the
+examples on the next build.
 
 ## 2. Reword: only the words may change
 

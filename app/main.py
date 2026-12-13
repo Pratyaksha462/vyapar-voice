@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Streamin
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import llm_assist, llm_config
+from app import assist_context, llm_assist, llm_config
 from app.brief import (
     ID_LABELS,
     SAMPLE_LABEL,
@@ -843,6 +843,7 @@ def get_health() -> Dict[str, Any]:
         "llm": {
             "configured": llm_config.llm_configured(), "host": llm_config.llm_host(),
             "assist": llm_config.assist_enabled(), "reword": llm_config.reword_enabled(),     # the two flags (both off by default)
+            "assist_examples": assist_context.example_count() if llm_config.assist_enabled() and llm_config.examples_enabled() else 0,
         },
     }
 

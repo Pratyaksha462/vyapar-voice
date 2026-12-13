@@ -43,7 +43,7 @@ except ImportError:
 
 KEY = "fake-assist-key-for-tests"
 ENV_NAMES = ("LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL", "OPENAI_API_KEY", "OPENAI_BASE_URL", "OPENAI_MODEL", "ASR_API_KEY",
-             "LLM_ASSIST", "LLM_REWORD", "VYAPAR_TODAY")
+             "LLM_ASSIST", "LLM_REWORD", "LLM_ASSIST_EXAMPLES", "VYAPAR_TODAY")
 LATIN = re.compile(r"[A-Za-z]")
 
 

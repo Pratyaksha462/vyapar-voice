@@ -15,7 +15,8 @@ REWORD  The LLM may reword the English quote and the read-back, but only if the 
         that the deterministic draft does not already contain (see validate_reword). Otherwise the deterministic text is kept.
 
 What is sent to the provider: the spoken text only (phone numbers, e-mails, links and long ids are removed first), the
-language code and the fixed instructions. No names, no phone numbers, no ids, no shop profile, no device id.
+language code, the fixed instructions, and a few synthetic labelled examples from this repository that look like the sentence
+(app/assist_context.py; LLM_ASSIST_EXAMPLES=0 turns them off). No names, no phone numbers, no ids, no shop profile, no device id.
 How it fails: 3 s timeout; 3 failures in a row switch the LLM off for 60 s (circuit breaker); the same text is answered
 from a cache. Callers sit behind the existing `llm` rate-limit bucket (/api/draft, /api/translate-buyer).
 """
@@ -32,9 +33,9 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 import httpx
 
-from app import llm_config
+from app import assist_context, llm_config
 
-PROMPT_VERSION = "u1-4"
+PROMPT_VERSION = "u1-5"
 SLOT_KEYS = ("quantity", "unit", "price", "currency", "price_basis", "lead_days", "product", "intent")
 CURRENCIES = ("INR", "USD", "EUR", "GBP")
 BASES = ("unit", "total", "unknown")
@@ -90,8 +91,10 @@ _CURRENCY_EVIDENCE = {
 }
 # said out loud: "each", "per piece", "प्रति पीस", "દરેક" ...  /  "total", "altogether", "कुल", "एकूण", "કુલ" ...
 _UNIT_CUE = re.compile(
-    r"\b(?:each|apiece|per\s*(?:piece|pc|pcs|unit|saree|item|meter|metre|nag)|a\s+piece|har\s+(?:ek\s+)?(?:piece|pc|nag)|"
-    r"ek\s+piece\s+(?:ka|ki)|piece\s+ka|pratyek|prati)\b|/\s*(?:pc|piece)|प्रति|प्रत्येक|हर\s*(?:एक|पीस|नग)|एक\s*पीस\s*(?:का|की|के)|"
+    r"\b(?:each|apiece|per\s*(?:piece|pc|pcs|unit|saree|item|meter|metre|nag)|a\s+piece|har\s+(?:ek\s+)?(?:piece|pc|nag|saree|meter|set|unit)|"
+    r"ek\s+piece\s+(?:ka|ki)|piece\s+ka|pratyek|prati|"
+    r"ek\s+(?:ka|ke|ki)|(?:ka|ke|ki)\s+ek|ek\s*[-]?\s*ek|pe\s+(?:piece|pc|pcs|saree|nag|unit|meter|set))\b|"        # "800 ek ka", "2500 ka ek", "pe piece"
+    r"/\s*(?:pc|piece)|प्रति|प्रत्येक|हर\s*(?:एक|पीस|नग)|एक\s*पीस\s*(?:का|की|के)|एक\s*(?:का|के|की)|(?:का|के|की)\s*एक|"
     r"पीस\s*के\s*हिसाब|नग\s*(?:का|के)|दर\s*(?:पीस|नग)|એક\s*પીસ|દરેક|દીઠ|પ્રતિ|एका\s*(?:पीस|नगा)|प्रत्येकी|नगी",
     re.I,
 )
@@ -409,7 +412,8 @@ async def extract_slots_detailed(
     if not text:
         return AssistOutcome(None, "empty")
 
-    key = hashlib.sha256(json.dumps([PROMPT_VERSION, llm_config.llm_model(), lang, text.lower()], ensure_ascii=False).encode("utf-8")).hexdigest()
+    context = assist_context.context_block(text)     # our own labelled examples that look like this sentence, and our trade words
+    key = hashlib.sha256(json.dumps([PROMPT_VERSION, llm_config.llm_model(), lang, text.lower(), context], ensure_ascii=False).encode("utf-8")).hexdigest()
     cached = _state.cache.get(key)
     if cached is not None:                           # the same words again: no request, and the answer is checked again
         _state.cache.move_to_end(key)
@@ -428,7 +432,7 @@ async def extract_slots_detailed(
         "max_tokens": 220,
         "response_format": {"type": "json_object"},
         "messages": [
-            {"role": "system", "content": _SYSTEM_PROMPT},
+            {"role": "system", "content": _SYSTEM_PROMPT + (f"\n\n{context}" if context else "")},
             {"role": "user", "content": json.dumps({"language": lang, "utterance": text}, ensure_ascii=False)},
         ],
     }

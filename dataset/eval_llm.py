@@ -40,7 +40,7 @@ for entry in (str(ROOT), str(ROOT / "dataset")):
 os.environ["LLM_REWORD"] = "0"
 os.environ["LLM_ASSIST"] = "0"
 
-from app import llm_assist, llm_config  # noqa: E402
+from app import assist_context, llm_assist, llm_config  # noqa: E402
 from app.engine import generate_b2b_draft  # noqa: E402
 
 LANG_FOR_SCRIPT = {"hi-deva": "hi", "hi-latn": "hi", "en": "hi", "mr-deva": "mr", "gu-gujr": "gu"}
@@ -232,6 +232,14 @@ def main(argv: Optional[List[str]] = None, client: Any = None, out=print, datase
         return 0
     folder = Path(args.dataset_dir) if args.dataset_dir else (dataset_dir or ROOT / "dataset")
     rows, counts, problems = load_rows(folder, args.split, args.limit)
+    if llm_config.examples_enabled():                          # the assist is shown these rows as examples: it must not be marked on them
+        shown_as_examples = assist_context.example_ids()
+        left_out = [r for r in rows if r.get("id") in shown_as_examples]
+        if left_out:
+            rows = [r for r in rows if r.get("id") not in shown_as_examples]
+            for r in left_out:
+                counts[r["_file"]] = counts.get(r["_file"], 1) - 1
+            out(f"left out of the scoring: {len(left_out)} rows the assist is shown as in-context examples (LLM_ASSIST_EXAMPLES=0 keeps them in)")
     if problems:
         out(f"HELD-OUT SET: {len(problems)} problem(s), nothing was scored:")
         for p in problems[:20]:

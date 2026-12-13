@@ -14,6 +14,8 @@ ASR_*  (only these)
 Flags (off unless set to 1 / true / on / yes):
   LLM_ASSIST   the LLM may SUGGEST a reading of a phrase the rules could not read (never applied without a confirmation)
   LLM_REWORD   the LLM may reword the English quote and the read-back, only if the checks in app/llm_assist.py pass
+Switch that is ON unless set to 0 / false / off / no:
+  LLM_ASSIST_EXAMPLES   the assist is shown a few of OUR labelled examples that look like the sentence (app/assist_context.py)
 
 Nothing here returns or logs a key in any error text: `redact` is applied to anything printed from an LLM call.
 """
@@ -57,6 +59,11 @@ def llm_host() -> Optional[str]:
 
 def flag(name: str) -> bool:
     return _env(name).lower() in _TRUE
+
+
+def examples_enabled() -> bool:
+    """In-context examples for the assist: on unless LLM_ASSIST_EXAMPLES is 0 / false / off / no (it changes nothing when the assist is off)."""
+    return _env("LLM_ASSIST_EXAMPLES").lower() not in {"0", "false", "off", "no"}
 
 
 def assist_enabled() -> bool:

@@ -866,6 +866,8 @@ def _with_defaults(entities: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         "unused_numbers": [],           # spoken-number lock: numbers said that the terms do not use (app/sanity.py)
         "second_opinion": None,         # a disagreeing independent reading (LLM_ASSIST) awaiting the artisan's pick
         "buyer_second_opinion": None,   # the same for the BUYER's message this reply answers (kept through edits)
+        "is_question": False,           # clarifying question from artisan (not a binding quote)
+        "question_text": "",
     }
     base.update({k: v for k, v in (entities or {}).items() if k in base})
     if not isinstance(base["specs"], list):
@@ -1234,6 +1236,16 @@ def split_floor_command(text: str) -> Optional[Dict[str, Any]]:
     }
 
 
+_QUESTION_READBACK_END = {
+    "en": "This is a question for the buyer, not a final quote. Use Ask the buyer to send it.",
+    "hi": "यह खरीदार से पूछने का सवाल है, पक्का भाव नहीं। भेजने के लिए ऊपर खरीदार से पूछें दबाएँ।",
+    "mr": "हा खरेदीदाराला विचारण्याचा प्रश्न आहे, पक्के कोटेशन नाही. पाठवण्यासाठी वर खरेदीदाराला विचारा दाबा.",
+    "hr": "यो खरीदार तै पूछण का सवाल सै, पक्का भाव कोनी। भेजण खातर ऊपर खरीदार तै पूछो दबाओ।",
+    "gu": "આ ખરીદનારને પૂછવાનો પ્રશ્ન છે, પાકું કોટેશન નથી. મોકલવા ઉપર ખરીદનારને પૂછો દબાવો.",
+    "kn": "ಇದು ಖರೀದಿದಾರರನ್ನು ಕೇಳುವ ಪ್ರಶ್ನೆಯಾಗಿದೆ, ಅಂತಿಮ ಬೆಲೆಯಲ್ಲ. ಕಳುಹಿಸಲು ಮೇಲೆ ಖರೀದಿದಾರರನ್ನು ಕೇಳಿ ಒತ್ತಿ.",
+}
+
+
 def _build_readback(entities: Dict[str, Any], lang: str, gst_percent: float = 0.0) -> str:
     """Spoken verification read-back in the artisan's native script (including order total)."""
     pack = LANG_PACKS[_normalize_lang(lang)]
@@ -1288,6 +1300,9 @@ def _build_readback(entities: Dict[str, Any], lang: str, gst_percent: float = 0.
 
     if not parts:
         return pack["no_parts"]
+    if e.get("is_question"):
+        end = _QUESTION_READBACK_END.get(_normalize_lang(lang), _QUESTION_READBACK_END["en"])
+        return pack["intro"].format(joined=pack["sep"].join(parts)) + end
     return pack["intro"].format(joined=pack["sep"].join(parts)) + pack["confirm"]
 
 
@@ -1343,6 +1358,7 @@ def _build_result(
         "glossary_applied": glossary_applied,
         "needs_clarification": needs_clarification,
         "lang": lang,
+        "is_question": bool(entities.get("is_question")),
     }
 
 
@@ -1394,7 +1410,8 @@ def _compose_from_entities(
         None if not price else ("unknown" if needs_basis else ("total" if is_lot_total else "per_unit"))
     )
 
-    order_total = None if needs_basis else compute_order_total(
+    is_question = bool(entities.get("is_question"))
+    order_total = None if (needs_basis or is_question) else compute_order_total(
         quantity,
         price,
         gst_percent=gst_percent,
@@ -1402,13 +1419,15 @@ def _compose_from_entities(
     )
 
     # Floor price guard: a unit price under the artisan's own minimum must be confirmed, never sent silently.
-    floor_info = _evaluate_entity_floor(entities, profile.get("floors"), needs_basis, is_lot_total)
+    floor_info = None if is_question else _evaluate_entity_floor(entities, profile.get("floors"), needs_basis, is_lot_total)
     entities["floor_check"] = floor_info
 
     # V1 sanity layer: a total that does not add up, a zero, a minus, an absurd size, or "free": asked about, never quoted.
-    entities["sanity_check"] = sanity.evaluate(entities)
+    entities["sanity_check"] = None if is_question else sanity.evaluate(entities)
 
-    if stance == "accept":
+    if is_question:
+        greeting = "Hello,\n\nQuick question to confirm before sending our final quote:"
+    elif stance == "accept":
         greeting = "Hello,\n\nThank you for confirming. We are pleased to accept these terms and proceed with your order."
     elif stance == "counter":
         greeting = "Hello,\n\nThank you for your offer. Considering the handcrafted work involved, here is the best quote we can offer:"
@@ -1434,7 +1453,13 @@ def _compose_from_entities(
     tail = f", {delivery_phrase}" if delivery_phrase else ""
 
     lines = [greeting]
-    if stance is None and not is_moq and (quantity or price):
+    if is_question:
+        q_txt = (entities.get("question_text") or raw_transcript or "").strip().rstrip(".। ")
+        if q_txt and not q_txt.endswith("?"):
+            q_txt = f"{q_txt}?"
+        if q_txt:
+            lines.append(f"\n• Question: {q_txt}")
+    elif stance is None and not is_moq and (quantity or price):
         if needs_basis:
             lines.append(f"\nWe can supply {quantity}; our price is {price} (per piece or total: to be confirmed){tail}.")
         elif is_lot_total and order_total:
@@ -1533,7 +1558,9 @@ def _compose_from_entities(
     sign_city = (profile.get("city") or "").strip()
     sign_suffix = f"\n{sign_name}{f' ({sign_city})' if sign_city else ''}" if sign_name else ""
 
-    if stance == "accept":
+    if is_question:
+        closing = f"\nPlease let us know so we can confirm the final quote.\n\nBest regards{sign_suffix}"
+    elif stance == "accept":
         closing = f"\nPlease share your shipping details if not already sent so we can start production right away.\n\nWarm regards{sign_suffix}"
     elif stance == "counter":
         closing = f"\nPlease let us know if these revised terms work for you so we can begin right away.\n\nBest regards{sign_suffix}"
@@ -1586,7 +1613,10 @@ def _compose_from_entities(
     need_warning = need_english_warning(buyer_need, delivery_check, timeline)
     if need_warning:
         warnings.append(need_warning)
-    confidence_warning = " ".join(warnings) if warnings else None
+    if is_question:
+        confidence_warning = "💬 Question detected (not a final quote) — send via 'Ask the buyer' above instead of confirming a final quote card."
+    else:
+        confidence_warning = " ".join(warnings) if warnings else None
 
     return _build_result(
         english_draft=english_draft,
@@ -1786,6 +1816,19 @@ def _apply_buyer_context(entities: Dict[str, Any], buyer_context: Optional[Dict[
     return merged
 
 
+_ARTISAN_QUESTION_RE = re.compile(
+    r"^\s*(?:is\s+(?:it|this|that)|are\s+(?:these|they)|do\s+you\s+(?:mean|need|want)|did\s+you\s+(?:mean|say)|will\s+it\s+be|should\s+i|"
+    r"kya\s+(?:ye|yeh|yah|vo|woh|aap|it|price|dam|daam))\b|"
+    r"(?:\?\s*$|hai\s+kya\b|kya\s+hai\b|है\s+क्या|आहे\s+का|છે\s+કે|ಆಗುತ್ತಾ|ಅಲ್ಲವಾ)",
+    re.I,
+)
+
+
+def _looks_like_artisan_question(text: str) -> bool:
+    clean = (text or "").strip()
+    return len(clean.split()) >= 2 and bool(_ARTISAN_QUESTION_RE.search(clean))
+
+
 async def generate_b2b_draft(
     transcript: str,
     lang: str = DEFAULT_LANG,
@@ -1795,6 +1838,10 @@ async def generate_b2b_draft(
     lang = _normalize_lang(lang)
     processed, applied = _preprocess_transcript(transcript)
     entities = _extract_entities(processed)
+    if _looks_like_artisan_question(transcript) and entities.get("stance") != "accept":
+        entities["is_question"] = True
+        q_clean = transcript.strip().rstrip(".। ")
+        entities["question_text"] = q_clean if q_clean.endswith("?") else f"{q_clean}?"
 
     if _needs_clarification(entities, processed, buyer_context=buyer_context):
         if buyer_context and buyer_context.get("buyer_accepted") and not buyer_context.get("price"):

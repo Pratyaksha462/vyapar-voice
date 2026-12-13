@@ -479,6 +479,7 @@ class DraftResponse(BaseModel):
     assist_suggestion: Optional[Dict[str, Any]] = None
     # LLM_REWORD: whether the model's wording was used, or why it was refused (the deterministic draft is shown instead).
     llm_reword: Optional[Dict[str, Any]] = None
+    is_question: bool = False
 
 
 class TTSRequest(BaseModel):

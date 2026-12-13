@@ -2297,6 +2297,12 @@ function renderDraft(data) {
   }
 
   renderQuoteTiles(data);
+  if ((data.is_question || (data.entities && data.entities.is_question)) && IN_DEMO && THREAD_ID !== null && window.parent !== window) {
+    const qText = (data.entities && data.entities.question_text) || state.currentTranscript || "";
+    if (qText) {
+      window.parent.postMessage({ type: "prefill_question", thread_id: THREAD_ID, text: qText }, window.location.origin);
+    }
+  }
   if (document.body.classList.contains("embedded")) {
     requestAnimationFrame(() => {
       try { els.draftCard.scrollIntoView({ behavior: "smooth", block: "start" }); } catch {}

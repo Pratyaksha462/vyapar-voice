@@ -41,6 +41,7 @@
     buyerMessageSig: "",
     askSeed: "",         // the clarifying question last typed into the box (so an edit is never overwritten)
     askDoneFor: "",      // the question already sent (the editor stays hidden until a NEW question appears)
+    askManualOpen: false,
     poller: null,
   };
 
@@ -270,10 +271,15 @@
     const open = !!(state.open && state.thread);
     const question = (state.summary && state.summary.clarify) || "";
     const asked = askedQuestions(state.thread);
-    const editable = !!question && question !== state.askDoneFor;
-    box.classList.toggle("hidden", !open || !(editable || asked.length));
+    const editable = (!!question && question !== state.askDoneFor) || state.askManualOpen;
+    box.classList.toggle("hidden", !open);
     $("askEditor").classList.toggle("hidden", !editable);
-    if (editable && state.askSeed !== question) {   // a new question: type it in (an edit of the same one is left alone)
+    const toggleBtn = $("askToggleBtn");
+    if (toggleBtn) {
+      toggleBtn.classList.toggle("hidden", !open);
+      setLabel(toggleBtn, editable ? "askToggleClose" : "askToggleOpen", false);
+    }
+    if (!!question && question !== state.askDoneFor && state.askSeed !== question) {   // a new question: type it in (an edit of the same one is left alone)
       $("askText").value = question;
       state.askSeed = question;
       $("askStatus").textContent = "";
@@ -292,6 +298,8 @@
     try {
       state.thread = await S.api(`/api/threads/${state.thread.id}/ask-buyer`, { method: "POST", body: JSON.stringify({ text }) });
       state.askDoneFor = (state.summary && state.summary.clarify) || text;
+      state.askManualOpen = false;
+      $("askText").value = "";
       $("askStatus").textContent = tr("askSent");
       renderAsk();
     } catch (err) {
@@ -515,6 +523,15 @@
     if (!state.frame || event.source !== state.frame.contentWindow) return;
     const d = event.data;
     if (d && typeof d === "object" && d.type === "stop_speech") { stopSpeaking(); return; }     // the artisan tapped the mic in the reply desk
+    if (d && typeof d === "object" && d.type === "prefill_question") {
+      if (!state.thread || Number(d.thread_id) !== Number(state.thread.id)) return;
+      state.askManualOpen = true;
+      $("askText").value = String(d.text || "").trim();
+      $("askStatus").textContent = "";
+      renderAsk();
+      try { $("askBox").scrollIntoView({ behavior: S.reduceMotion() ? "auto" : "smooth", block: "nearest" }); } catch (e) { /* ignore */ }
+      return;
+    }
     if (!d || typeof d !== "object" || d.type !== "thread_quote") return;
     if (!state.thread || Number(d.thread_id) !== Number(state.thread.id)) return;
     refreshThread().then(onReplySent);
@@ -616,6 +633,11 @@
     $("summaryRetry").addEventListener("click", () => loadSummary({ autoSpeak: true }));
     $("askSendBtn").addEventListener("click", sendAsk);
     $("askCopyBtn").addEventListener("click", copyAsk);
+    $("askToggleBtn").addEventListener("click", () => {
+      state.askManualOpen = !state.askManualOpen;
+      renderAsk();
+      if (state.askManualOpen) $("askText").focus();
+    });
     $("backBuyerBtn").addEventListener("click", backToBuyer);
     $("doneBackBtn").addEventListener("click", backToBuyer);
 

@@ -2,6 +2,10 @@
 
 ## Phase-by-Phase Summary
 
+### Separate Ask-Buyer Question Segment vs Final Quote Card (`v61`)
+- **Artisan question detection (`app/engine.py`, `app/main.py`):** When the artisan asks a confirmation question (`"is it 15000 per piece"`, `"15000 per piece hai kya"`), `generate_b2b_draft` marks `is_question: true`, composes a clarifying question instead of *"We can quote ₹15000"*, reads back in the artisan's language pointing to **Ask the buyer**, and suppresses false order-total quotes.
+- **Two-segment Artisan Inbox & Desk sync (`static/inbox.html`, `static/inbox.js`, `static/story_common.js`, `static/app.js`):** Separated **Segment 1 — Ask the buyer (question only)** (`#askBox` with manual `#askToggleBtn` toggle) from **Segment 2 — Final quote card** (`replyTitle`), and auto-prefills `#askText` via `prefill_question` when the artisan speaks/types a question inside the composer. Cache `v61`.
+
 ### Localized Buyer Choose-Artisan Flow & Artisan Persona Inbox (`v59`)
 - **Buyer / Choose-an-Artisan view (`static/buyer.html`, `static/buyer.js`, `static/story_common.js`):** Added `#buyerLangSwitch` (`en / hi / mr / hr / gu / kn`, initialized from `vyaparBuyerLang` or `vyaparLang` picked on `/landing`). Localized all buyer headings, sample artisan profile cards (crafts, locations, lead times, descriptions, choose/sent buttons), review/sent labels, proforma/decision controls, and counter-offer box.
 - **Artisan Persona view (`static/inbox.js`, `static/story_common.js`, `static/app.js`, `static/two-sided-demo.js`):** Added `INBOX_I18N.kn` + `INBOX_EXTRA_LANGS` (`ಕನ್ನಡ (KN)`, `English (EN)`) alongside `hi / mr / hr / gu` so both buyer and artisan panes follow the chosen language or switch independently side-by-side (`vyaparBuyerLang` vs `vyaparLang`); added Kannada `W1_UI` and outer demo chrome translations. Landing welcome language modal now persists via `sessionStorage` (`vyaparLandingPicked`) so it always stays visible until explicitly clicked. Cache `v59`.
